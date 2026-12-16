@@ -1,36 +1,93 @@
 # PTCG Headless Engine
 
-用 Rust 编写的宝可梦集换式卡牌游戏（PTCG）无头对战引擎。**无需安装或启动图形界面**，即可在 Linux 或 macOS 终端离线运行单局对战、批量模拟和回放。项目附简中与英文卡库和示例牌组，也可通过 JSONL 接入自己的客户端。
+**无需 GUI，直接在终端批量运行宝可梦卡牌对战。** 一条命令模拟 100 局，输出一行 JSON 汇总。
 
-A headless Pokémon Trading Card Game (PTCG) battle engine written in Rust. **No GUI required.** Run offline matches, batch simulations and replays from a Linux or macOS terminal. Use the bundled English and Simplified Chinese decks or connect your own client over JSONL.
+**Run Pokémon TCG battles in batches without a GUI.** Simulate 100 games from the terminal and get one JSON summary.
 
-## 运行第一局 · First match
+[简体中文](#简体中文) · [English](#english) · [卡库 / Card sets](data/sets/README.md) · [JSONL API](docs/engine/api.md)
 
-安装 [Rust 稳定版](https://rustup.rs/)，在仓库根目录任选一条命令。首次构建需要下载依赖。
+## 简体中文
 
-With stable Rust installed, run either command from the repository root. The first build downloads dependencies.
+### 无界面运行 100 局
+
+引擎用 Rust 编写，支持 Linux 和 macOS。只需编译命令行程序，无需安装桌面端、启动显示服务或生成卡图。首次构建需要下载依赖，之后可使用仓库自带的卡库离线对战。
+
+安装 [稳定版 Rust](https://rustup.rs/)，在仓库根目录运行以下命令，让简中火系和水系示例牌组对战 100 局。
 
 ```sh
-cargo run --release --locked -- run zh-CN decks/zh-CN-fire.json decks/zh-CN-water.json 1 42
-cargo run --release --locked -- run en decks/en-fire.json decks/en-water.json 1 42
+cargo build --release --locked --bin ptcg-headless
+./target/release/ptcg-headless run zh-CN decks/zh-CN-fire.json decks/zh-CN-water.json 100 42
 ```
 
-最后两个参数是对局数和起始种子。把 `1 42` 改为 `100 42` 即可连续模拟 100 局。命令输出一行 JSON，包含双方胜场、平局数、回合数和截断局数。
+引擎根据可用 CPU 并行运行多局对战，整批完成后向标准输出写入一行 JSON。上面这组牌的实测结果如下。
 
-The last two arguments set the game count and starting seed. Change `1 42` to `100 42` to simulate 100 games. The JSON summary includes wins, draws, turns and truncated games.
+```json
+{"draws":0,"games":100,"steps":8589,"truncated":0,"turns":2055,"wins":[44,56]}
+```
 
-## 项目入口 · Explore
+`wins` 按牌组输入顺序排列，火系赢了 44 局，水系赢了 56 局。`draws` 是平局数，`truncated` 是达到每局 1,024 步上限而中止的局数，两者分开统计。`turns` 和 `steps` 分别是整批的总回合数和总动作数。
 
-| 任务 · Task | 文档 · Guide | 代码与数据 · Files |
+### 调整批量对战
+
+| 参数 | 示例 | 用法 |
 | --- | --- | --- |
-| 命令行对战 · Headless matches | [运行说明](docs/getting-started.md) · [环境配置](docs/engine/environment.md) | [src/main.rs](src/main.rs) · [configs/](configs/) |
-| 接入客户端 · Client integration | [JSONL](docs/engine/local-client.md) · [API](docs/engine/api.md) | [src/client/](src/client/) |
-| 查卡与选牌 · Cards and decks | [按系列查卡](data/sets/README.md) | [decks/](decks/) |
-| 回放与规则 · Replay and rules | [录制与核验](docs/engine/trace.md) · [规则范围](docs/engine/rules.md) | [示例对局](reports/engine/trace.txt) · [src/game/](src/game/) |
-| 可选桌面端 · Optional desktop | [桌面环境与启动](docs/engine/desktop.md) | [gui/](gui/) · [scripts/gui.sh](scripts/gui.sh) |
+| 卡库 | `zh-CN` | 也可用 `en`，两副牌都要匹配所选卡库 |
+| 对局数 | `100` | 改成 `1` 可试跑单局，改成 `1000` 可扩大批次 |
+| 起始种子 | `42` | 每局递增 1，上例使用 42 至 141 |
+| 双方策略 | `greedy random` | 按牌组顺序指定贪心或随机策略，默认双方均为 `greedy` |
 
-[安装说明 · Setup](docs/getting-started.md) · [完整导航 · All guides](docs/README.md) · [运行检查 · Checks](scripts/check.sh)
+例如，让火系使用贪心策略、水系使用随机策略，运行 1,000 局并将汇总保存到文件。
 
-本项目为非官方作品。卡库采用随仓库提供的快照，规则覆盖范围见[效果说明](docs/cards/effects.md)。
+```sh
+./target/release/ptcg-headless run zh-CN decks/zh-CN-fire.json decks/zh-CN-water.json \
+  1000 42 greedy random > results-zh.json
+```
 
-This unofficial project uses bundled card snapshots. The [regression notes](reports/engine/rules-validation.md) describe the interactions tested.
+如果要用脚本连续比较多组牌表，可启动 `./target/release/ptcg-headless serve zh-CN`。同一进程只需加载一次卡库。每行发送一条 [`batch` 请求](docs/engine/api.md)，即可逐行读取各组结果。
+
+[安装说明](docs/getting-started.md) · [示例牌组](decks/) · [赛制配置](docs/engine/environment.md) · [录制与回放](docs/engine/trace.md) · [可选桌面端](docs/engine/desktop.md) · [完整导航](docs/README.md)
+
+本项目为非官方作品。卡库使用随仓库发布的快照，规则覆盖范围见[效果说明](docs/cards/effects.md)和[回归测试记录](reports/engine/rules-validation.md)。
+
+## English
+
+### Run 100 games without a GUI
+
+This Rust engine runs on Linux and macOS. Build only the command-line binary. It needs no desktop client, display server or card images. The first build downloads dependencies. After that, matches run offline using the bundled card data.
+
+Install [stable Rust](https://rustup.rs/) and run these commands from the repository root to play 100 games between the English Fire and Water decks.
+
+```sh
+cargo build --release --locked --bin ptcg-headless
+./target/release/ptcg-headless run en decks/en-fire.json decks/en-water.json 100 42
+```
+
+The engine runs games in parallel across available CPU cores and writes one JSON line to standard output when the batch finishes. Here is the result from the English decks above.
+
+```json
+{"draws":2,"games":100,"steps":8372,"truncated":0,"turns":1994,"wins":[65,33]}
+```
+
+`wins` follows deck order. Fire won 65 games and Water won 33. The engine counts ties (`draws`) separately from games that hit the 1,024-step limit (`truncated`). The `turns` and `steps` fields count turns and actions across the entire batch.
+
+### Configure a batch
+
+| Argument | Example | How it works |
+| --- | --- | --- |
+| Card pool | `en` | Use `en` or `zh-CN`. Both decks must match the selected pool. |
+| Games | `100` | Use `1` for a single game or `1000` for a larger batch. |
+| Starting seed | `42` | The seed increases by one per game. The example uses 42 through 141. |
+| Policies | `greedy random` | Choose `greedy` or `random` for each deck in order. Both default to `greedy`. |
+
+Run 1,000 games with a greedy Fire player and a random Water player, then save the summary to a file.
+
+```sh
+./target/release/ptcg-headless run en decks/en-fire.json decks/en-water.json \
+  1000 42 greedy random > results-en.json
+```
+
+To compare several matchups from a script, start `./target/release/ptcg-headless serve en`. The process loads the card pool once. Send one [`batch` request](docs/engine/api.md) per line and read one summary per matchup.
+
+[Setup](docs/getting-started.md) · [Sample decks](decks/) · [Rules configuration](docs/engine/environment.md) · [Record and replay](docs/engine/trace.md) · [Optional desktop](docs/engine/desktop.md) · [All guides](docs/README.md)
+
+This unofficial project uses bundled card snapshots. See the [effect coverage guide](docs/cards/effects.md) and [regression notes](reports/engine/rules-validation.md) for the rules and interactions tested.
