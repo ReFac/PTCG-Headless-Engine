@@ -1,12 +1,14 @@
-# 本地 Bot 对局诊断与回放
+# Diagnose and replay bot matches
 
-[trace](../../examples/trace.rs) 记录一次自动对局，并逐步检查双方卡牌是否守恒。适合定位异常动作、奖励偏差或引擎升级带来的变化。整个过程离线运行。
+**English** · [简体中文](trace.zh-CN.md) · [All guides](../README.md)
 
-**诊断日志只能交给离线分析程序。** 文件头包含双方的完整构筑与随机种子，结合动作索引就可以还原隐藏状态。不要把整份日志、摘要或动作序列发给 Bot。对战时请按[逐步对战协议](api.md)单独发送当前决策者的观察。
+[trace](../../examples/trace.rs) records one automatic game offline and checks both decks' inventories after each step. Use it to investigate unexpected actions, rewards or changes after an engine update.
 
-## 查看一局的中文记录
+**Keep diagnostic logs for offline analysis.** The header contains full lists and a seed. Together with action indices they reveal hidden state. Never give a bot the log, digests or action sequence. During play send only the acting seat's [observation](api.md).
 
-打开[已生成的文本](../../reports/engine/trace.txt)，或用[只读脚本](../../tools/inspect_trace.py)先核验[本次样例](../../reports/engine/trace.jsonl)再查看。需要 Python 3.10+，不依赖第三方包。
+## View the Chinese play-by-play
+
+Read the [rendered example](../../reports/engine/trace.txt) or use the [read-only viewer](../../tools/inspect_trace.py) to verify and display the [sample journal](../../reports/engine/trace.jsonl). Python 3.10+ suffices without third-party packages.
 
 ```sh
 cargo build --locked --release --example trace
@@ -14,18 +16,18 @@ python3 tools/inspect_trace.py reports/engine/trace.jsonl --turn 10
 python3 tools/inspect_trace.py reports/engine/trace.jsonl --step 139
 ```
 
-不指定筛选项时显示整局。回合按发起动作时的回合号筛选，准备阶段为 0。位置从 0 开始，换位或补位会改变编号。区域变化取动作完成后的净差。第 139 步显示座位 1 有一只宝可梦昏厥，座位 0 领取最后两张奖赏。脚本不会接受出牌指令，也不打印实验种子、完整牌组和手牌内容。该文本仅供局后排查。
+Omit filters to see the whole game. Turn numbers refer to when a choice starts. Setup is turn 0. Slots are zero-based and change on switches or promotion. Zone changes are net differences after resolution. Step 139 shows seat 1 losing a Pokémon and seat 0 taking its last two Prizes. The viewer accepts no moves and omits the seed, complete lists and hand contents. Use it after play.
 
-## 录制与核验
+## Record and verify
 
-在仓库根目录执行下列命令。输出路径应尚不存在，避免覆盖旧实验。Unix 下文件仅向当前用户开放读写。
+Run from the repository root with an unused destination. On Unix only the current user gets read and write access.
 
 ```sh
 cargo run --release --example trace -- record zh-CN decks/fuzhou/05.json decks/fuzhou/08.json 43 /tmp/match.jsonl
 cargo run --release --example trace -- replay /tmp/match.jsonl
 ```
 
-可在输出路径后依次指定座位 0、1 的策略。两个座位各自可选 `greedy` 或 `random`，默认均用 `greedy`。
+After the output path, specify seat 0 and 1 policies in order. Each accepts `greedy` or `random` and defaults to `greedy`.
 
 ```sh
 cargo run --release --example trace -- record zh-CN decks/fuzhou/05.json decks/fuzhou/08.json 43 /tmp/mixed.jsonl greedy random
@@ -35,18 +37,18 @@ cargo run --release --example trace -- replay /tmp/en-match.jsonl
 cargo test --example trace
 ```
 
-座位编号与两份牌组的输入顺序一致。种子为无符号 64 位整数，策略随机流与 `cardlab run` 同步，每局最多 1024 个动作。回放成功时标准输出包含 `"verified":true` 和终局摘要。请同时检查 `truncated`，为真表示触及决策步数上限。核验成功仅说明记录可以复现。
+Seats follow deck order. The seed is an unsigned 64-bit integer. Policy randomness matches `cardlab run`. Games have a 1,024-action limit. Successful replay prints `"verified":true` and an end summary. Check `truncated` for a step-limit stop. Verification establishes reproducibility only.
 
-## 复现实验环境
+## Reproduce an environment
 
-录制时可用 `--env` 指定本地 JSON 配置。使用[协同效果实验](../../configs/synergy.json)时，可以固定与基准对局相同的牌表、种子和策略，比较两次记录中最先出现不同效果的步骤。该配置会改变对局规则，分析时应把它和默认环境分开统计。
+Supply a local JSON configuration with `--env` when recording. Try the [synergy experiment](../../configs/synergy.json) with the same lists, seed and policies as a baseline and compare the first differing effect. It changes the rules, so report results separately.
 
 ```sh
 cargo run --release --example trace -- record zh-CN decks/fuzhou/05.json decks/fuzhou/08.json 42 /tmp/synergy.jsonl --env configs/synergy.json
 cargo run --release --example trace -- replay /tmp/synergy.jsonl
 ```
 
-也可以只调整构筑限制。下面的示例为简中环境设置夜间担架最多两张。05 号牌组使用两张，08 号牌组使用一张。把上限改为一张，05 号牌组会在录制前被拒绝。
+You can also vary only deck limits. This example allows two Night Stretchers in Chinese. Deck 05 uses two, deck 08 one. Lowering the limit to one rejects 05 before recording.
 
 ```sh
 work=$(mktemp -d)
@@ -54,7 +56,7 @@ cat > "$work/limit.json" <<'JSON'
 {
   "version": 1,
   "region": "zh-CN",
-  "label": "夜间担架限两张",
+  "label": "Night Stretcher limited to two copies",
   "limits": {"cn-66f44bcbfce67bb4": 2}
 }
 JSON
@@ -62,29 +64,29 @@ cargo run --release --example trace -- record zh-CN decks/fuzhou/05.json decks/f
 cargo run --release --example trace -- replay "$work/limit.jsonl"
 ```
 
-配置中的 `region` 可以省略，填写时必须与命令指定的地区相同。解析后的完整配置保存在文件头的 `offline.environment` 中，并参与 `inputs_digest` 校验。回放直接使用内嵌配置，无需原始配置文件，也不接受额外的 `--env` 参数。省略配置时使用默认环境。各地区始终读取项目中的 `data/sets/<region>/`。
+If supplied, `region` must match the command. The parsed configuration lives in `offline.environment` and contributes to `inputs_digest`. Replay uses this embedded configuration, needs no original file and rejects additional `--env` arguments. Omitting the configuration on record uses defaults. Both regions use `data/sets/<region>/`.
 
-## 阅读 JSONL
+## Read JSONL
 
-每行一个 JSON 对象。只有 `step` 行里的 `public` 用来描述公开变化。第 1 行是文件头，动作编号为 `n` 的记录在第 `n + 1` 行。
+Each line contains one object. Only the `public` field of a `step` describes public changes. The header occupies line 1. Action `n` occupies line `n + 1`.
 
-| 行类型 | 记录内容 |
+| Row | Contents |
 |---|---|
-| `header` | 格式版本、步数上限、`offline` 实验参数、构筑和配置摘要、可执行卡池摘要和初始观测摘要。构筑只保存卡牌 ID 与数量，原牌组文件可移动 |
-| `step` | 选择前的 `turn`、`phase`、`actor`，当前合法动作中的零基 `index`、动作类别 `action`、完整动作摘要 `action_digest`，以及执行后的 `state_digest` 和 `public` |
-| `end` | 胜者、结束原因、奖励、回合数、动作数、是否截断。每个座位的 `counts` 依次为累计抽牌数和己方昏厥次数 |
+| `header` | Format version, step limit, `offline` parameters and digests of decks, configuration, playable pool and initial observation. Lists contain IDs and counts, so files can move. |
+| `step` | Pre-choice `turn`, `phase`, `actor`, zero-based legal `index`, `action` type, full `action_digest` and post-action `state_digest` and `public` |
+| `end` | Winner, reason, rewards, turns, steps and truncation. Each seat's `counts` lists total draws then its own Knock Outs. |
 
-准备阶段双方场面都隐藏，`public` 为 `null`。进入第 1 回合时汇总起手、重抽、额外抽牌与首次回合抽牌。之后 `public.turn` 是动作结算后的回合号，可能与外层的选择回合不同。`coins` 依次给出这一步的抛币结果，`true` 为正面。`stadium` 给出场地所有者及卡牌 ID，空场地为 `null`。
+During setup both boards are hidden and `public` is `null`. Entering turn 1 summarizes opening hands, mulligans, bonuses and the first turn draw. Later `public.turn` may differ from the outer pre-action turn. `coins` lists flips in order, with `true` for heads. `stadium` contains owner and card ID or `null`.
 
-`public.seats[0]` 和 `public.seats[1]` 分别报告双方变化。
+Read `public.seats[0]` and `public.seats[1]` separately.
 
-- `drawn` 只统计实际抽取的牌。检索、回收和拿奖赏不会增加该数。手牌洗回牌库后可以再次抽到，因此累计抽牌数可能超过 60。
-- `knocked_out` 统计本方昏厥次数。回收和缩减备战区造成的离场不计入。`prizes_taken` 和 `prizes_left` 分别表示本方这一步拿取的奖赏数与剩余数。
-- `deck_delta`、`hand_count_delta` 和 `discard_delta` 是三个区域的张数净变化。它们不包含手牌内容、奖赏身份或牌库顺序。
-- `field` 只列发生改变的位置，每个位置记录 `before` 和 `after`。通常 `slot=0` 为战斗位。`needs_promotion` 为真时，场上单位均待补位。交换和补位会导致多个位置一起改变。
-- `counters` 以 10 点伤害为一个指示物。暂存的强制昏厥标记用 `null` 表示。该字段反映每步前后的可见场面，同一步内受到致命伤害并立即离场的单位不会留下中间快照。请用 `knocked_out` 核对昏厥次数。
+- `drawn` counts actual draws, excluding searches, recovery and Prizes. Redrawing shuffled cards can take the total past 60.
+- `knocked_out` excludes recovery and Bench reductions. `prizes_taken` and `prizes_left` count this step's claims and remaining Prizes.
+- `deck_delta`, `hand_count_delta` and `discard_delta` give net counts without revealing hands, Prize identities or deck order.
+- `field` lists changed slots with `before` and `after`. Normally `slot=0` is Active. When `needs_promotion` is true, all remaining Pokémon await promotion. Switching or promoting can change several slots.
+- Each `counters` unit represents 10 damage. A pending forced Knock Out appears as `null`. A Pokémon knocked out and removed in one step leaves no intermediate damage snapshot. Check `knocked_out` for totals.
 
-以下命令仅输出发生昏厥的步骤及双方的计数，方便核对额外奖赏。
+Print only steps with Knock Outs and both players' Prize counts to investigate extra Prizes.
 
 ```sh
 python3 - <<'PY'
@@ -101,15 +103,15 @@ with open("/tmp/match.jsonl", encoding="utf-8") as log:
 PY
 ```
 
-## 定位首个偏差
+## Find the first divergence
 
-创建对局时和每次 `step` 后，`Game::audit` 按座位核对牌库、手牌、奖赏、弃牌、进化叠放、能量、道具和场地的卡牌 ID 及数量，并检查结算阶段与合法动作。核验失败会以非零状态退出。
+At setup and after each `step` the engine audits card IDs and quantities per seat across decks, hands, Prizes, discard piles, Evolution stacks, Energy, Tools and Stadiums. It checks phase and legal actions. A mismatch returns a nonzero exit code.
 
-回放用文件头重建对局，并重算指定策略应该选择的动作。索引一致后执行记录的索引，再比对整行，包括动作与执行后当前决策者观测的摘要。摘要未保存完整内部状态，隐藏牌库顺序或随机数发生器的差异可能到影响观察时才被发现。
+Replay reconstructs the game from the header and recomputes the policy choice. On matching indices, it applies the move and compares the whole row, including action and resulting observation digests. Hidden deck order or random-stream differences can remain undetected until they affect an observation.
 
-- `header: mismatch at record.catalog_digest` 表示可执行卡池发生变化。恢复同一代码、依赖、数据版本后再回放。
-- `step 12: index mismatch` 表示第 12 次选择已经不同。检查策略、随机流和合法动作顺序。
-- `step 12: mismatch at record.public.seats[1].drawn` 指向第 12 步座位 1 的实际抽牌数。核查该动作的结算以及是否跨回合。
-- 缺行、增行、次序变化、非法 JSON 和缺失结束行均会报错。记录按 JSON 内容比较，空白和对象键顺序无影响。
+- `header: mismatch at record.catalog_digest` indicates a changed pool. Restore matching code, dependencies and data.
+- `step 12: index mismatch` means the twelfth choice differs. Check policies, random streams and action ordering.
+- `step 12: mismatch at record.public.seats[1].drawn` identifies seat 1's draw count. Check resolution and turn transitions.
+- Missing, extra, reordered or invalid rows and missing endings fail. Whitespace and key order are immaterial.
 
-摘要采用与项目卡牌修订检查一致的 FNV-1a 64 位算法，可诊断误改或版本漂移。它不提供密码学认证，重新生成整份日志的人仍能构造自洽记录。
+The 64-bit FNV-1a digests used for card revisions detect accidental changes and version drift. They provide no cryptographic authentication. Anyone able to rewrite an entire log can produce consistent digests.

@@ -8,6 +8,8 @@ import argparse
 import json
 import os
 from pathlib import Path
+import posixpath
+import re
 import struct
 import subprocess
 import tempfile
@@ -53,6 +55,23 @@ def check_portable(archive: zipfile.ZipFile) -> None:
                 raise ValueError(f"Packaged {region} game failed: {stats}")
 
 
+def add_guides(archive: zipfile.ZipFile) -> None:
+    """Keep Windows and multiplayer guides local, linking other topics to GitHub."""
+    pages = {
+        f"{source}{suffix}.md": f"{name}{suffix}.md"
+        for source, name in (("windows", "README"), ("engine/pair", "pair"))
+        for suffix in ("", ".zh-CN")
+    }
+    for source, name in pages.items():
+        def relocate(match: re.Match) -> str:
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(source), match[1]))
+            target = pages.get(path, f"https://github.com/ReFac/PTCG-Headless-Engine/blob/main/docs/{path}")
+            return f"]({target})"
+
+        body = (ROOT / "docs" / source).read_text(encoding="utf-8")
+        archive.writestr(f"{BUNDLE}/{name}", re.sub(r"\]\(([^:()\s]+\.md)\)", relocate, body))
+
+
 def pack(target: str) -> Path:
     output = ROOT / "target" / "PTCG-headless-windows-x64.zip"
     output.parent.mkdir(exist_ok=True)
@@ -96,8 +115,7 @@ def pack(target: str) -> Path:
             ):
                 for deck in sorted((ROOT / "decks").glob(pattern)):
                     add(deck, deck.relative_to(ROOT).as_posix())
-            add(ROOT / "docs/windows.md", "README.md")
-            add(ROOT / "docs/engine/pair.md", "pair.md")
+            add_guides(z)
         with zipfile.ZipFile(temp) as z:
             if z.testzip() is not None:
                 raise ValueError("Archive failed CRC verification")

@@ -1,43 +1,45 @@
-# 2026 福州超级赛公开组正赛的起手与奖赏分布
+# Opening hands and Prizes at the 2026 Fuzhou Open finals
 
-从仓库根目录执行以下两条命令。脚本仅使用 Python 标准库，读取 [正赛牌表](../../data/recent/decks.jsonl)，输出 [逐套统计表](../../reports/fuzhou/openings.csv)。可用 `--input` 和 `--output` 指定其他同格式文件。
+**English** · [简体中文](openings.zh-CN.md) · [All guides](../README.md)
+
+Run both commands from the repository root. The script uses the Python standard library to turn [finals submissions](../../data/recent/decks.jsonl) into a [per-deck table](../../reports/fuzhou/openings.csv). Use `--input` and `--output` for other files in the same format.
 
 ```sh
 python3 tools/openings.py --samples 5000 --seed 42
 python3 -m unittest discover -s tests -p 'test_openings.py'
 ```
 
-每行统计一份提交牌表。以 `tournament_id`、`rank`、`slot` 和 `deck_id` 定位原始记录，保留来源中的 `event`、`date` 和 `archetype`。依据[福州超级赛规程](https://www.pokemon.cn/tcg/event/24745.html)，公开组正赛于 2026 年 12 月 6 日举办，每名训练家使用一套锁定的牌表。报告只衡量这批牌表的起手稳定性。比赛名次和模拟起手数据均无法还原逐局胜率。
+Each row represents one submission, keyed by `tournament_id`, `rank`, `slot` and `deck_id`, with the original `event`, `date` and `archetype`. Under the [event rules](https://www.pokemon.cn/tcg/event/24745.html) each player used a locked list on December 6, 2026. The table measures opening consistency. Neither standings nor simulated hands reveal match win rates.
 
-## 抽样方法
+## Sampling
 
-每份牌表独立模拟至少 5,000 次成功的开局。每次从 60 张牌中无放回抽出前 13 张，前 7 张没有基础宝可梦就作废，将所有牌洗回，直到获得有效起手。有效起手后的 6 张牌视为盖放的奖赏卡。这与完整洗牌后按顺序取牌具有相同的抽样分布。失败起手会增加重抽次数，不占用成功样本配额。随机流由全局种子和该行的四个定位字段决定，使用相同 Python 版本时调整输入顺序不会改变单套结果。
+Simulate at least 5,000 successful setups independently per list. Draw the first 13 cards from 60 without replacement. If the first seven have no Basic Pokémon, reshuffle all 60 and repeat. For valid hands the next six become face-down Prizes. This matches sampling from a full shuffle. Failures count as mulligans and leave the successful sample quota unchanged. Each row uses the global seed and its four keys. Reordering input preserves results under the same Python version.
 
-- `basics` 按卡牌分类为 `Pokemon` 且带有 `Basic` 标签计数。`basic_energy` 只计算分类为 `Basic Energy` 的卡。数量都包括重复投入。
-- `singletons` 是按牌表中卡名合计仅投入 1 张的名称数。同名异图合计，同名但不同招式的卡也按同一个名称合计。
-- 仅测量[常规开局](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules04/)，不会因对手重抽而补牌，不模拟裁判介入、首回合抽牌、化石或可当基础宝可梦打出的特殊卡，也不判断能量属性能否支付某一招式的费用。统计依赖数据源的卡种和标签。卡数错误或完全没有可识别基础宝可梦时中止生成。
+- `basics` counts cards classified as `Pokemon` with the `Basic` tag. `basic_energy` counts the `Basic Energy` category. Both count copies.
+- `singletons` counts names appearing exactly once. Art variants and same-name cards with different attacks count together.
+- Only [ordinary setup](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules04/) is measured. The calculation excludes opposing mulligan compensation, judge intervention, the first turn's draw, Fossils and special starters. It does not match Energy types to attacks. It relies on source categories and tags and stops on incorrect deck size or no recognizable Basic.
 
-## 如何读表
+## Reading the results
 
-概率列以 0 到 1 表示。下列指标同时给出组合计数的理论值和带 `mc_` 前缀的模拟值，保留到小数点后 8 位。每套的 `samples` 是成功样本数。5,000 次独立样本估计一个概率时，标准误差最多约 0.71 个百分点。比较接近的结果时，优先采用理论值。
+Probabilities range from 0 to 1. The following fields have exact combinatorial values and corresponding `mc_` estimates rounded to eight decimals. `samples` counts successful setups per list. At 5,000 independent samples the maximum standard error for a probability is about 0.71 percentage points. Use exact values for close comparisons.
 
-| 字段 | 含义 |
-| --- | --- |
-| `p_mulligan` | 第一次抽 7 张没有基础宝可梦的概率 |
-| `mean_redraws` | 每次成功开局前的平均重抽次数，可能大于 1 |
-| `p_basic_energy` | 有效起手中至少有 1 张基本能量的概率 |
-| `p_bench` | 有效起手中有至少 2 张基础宝可梦，可在战斗位之外再放备战的概率 |
-| `p_energy_and_bench` | 有效起手同时有基本能量和额外基础宝可梦的概率 |
-| `mean_prized_basics` | 有效起手之后，6 张奖赏中基础宝可梦的平均张数 |
+| Field | Meaning |
+|---|---|
+| `p_mulligan` | Chance the first seven cards contain no Basic Pokémon |
+| `mean_redraws` | Average redraws before success, possibly greater than one |
+| `p_basic_energy` | Chance of at least one Basic Energy in a valid hand |
+| `p_bench` | Chance of at least two Basics in a valid hand, allowing a Bench |
+| `p_energy_and_bench` | Chance of both Basic Energy and a spare Basic in a valid hand |
+| `mean_prized_basics` | Average Basic Pokémon among six Prizes after a valid hand |
 
-另有模拟列 `mc_p_prized_singleton`，表示至少一张只投入 1 张的卡被放入奖赏区的概率。投入的单张卡越多，这个概率通常越高。它没有区分不同卡对战术的重要程度。
+The simulation-only `mc_p_prized_singleton` measures the chance that at least one single-copy card is prized. More singletons usually raise it. It gives each card equal strategic weight.
 
-以 11 张基础宝可梦、10 张基本能量的 60 张卡组为例，初次无基础概率约 22.24%，平均需要重抽 0.286 次。有效起手有基本能量的概率约 71.86%，有额外基础的概率约 48.78%，同时具备两者约 32.59%。两个条件并不独立，直接相乘会高估。
+With 11 Basics and ten Basic Energy in 60 cards, the first hand fails about 22.24% of the time, with 0.286 redraws on average. Valid hands have Basic Energy about 71.86% of the time, an extra Basic 48.78% and both 32.59%. Multiplying the first two probabilities overestimates their intersection because the events are dependent.
 
-## 理论值自检
+## Checking exact values
 
-记 `C(n,k)` 为组合数，`b`、`e` 分别为基础宝可梦、基本能量数量。令总起手数 `T = C(60,7)`，失败数 `F = C(60-b,7)`，有效数 `V = T-F`。
+Let `C(n,k)` denote combinations and `b` and `e` count Basic Pokémon and Basic Energy. Total hands `T = C(60,7)`, failures `F = C(60-b,7)` and valid hands `V = T-F`.
 
-- 首次失败概率为 `F/T`。由于每次失败都会把全套洗回，平均重抽次数为 `F/V`。
-- 有效起手中没有基本能量的计数为 `U = C(60-e,7) - C(60-b-e,7)`。只有一只基础的计数为 `S = b × C(60-b,6)`。两者交集为 `I = b × C(60-b-e,6)`。有基本能量、能放备战、兼具两者的概率依次为 `1-U/V`、`1-S/V`、`(V-U-S+I)/V`。
-- 失败起手的基础数为零，故有效起手的平均基础数为 `h = 7bT/(60V)`。余下 53 张中抽 6 张作奖赏，基础宝可梦期望张数为 `6(b-h)/53`。只投入一张基础时，它必然出现在有效起手中，进奖赏的概率为零。
+- The first hand fails with probability `F/T`. Reshuffling the whole deck each time gives `F/V` expected redraws.
+- Valid hands without Basic Energy number `U = C(60-e,7) - C(60-b-e,7)`. Those with exactly one Basic number `S = b × C(60-b,6)`. Their intersection is `I = b × C(60-b-e,6)`. The probabilities of Energy, a possible Bench and both are `1-U/V`, `1-S/V` and `(V-U-S+I)/V`.
+- Failed hands have zero Basics, so a valid hand averages `h = 7bT/(60V)` Basics. Six Prizes from the remaining 53 cards contain `6(b-h)/53` Basics on average. A lone Basic must be in every valid hand, so its chance of being prized is zero.

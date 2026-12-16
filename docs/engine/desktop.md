@@ -1,91 +1,89 @@
-# 本地对战室 · GPUI desktop
+# GPUI desktop client
 
-在仓库根目录启动 [GPUI 客户端](../../gui/)。窗口使用中文，右上角的「简中」和「EN」切换标准环境、卡牌文本和可选卡组。
+**English** · [简体中文](desktop.zh-CN.md) · [All guides](../README.md)
+
+Launch the [desktop client](../../gui/) from the repository root. The interface is in Chinese. The 简中 and EN buttons at the top right switch the Standard region, card text and available decks.
 
 ```sh
 ./scripts/gui.sh
 ```
 
-桌面端有独立的 Cargo 清单和锁文件。[无头客户端](local-client.md)与桌面端共用[组牌、对战和回看逻辑](../../src/client/)。首次构建需要下载依赖，之后使用本地卡库。无头引擎的编译和测试无需安装 GPUI。
+The desktop has its own Cargo manifest and lockfile. It shares [deck editing, battle and replay logic](../../src/client/) with the [headless client](local-client.md). The first build downloads dependencies. Later games use local card data. Building and testing the headless engine requires no GPUI.
 
-- Windows x64 可双击便携版的 `ptcg-desktop.exe`，或在项目根目录运行 `.\scripts\gui.cmd`。详见 [Windows 使用说明](../windows.md)。
-- Linux 需要稳定版 Rust、C 链接器、pkg-config、Fontconfig、XKB、XCB、中文字体、X11 或 Wayland 桌面以及可用的 Vulkan 驱动。Debian 和 Ubuntu 可安装下列开发包，Vulkan 驱动按显卡选择。
-- macOS 需要稳定版 Rust、Xcode Command Line Tools 和支持 Metal 的设备。客户端使用运行时着色器编译。
+- **Windows x64** — Open `ptcg-desktop.exe` from a portable build or run `.\scripts\gui.cmd` from the root. See [Windows setup](../windows.md).
+- **Linux** — Install stable Rust, a C linker, pkg-config, Fontconfig, XKB, XCB, Chinese fonts and a working Vulkan driver. Use X11 or Wayland. The following packages cover Debian and Ubuntu development libraries. Choose the Vulkan driver for your GPU.
+- **macOS** — Use stable Rust, Xcode Command Line Tools and a Metal-capable device. The client compiles shaders at runtime.
 
 ```sh
 sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev fonts-noto-cjk
 ```
 
-## 选择套牌
+## Choose decks
 
-「对战中心」左右两边分别是 01 和 02。点击两侧箭头可以快速轮换套牌，点击「更换卡组」可以按名称搜索。点击卡片或「牌表」查看全部用牌。封面优先展示名称中提及的宝可梦，其他展示卡从本侧实际牌表中选取。展示顺序与起手、洗牌和抽牌顺序无关。
+In 对战中心 (Battle Center), 01 is on the left and 02 on the right. Cycle with the arrows or search by name with 更换卡组 (Change deck). Click a card or 牌表 (Deck list) to inspect the list. Covers prioritize Pokémon mentioned in the deck name and draw other display cards from the actual list. This display order is independent of shuffling, opening hands and draws.
 
-上方可切换「人机对战」「AI 观战」和[双人联机](pair.md)。联机时双方各选左侧卡组，房主创建对局，另一方用配对码加入。
+Choose 人机对战 (Play a bot), AI 观战 (Spectate) or [双人联机 (Multiplayer)](pair.md) at the top. Online, each player picks their own left deck. One hosts and the other joins by code.
 
-本地对战时，点击 AI 名字旁的策略按钮可分别设置对手。底部可以填写随机种子，或点骰子换一个种子。点击中央金色按钮开始。
+Locally, click the strategy button next to each bot's name. Enter a seed at the bottom or roll the dice for a new one. Start with the central gold button.
 
-## 查看卡牌
+## Inspect cards
 
-「牌表」和组牌器的卡牌库可以切换「卡面」与「列表」。卡面、手牌、牌背和空位均采用[实体卡常用的 63∶88 宽高比](https://dayonetcg.com/guides/card-sizes-and-sleeve-sizes/)。卡面按属性或训练家子类着色。启动脚本会按地区和编号补齐或更新[本地 SVG 卡图](../cards/art.md)。小卡面与 SVG 共用配色、斜纹和亮点位置，均使用原创几何图案。
+Switch between 卡面 (Card view) and 列表 (List) in the deck list or editor. Cards, backs, hand cards and empty slots use the [physical 63∶88 ratio](https://dayonetcg.com/guides/card-sizes-and-sleeve-sizes/). Color indicates type or Trainer subtype. The launcher creates or updates [local SVGs](../cards/art.md) by region and number. Thumbnails and SVGs share original geometric patterns, colors, stripes and highlights.
 
-在「牌表」或组牌器右栏点击「换图」，可以换一张，也可以换掉该版本的全部副本。可选项限定在同一语言和当前环境内，且必须共用同一份规则。两边选用同一副牌时也能各自换图。准备页的改动只用于本侧对战。要保留这些选择，请点击该侧「编辑」并保存卡组。
+Choose 换图 (Change print) in the list or editor's right panel for one or all copies of a printing. Alternatives must be legal in the same language and format with identical rules. Players can select different prints of the same deck. Setup changes apply to that side for this game. To keep them, choose 编辑 (Edit) and save.
 
-在牌表或牌桌点击单张卡面可放大查看完整内容。按 Esc 会逐层返回。拖动中按 Esc 只取消拖动。宝可梦卡顶部显示进化阶段、卡名、HP 和属性，中部显示特性、招式费用、招式与伤害，底部显示弱点、抵抗力、撤退费用和编号。规则文字较长时可在中部滚动阅读。对战中的战斗位旁会显示当前 HP 和状态，放大后显示印刷数值。
+Click a card in the list or on the board to enlarge it. Esc backs out one level or cancels a drag. Pokémon show stage, name, HP and type at the top, Abilities, costs, attacks and damage in the scrollable center, and Weakness, Resistance, Retreat Cost and number below. The table shows current HP and status by the Active Pokémon. The enlarged view shows printed values.
 
-## 开始对战
+## Play and spectate
 
-牌桌参照[官方规则书第 7 页](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf#page=7)布置。01 在下，使用青色。02 在上，使用珊瑚色。双方的战斗位隔中线相对，备战区在各自后排。01 左侧是奖赏区，右侧是牌库和弃牌区，02 的区域镜像排列。所有卡名均朝向读者。竞技场位于中线左侧，组合竞技场可以分别点开两张卡。
+The layout follows [page 7 of the rulebook](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf#page=7). Cyan 01 sits below coral 02. Active Pokémon face across the center with Benches behind them. Player 01's Prizes sit on the left, deck and discard on the right. Player 02's layout mirrors it. All names face the reader. The Stadium is left of center. Inspect each half of a two-card Stadium separately.
 
-备战位数量跟随场上效果变化。战斗位空缺时，备战卡会保留在原区域，直至选出新的战斗宝可梦。点击战斗位旁或备战卡底部的能量与道具栏可检查附着卡。底部手牌轻微重叠，悬停会抬起卡片，手牌较多时可以滚动或点击「查看全部」。牌桌空间足够时，另一方的手牌用最多十张牌背和实际张数表示。
+Bench size follows card effects. When the Active Spot empties, Benched cards stay put until promotion. Click the Energy and Tool strip beside the Active or below a Benched Pokémon to inspect attachments. Hover to raise an overlapping hand card, scroll, or click 查看全部 (Show all). Space permitting, the opponent's hand shows up to ten backs plus the actual count.
 
-1. 在「对战中心」切换环境后，双方只能各自选择本区牌表。简中环境提供火系、水系示例和福州赛牌表，英文环境提供示例与拉斯维加斯赛事牌表。
-2. 「人机对战」由玩家控制 01。右侧按当前局面列出引擎允许的动作。点击弃牌区、明置奖赏卡或检索按钮查看相应卡牌。「公开」会显示重抽、检索等效果中已经展示过的卡牌。
-3. 「AI 观战」可为两侧分别选择贪心或随机策略。固定卡组、策略、随机种子和操作可以复现对局。
-4. 观战时点「全宽牌桌」收起行动和记录侧栏，再点「显示侧栏」恢复。切换显示范围不会暂停对局。用暂停、单步和倍速检查决策。点击记录上方的分段进度条可以快速定位，点击行动记录跳到对应动作后的局面，点「上一步」查看动作前的选项。回看只读取当时的观察记录。点「回到现场」继续操作，若轮到 AI，可点「播放」继续。
+1. Choose lists from the selected region. Each includes Fire and Water examples, plus Fuzhou lists in Chinese or Las Vegas lists in English.
+2. In 人机对战 you control 01. Legal actions appear on the right. Click the discard pile, face-up Prizes or search button to inspect cards. 公开 (Revealed) shows cards exposed during mulligans, searches and other effects.
+3. In AI 观战 choose greedy or random independently. Keep decks, policies, seed and actions fixed to reproduce a match.
+4. 全宽牌桌 (Full width) hides the sidebar. 显示侧栏 (Show sidebar) restores it without pausing. Pause, step or change speed to inspect decisions. Click a progress segment or log entry to jump to the resulting position. 上一步 (Previous) shows the options before that action. 回到现场 (Live) returns to play. Click 播放 (Play) to resume bot turns.
 
-牌桌会播放发牌、抽牌、出牌、攻击和昏厥动画。受伤时，卡面上方显示本步净增的伤害。昏厥时，卡牌在原位碎裂。多张卡同时昏厥会一起退场。对手抽牌只显示牌背。点击右上角的「动效开」或「动效关」可随时切换，默认遵循系统的减少动态效果设置。
+Animations show deals, draws, plays, attacks and Knock Outs. Net damage appears above the card. Knocked Out cards shatter in place and simultaneous Knock Outs leave together. Opposing draws show card backs only. Toggle 动效开 or 动效关 at the top right. The default respects the system's reduced-motion preference.
 
-自动播放时，动画跟随倍速。单步和向前回看也会播放动效。点击「上一步」、跳转记录或回到现场会直接显示目标局面。动效不改变对局进度、随机数或 AI 计时。
+Playback speed affects animations. Forward steps and forward replay animate. Previous, jumps and returning live show the target immediately. Animations do not affect state, randomness or bot timers.
 
-人机对战始终使用玩家视角，对手检索、暗牌和未公开选择不会出现在回看中。AI 观战跟随当前行动方，显示该座位当时可见的手牌与选项。部分复杂效果使用位置和选项编号区分。回看仅保存在当前窗口的内存中，离开本局或重开会清空记录。
+Against a bot, replay always uses your view and hides private opposing searches, cards and choices. Spectators follow the acting seat's visible hand and options. Some complex effects use slot and option numbers. History lives only in the current window. Leaving or restarting clears it.
 
-每个本地 AI 每回合默认累计计时 10 秒。超时会先结算必要选择，再结束该 AI 的回合，操作记录会标明超时。人类思考和暂停不计时。配置方法见[本地 AI 回合超时](ai-timeout.md)。
+Each bot has ten seconds per turn by default. Timeouts resolve required choices before ending the turn and appear in the log. Pauses and human thinking do not count. See [timeout settings](ai-timeout.md).
 
-## 拖动卡牌
+## Drag cards
 
-在人机对战轮到你操作时，按住带青色光晕的可用卡牌拖动。绿色边框标出合法位置，指针移到目标上时边框变成金色。松开即可执行。按 Esc 或在目标外松开会取消拖动。单击卡面仍可查看详情。
+During your turn, drag a cyan-highlighted card. Legal destinations have green borders that turn gold on hover. Release to play. Esc or dropping outside cancels. A click still opens details.
 
-| 拖动的卡牌 | 松开的位置 |
+| Drag | Drop |
 | --- | --- |
-| 基础宝可梦 | 开局的空战斗位，或任意高亮的空备战位。备战卡按入场顺序排列 |
-| 进化卡、能量或道具 | 可以进化或附着的己方宝可梦 |
-| 训练家 | 指定的己方或对方卡牌、弃牌区，或中线出现的「松开使用」区域 |
-| 竞技场 | 中线左侧的竞技场位。双卡组合可拖动其中一张 |
-| 己方战斗宝可梦 | 拖到对方战斗位发起攻击，拖到己方备战卡撤退 |
-| 己方备战宝可梦 | 拖到己方战斗位换上。发动特性时按提示拖到效果目标或中线 |
-| 右侧带卡牌缩略图的检索选项 | 按效果拖入手牌区、备战区或指定目标 |
-| 待领取的奖赏卡 | 己方手牌区。需要多选时逐张拖动，全部选定后一起领取 |
+| Basic Pokémon | Empty Active Spot during setup or any highlighted Bench vacancy. Bench order follows entry order. |
+| Evolution, Energy or Tool | An eligible Pokémon you control |
+| Trainer | Indicated friendly or opposing card, discard pile or central 松开使用 (Release to play) area |
+| Stadium | Stadium slot left of center. Drag either half for a pair. |
+| Your Active Pokémon | Opposing Active to attack or one of your Benched Pokémon to retreat |
+| Your Benched Pokémon | Your Active Spot to promote, or the indicated target or center for an Ability |
+| Search choice with a thumbnail on the right | Hand, Bench or specified target, depending on the effect |
+| Prize to claim | Your hand. Drag multiple selections one at a time. They move together after confirmation. |
 
-同一位置有多个合法招式、支付方式或效果时，在弹窗中选择具体操作。关闭弹窗可放弃本次选择。其他需要确认的步骤和没有对应落点的效果，继续用右侧行动列表操作。观战、回看和对手行动期间无法拖动出牌。
+If several attacks, payments or effects share a destination, choose from the dialog or close it to cancel. Use the right-hand action list for confirmations and actions without drop targets. You cannot drag to play during spectating, review or an opponent's decision.
 
-## 组牌与搜索
+## Build and search decks
 
-- 从「卡组管理」新建，或打开一副牌作为起点。内置牌表另存为副本。左栏可搜索卡组，中央可按中英文名称、印刷编号、招式和效果文字搜索，支持多个关键词。分类与属性筛选可以叠加。
-- 从中央卡牌库拖到右侧卡组添加一张，反向拖回卡牌库移除一张。卡面和列表都可拖动，也可点加减按钮。超过张数限制时落点变红，卡组不会改变。
-- 右栏可按类别、属性或系列分组，分组不会改变卡组或洗牌顺序。同卡异图分别列出，按所选印刷所属系列和卡面编号排序。
-- 保存时调用引擎的[组牌校验](rules.md)。保存后选择「设为左侧卡组」或「设为右侧卡组」，也可从对战中心切换。覆盖已有自定义卡组需要确认。
-- 自定义卡组分别保存在 `decks/custom/zh-CN/` 和 `decks/custom/en/`。每个 JSON 文件以带语言前缀的印刷编号为键、张数为值，可由无头引擎直接加载。文件默认不纳入 Git。
+- Open 卡组管理 (Deck Manager) and create a deck or start from an existing one. Save built-in lists as copies. Search deck names on the left. In the center use multiple keywords for Chinese or English names, print numbers, attacks or effect text. Combine category and type filters.
+- Drag from the center to the right to add one card, or back to remove it. Both views support dragging and plus/minus buttons. A red destination means the count would exceed a limit. The deck stays unchanged.
+- Group by category, type or set on the right. Grouping keeps the deck and shuffle order intact. Alternate prints appear separately, sorted by their own set and number.
+- Saving runs [deck validation](rules.md). Assign the saved list with 设为左侧卡组 (Use on left) or 设为右侧卡组 (Use on right), or switch in Battle Center. Overwriting a custom list requires confirmation.
+- Files in `decks/custom/zh-CN/` and `decks/custom/en/` map language-prefixed printing IDs to counts. The CLI can load them directly. Git ignores them by default.
 
-## 开发检查
+## Development checks
 
-在已配置桌面开发库的环境中执行。自动化测试无需打开窗口。
+Install desktop development libraries first. Automated tests do not open a window.
 
 ```sh
 cargo fmt --manifest-path gui/Cargo.toml --check
 cargo clippy --locked --manifest-path gui/Cargo.toml --all-targets -- -D warnings
 cargo test --locked --manifest-path gui/Cargo.toml
 ```
-
-## English
-
-Run `./scripts/gui.sh` from the repository root. The interface is in Chinese. **EN** selects English Standard cards and decks. Use **卡组管理** to build, search and save decks. Open **对战中心**, then choose **人机对战** to play against a local policy or **AI 观战** to inspect two policies. Open **牌表** to inspect the selected deck. In spectator mode, **全宽牌桌** hides the sidebar and **显示侧栏** restores it. Click a timeline segment or an action log entry to review the current match. Leaving the match clears the timeline.

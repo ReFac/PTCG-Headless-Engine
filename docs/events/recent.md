@@ -1,34 +1,36 @@
-# 2026 福州超级赛公开组正赛 32 强
+# 2026 Fuzhou Open finals, top 32
 
-本文仅介绍 2026 年 12 月 6 日福州超级赛公开组正赛。按 [官方赛事说明](https://www.pokemon.cn/tcg/event/24745.html)，预赛前 32 名进入单败淘汰赛，每轮一局一胜。下文名次来自 [Cryst's Cards Database](https://tcg.mik.moe/) 的赛事 3859。这份正赛快照不含选手身份和图片。另见[预赛与英文赛事牌表](decks.md)。
+**English** · [简体中文](recent.zh-CN.md) · [All guides](../README.md)
 
-## 可用数据
+This snapshot covers the Open division finals on December 6, 2026. Under the [official event rules](https://www.pokemon.cn/tcg/event/24745.html) the top 32 qualifiers entered a single-elimination bracket with one game per round. Placements come from tournament 3859 in [Cryst's Cards Database](https://tcg.mik.moe/). The snapshot excludes player identities and images. See also the [qualifiers and English events](decks.md).
 
-| 文件 | 用途 |
-| --- | --- |
-| `data/recent/decks.jsonl` | 每行一份提交牌表，共 32 行。保留来源名次、牌型、牌组编号和逐卡编号、类别、名称与数量。 |
-| `data/recent/events.json` | 来源、赛事编号、日期、赛制、数量、牌表 SHA-256。 |
-| `decks/fuzhou/01.json` 至 `32.json` | 按名次生成的简中卡牌 ID 与张数映射，便于引擎或外部程序读取。 |
-| `reports/fuzhou/fuzhou.csv` | Excel 可直接打开的 UTF-8 BOM 表。每个名次下每个印刷编号一行，共 911 行、1,920 张卡。 |
+## Files
 
-每副牌都通过了 60 张和至少一只基础宝可梦的检查。按对战功能去重后共 159 种卡，牌型标签共 10 种。151 个非基本能量印刷编号按 [简中分弹卡库](../../data/sets/zh-CN/)合并后的 `printings` 匹配并核对卡名。8 种基本能量按卡名匹配。同一 ID 的数量相加，卡名相同但招式不同的宝可梦保持分开。成功匹配卡牌 ID 不代表该卡的特性或招式已经在引擎中实现。
+| File | Contents |
+|---|---|
+| `data/recent/decks.jsonl` | One submission per line, 32 in total. Includes rank, archetype, deck ID and each card's ID, category, name and quantity. |
+| `data/recent/events.json` | Source, event ID, date, format, count and SHA-256 of the lists. |
+| `decks/fuzhou/01.json` through `32.json` | Chinese card IDs mapped to counts by rank, ready for the engine or external tools. |
+| `reports/fuzhou/fuzhou.csv` | Excel-compatible UTF-8 with BOM, one row per print ID per rank. The 911 rows cover 1,920 cards. |
 
-第 13、16、24、28 名共用牌组编号 711792。保留全部 32 个名次可用来统计入围占比，按牌组去重后有 29 种构筑。牌型来自第三方分类。数据不含逐局对阵、行动、先后手或比赛过程，不能仅由入围名次还原各牌组胜率。
+Every list contains 60 cards and at least one Basic Pokémon. The lists span 159 functional cards and ten archetypes. For the 151 print IDs other than Basic Energy, the exporter checks the name and matches `printings` in the [merged Chinese sets](../../data/sets/zh-CN/). It matches eight Basic Energy types by name. Counts combine by ID. Same-name Pokémon with different attacks stay separate. An ID match alone says nothing about executable effects.
 
-## 刷新与校验
+Ranks 13, 16, 24 and 28 share deck ID 711792. All 32 entries count toward representation, with 29 distinct builds by deck ID. Archetypes come from the provider. Placements cannot yield deck win rates because the data omits pairings, decisions, starting players and game histories.
 
-在项目根目录使用 Python 3.10 以上版本，无需第三方包。核验当前快照和重新生成导出均可离线执行。
+## Refresh and verify
+
+Use Python 3.10 or later from the repository root. The standard library suffices for offline verification and export.
 
 ```sh
 python tools/recent.py --check
 python tools/fuzhou_export.py
 ```
 
-如需重新抓取这一场，先运行 `python tools/recent.py`，再运行导出。脚本仅向 [Cryst 公共接口](https://tcg.mik.moe/) 的 `/api/v3/` 发送只读查询。先用 `tournament/detail` 核对正赛身份和人数，随后从 `tournament/rank-individual` 读取所有名次，对不同的牌组编号分别请求一次 `deck/detail`。校验全部提交记录后才写文件。若要在临时目录复核，可追加 `--out /tmp/fuzhou`。
+To fetch this event again, run `python tools/recent.py` before exporting. It sends read-only requests to `/api/v3/` on [Cryst's public API](https://tcg.mik.moe/). It checks the finals and field size with `tournament/detail`, reads placements from `tournament/rank-individual` and requests `deck/detail` once per unique deck ID. It validates all entries before writing. Add `--out /tmp/fuzhou` to review a separate copy.
 
-## 查看引擎覆盖率
+## Engine coverage
 
-重新编译引擎后可运行以下命令，按 `cardlab pool zh-CN` 当前返回的卡牌 ID 统计支持情况。
+After rebuilding the engine, compare the lists with current IDs from `cardlab pool zh-CN`.
 
 ```sh
 cargo build --release
@@ -36,6 +38,6 @@ python tools/coverage.py
 python3 -m unittest discover -s tests -p 'test_coverage.py'
 ```
 
-`reports/fuzhou/coverage.csv` 列出每副牌的可执行张数、占整副 60 张的比例和具体阻塞卡。`reports/fuzhou/missing.csv` 按涉及牌组数和总张数降序排列，便于选择下一批要实现的效果。统计以全部 32 个名次为样本，同一张卡在单副中有多张时只累加一次牌组数，分开累加张数。即使所有卡牌都已进入引擎卡池，完整对战规则和不同卡之间的交互仍需另外验证。
+`reports/fuzhou/coverage.csv` gives each deck's executable count, share of 60 and blocking cards. `reports/fuzhou/missing.csv` sorts missing cards by affected decks and then total copies, both descending. All 32 placements count. Multiple copies add one affected deck and their full quantity. Full pool coverage still requires separate checks for game rules and interactions.
 
-[逐卡效果索引](../../reports/fuzhou/effects.csv)把这场比赛出现的每种功能卡映射到处理器，便于查找特性与多段招式的实现。覆盖率工具会先核对 32 个本地 JSON 牌组与已下载的原始记录，发现差异就停止。具体覆盖范围见[效果说明](../cards/effects.md)。
+The [per-card effect index](../../reports/fuzhou/effects.csv) maps each functional card in this event to handlers for Abilities and multi-stage attacks. The coverage tool first checks the 32 local JSON lists against downloaded submissions and stops on any mismatch. See the [effect guide](../cards/effects.md) for scope.

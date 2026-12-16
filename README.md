@@ -1,20 +1,20 @@
 # PTCG Headless Engine
 
-**简体中文** · [English](README.en.md)
+**English** · [简体中文](README.zh-CN.md)
 
-用 Rust 编写的宝可梦集换式卡牌游戏（PTCG）对战引擎。**无需图形界面**，即可在终端离线运行对战、批量比较牌组表现，或通过脚本控制每一步操作。
+A Pokémon Trading Card Game (PTCG) battle engine written in Rust. **No GUI required.** Run offline matches from the terminal, compare decks across batches of games, or control each move from a script.
 
-支持 Linux、macOS 和 [Windows x64](docs/windows.md)。
+Supports Linux, macOS and [Windows x64](docs/windows.md).
 
-## 主要功能
+## Features
 
-- **批量对战**　多核并行模拟，汇总双方胜场、平局和总回合数，输出 JSON。
-- **卡库与组牌**　内置简中和英文卡库，可校验自定义牌组，也可直接使用[赛事牌表](docs/events/decks.md)。
-- **脚本控制**　通过 [JSONL 接口](docs/engine/api.md)读取当前局面、查询合法动作并推进对局。
-- **联机与回放**　支持[双人直连](docs/engine/pair.md)，可保存对局记录并[逐步回放](docs/engine/trace.md)。
+- **Batch simulations** — Run games in parallel across CPU cores and get a JSON summary of wins, draws and turn counts.
+- **Cards and decks** — Validate your own decks against the bundled English and Simplified Chinese card pools or play with [tournament lists](docs/events/decks.md).
+- **Scripting** — Use the [JSONL API](docs/engine/api.md) to inspect the current game state, list legal actions and play one move at a time.
+- **Multiplayer and replays** — Connect [two players directly](docs/engine/pair.md), save match records and [replay each move](docs/engine/trace.md).
 
-[可选桌面端](docs/engine/desktop.md)提供拖放组牌、人机对战和观战功能。
+Use the [optional desktop client](docs/engine/desktop.md) to build decks by dragging cards, play against the computer or watch a match.
 
-[快速开始](docs/getting-started.md#简体中文) · [卡牌系列](data/sets/README.md) · [规则说明](docs/engine/rules.md) · [全部文档](docs/README.md)
+[Getting started](docs/getting-started.md) · [Card sets](data/sets/README.md) · [Rules](docs/engine/rules.md) · [All guides](docs/README.md)
 
-本项目为非官方作品。
+This is an unofficial project.

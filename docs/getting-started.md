@@ -1,10 +1,19 @@
-# PTCG Headless Engine
+# Getting started
 
-## English
+**English** · [简体中文](getting-started.zh-CN.md) · [All guides](README.md)
 
 On Windows x64, see [Windows setup](windows.md). Extract the portable build and launch `ptcg-desktop.exe`, or run `.\scripts\gui.cmd` from a source checkout with MSVC Rust and the Windows SDK.
 
-Install stable Rust with [rustup](https://rustup.rs/). On macOS, install the Xcode Command Line Tools with `xcode-select --install` if needed. On Linux, make sure a C linker is available. From the repository root, build the engine and run one local match with the first two Masters lists from Las Vegas.
+## Build from source
+
+Install stable Rust with [rustup](https://rustup.rs/). On macOS, install the Xcode Command Line Tools with `xcode-select --install` if needed. On Linux, make sure a C linker is available. If you do not have a local copy, clone the repository with Git.
+
+```sh
+git clone https://github.com/ReFac/PTCG-Headless-Engine.git
+cd PTCG-Headless-Engine
+```
+
+From the repository root, build the engine and run one local match with the first two Masters lists from Las Vegas.
 
 ```sh
 cargo build --release --locked
@@ -13,21 +22,27 @@ cargo build --release --locked
 
 The last two arguments set the number of games and the starting seed. The command prints one JSON summary. Use `--help` to list commands. The engine reads the bundled card data and runs offline. If you move the executable away from the project, set `PTCG_HEADLESS_ROOT` to the project directory. Deck paths remain relative to the working directory.
 
-On Linux or macOS, run `./scripts/gui.sh` for the optional [desktop client](engine/desktop.md) or `./scripts/server.sh --help` for [headless multiplayer](engine/pair.md).
+## Batch matches
 
-## 简体中文
-
-Windows x64 可直接解压便携版运行 `ptcg-desktop.exe`。从源码启动请使用 `.\scripts\gui.cmd`，详见 [Windows 构建、打包和联机](windows.md)。
-
-使用 [rustup](https://rustup.rs/) 安装稳定版 Rust。macOS 如缺少编译工具，可执行 `xcode-select --install`。Linux 需要可用的 C 链接器。在仓库根目录执行以下命令，编译引擎并使用福州正赛前两名的牌组运行一局。
+Use `check` to validate a deck, then pass both deck paths to `run` in seat order. Use the same region for both. For example, compare the first two Las Vegas lists with identical decision rules.
 
 ```sh
-cargo build --release --locked
-./target/release/ptcg-headless run zh-CN decks/fuzhou/01.json decks/fuzhou/02.json 1 42
+./target/release/ptcg-headless check en decks/en-event/01.json
+./target/release/ptcg-headless run en decks/en-event/01.json decks/en-event/02.json 8 42 greedy greedy
 ```
 
-最后两个参数分别为对局数和起始随机种子。命令会输出 JSON 格式的对局汇总。使用 `--help` 查看命令。引擎使用随项目提供的卡牌数据，可离线运行。如将可执行文件移出项目，可用 `PTCG_HEADLESS_ROOT` 指定项目根目录。相对牌组路径仍以当前工作目录为准。
+Here `8` sets the batch size and `42` starts the seed sequence. Each new game increments the seed. The last two arguments choose each seat's moves, either `greedy` (default) or `random`. The engine uses up to 16 parallel games depending on available CPU resources.
 
-[接口说明](engine/api.md) · [对战规则](engine/rules.md) · [卡牌目录](cards/catalog.md) · [回放](engine/trace.md)
+| JSON field | Interpretation |
+|---|---|
+| `games`, `wins`, `draws` | Total games, wins in deck order and draws |
+| `turns`, `steps` | Total turns and decisions across the batch |
+| `truncated`, `ai_timeouts` | Games stopped at the step limit and optional per-seat [timeout counts](engine/ai-timeout.md) |
 
-Linux 和 macOS 上，本地人机对战、观战、组牌或[配对码联机](engine/pair.md)可使用[可选桌面端](engine/desktop.md)，运行 `./scripts/gui.sh` 启动。
+To use Chinese lists, change the region to `zh-CN` and use decks from `decks/fuzhou/`. See [tournament decks](events/decks.md) for both regions. For a fair comparison keep the seed range and policies fixed, then repeat with seats swapped.
+
+## Other ways to play
+
+On Linux or macOS, run `./scripts/gui.sh` for the optional [desktop client](engine/desktop.md) or `./scripts/server.sh --help` for [headless multiplayer](engine/pair.md).
+
+[API](engine/api.md) · [Rules](engine/rules.md) · [Card catalog](cards/catalog.md) · [Replay](engine/trace.md)

@@ -1,34 +1,36 @@
-# 项目导航 · Project guide
+# Project guide
 
-[运行第一局 · Quick start](getting-started.md)　[按系列查卡 · Card sets](../data/sets/README.md)　[对战接口 · API](engine/api.md)
+**English** · [简体中文](README.zh-CN.md)
 
-## 从任务出发
+[Project home](../README.md) · [Getting started](getting-started.md) · [Card sets](../data/sets/README.md) · [JSONL API](engine/api.md)
 
-| 想做什么 | 先读这里 | 打开相关文件 |
+## Find a guide
+
+| Task | Documentation | Related files |
 |---|---|---|
-| 双人直连与录像校验 | [配对、联机和导出](engine/pair.md) | [独立服务器](../net/) · [启动脚本](../scripts/server.sh) |
-| 在 Windows x64 上构建与打包 | [Windows 使用说明](windows.md) | [原生检查](../scripts/check.cmd) · [便携包](../scripts/package_windows.py) |
-| 本地人机对战、观战和组牌 | [桌面端使用说明](engine/desktop.md) | [启动脚本](../scripts/gui.sh) · [GPUI 源码](../gui/src/) |
-| 无窗口组牌、换图、检视和回看 | [本地 JSONL 接口](engine/local-client.md) | [共享逻辑](../src/client/) · [命令行入口](../src/bin/local-client.rs) |
-| 选择印刷版本与生成卡图 | [卡图管理](cards/art.md) | [无头卡图生成器](../src/bin/card-images.rs) |
-| 设置电脑对手的回合时限 | [本地 AI 回合超时](engine/ai-timeout.md) | [无头对战与组牌](../src/client/) |
-| 运行对战、调整赛制 | [对战规则](engine/rules.md) · [环境配置](engine/environment.md) | [示例牌组](../decks/) · [配置](../configs/) |
-| 查一张卡的印刷编号和准用日期 | [双语目录与去重](cards/catalog.md) | [分弹卡库](../data/sets/README.md) · [发行记录](../data/releases/) |
-| 更新卡库 | [简中卡池](cards/cn.md) · [英文卡池](cards/en.md) · [简中发行表](cards/releases-cn.md) · [英文发行表](cards/releases-en.md) | [简中抓取](../tools/cn_cards.py) · [英文抓取](../tools/en.py) · [重建目录](../tools/catalog.py) |
-| 检查卡牌效果和覆盖范围 | [效果实现](cards/effects.md) · [卡牌分类](cards/classify.md) · [卡池变化](cards/pool_delta.md) | [效果表](../data/effects/) · [对照基线](../data/baselines/) · [卡池报告](../reports/cards/) |
-| 复现对局、排查规则 | [逐步接口](engine/api.md) · [回放方法](engine/trace.md) | [回放样例](../reports/engine/trace.jsonl) · [规则检查记录](../reports/engine/rules-validation.md) |
-| 比较两地赛事牌表 | [赛事档案与使用方式](events/decks.md) | [拉斯维加斯](../decks/en-event/) · [福州](../decks/fuzhou/) · [更多登记牌表](../data/events/) |
-| 分析赛事牌表 | [福州超级赛](events/recent.md) · [起手与奖赏分布](events/openings.md) | [原始牌表](../data/recent/) · [可用牌组](../decks/fuzhou/) · [统计表](../reports/fuzhou/) |
+| Run matches or change the format | [Rules](engine/rules.md) · [Environment](engine/environment.md) | [Decks](../decks/) · [Configurations](../configs/) |
+| Host a match and verify the recording | [Pairing and export](engine/pair.md) | [Server](../net/) · [Launcher](../scripts/server.sh) |
+| Build and package on Windows x64 | [Windows guide](windows.md) | [Native checks](../scripts/check.cmd) · [Portable package](../scripts/package_windows.py) |
+| Play, spectate or build decks | [Desktop client](engine/desktop.md) | [Launcher](../scripts/gui.sh) · [GPUI source](../gui/src/) |
+| Edit decks, switch prints and review games without a GUI | [Local JSONL client](engine/local-client.md) | [Shared logic](../src/client/) · [CLI](../src/bin/local-client.rs) |
+| Generate artwork for each printing | [Card images](cards/art.md) | [Headless generator](../src/bin/card-images.rs) |
+| Set a bot's turn deadline | [Timeouts](engine/ai-timeout.md) | [Client](../src/client/) |
+| Look up a printing and its first legal date | [Bilingual catalog](cards/catalog.md) | [Sets](../data/sets/README.md) · [Releases](../data/releases/) |
+| Update card data | [Chinese pool](cards/cn.md) · [English pool](cards/en.md) · [Chinese dates](cards/releases-cn.md) · [English dates](cards/releases-en.md) | [Chinese importer](../tools/cn_cards.py) · [English importer](../tools/en.py) · [Catalog builder](../tools/catalog.py) |
+| Check card effects and coverage | [Effects](cards/effects.md) · [Classification](cards/classify.md) · [Pool changes](cards/pool_delta.md) | [Effect tables](../data/effects/) · [Baselines](../data/baselines/) · [Reports](../reports/cards/) |
+| Reproduce a match or investigate a ruling | [Step API](engine/api.md) · [Replay](engine/trace.md) | [Example trace](../reports/engine/trace.jsonl) · [Regression notes](../reports/engine/rules-validation.md) |
+| Compare tournament decks | [Event archive](events/decks.md) | [Las Vegas](../decks/en-event/) · [Fuzhou](../decks/fuzhou/) · [Other registrations](../data/events/) |
+| Analyze tournament lists | [Fuzhou Open](events/recent.md) · [Opening hands and Prizes](events/openings.md) | [Submissions](../data/recent/) · [Playable decks](../decks/fuzhou/) · [Statistics](../reports/fuzhou/) |
 
-## 阅读代码
+## Read the code
 
-- **对局流程**从 [命令行入口](../src/main.rs) 进入 [对局状态和合法动作](../src/game.rs)。开局见 [setup.rs](../src/game/setup.rs)，回合间的结算见 [checkup.rs](../src/game/checkup.rs)，昏厥和拿奖见 [knockout.rs](../src/game/knockout.rs)。
-- **卡牌处理**从 [双语加载](../src/library.rs) 和 [分弹合并](../src/library/sets.rs) 进入 [卡牌编译](../src/cards.rs)。对局中的效果按 [特性](../src/game/abilities/)、[招式](../src/game/techniques/)、[物品](../src/game/items/) 和 [宝可梦道具](../src/game/equipment.rs) 查找。
-- **测试**按范围划分。[对局场景](../src/game/tests/) 直接验证引擎内部状态，[Rust 集成测试](../tests/) 覆盖命令行与卡库，[Python 测试](../tests/python/) 检查数据处理和分析工具。
+- Follow a match from the [command line](../src/main.rs) to [state and legal actions](../src/game.rs), [setup](../src/game/setup.rs), [Pokémon Checkup](../src/game/checkup.rs) and [Knock Outs and Prize cards](../src/game/knockout.rs).
+- The engine [loads both regions](../src/library.rs), [merges set files](../src/library/sets.rs) and [compiles cards](../src/cards.rs). Look up individual effects under [Abilities](../src/game/abilities/), [attacks](../src/game/techniques/), [Items](../src/game/items/) and [Pokémon Tools](../src/game/equipment.rs).
+- [Scenario tests](../src/game/tests/) check internal state. [Rust integration tests](../tests/) cover the command line and card pools. [Python tests](../tests/python/) cover data processing and analysis.
 
-## 本地检查
+## Run checks locally
 
-无头引擎需要稳定版 Rust、Clippy、rustfmt 和 Python 3.10 以上版本。在项目根目录运行以下命令。
+Use stable Rust with Clippy and rustfmt, and Python 3.10 or later. Run from the repository root on Linux or macOS.
 
 ```sh
 rustup component add clippy rustfmt
@@ -38,4 +40,4 @@ python3 -m pip install -r tools/requirements.txt
 ./scripts/check.sh
 ```
 
-[检查脚本](../scripts/check.sh)会构建引擎、验证卡库与回放，并运行 Rust 压力测试、Python 测试和双人联机测试。[桌面端](engine/desktop.md)有独立依赖，可用 `cargo test --locked --manifest-path gui/Cargo.toml` 单独检查。
+The [check script](../scripts/check.sh) builds the engine, verifies the catalog and replay, and runs Rust stress tests, Python tests and two-player tests. The [desktop client](engine/desktop.md) has separate dependencies. Test it with `cargo test --locked --manifest-path gui/Cargo.toml`.
