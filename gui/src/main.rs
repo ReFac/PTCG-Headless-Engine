@@ -424,7 +424,7 @@ impl Desktop {
             );
         bar = bar
             .child(icon)
-            .child(bold("PrizeSix", 20., WHITE))
+            .child(bold("PTCG", 20., WHITE))
             .child(label("HEADLESS", 11., 0x93a7bd))
             .child(line_v());
         if self.page == Page::Match {
@@ -536,7 +536,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(1080.), px(680.))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("PrizeSix  ·  本地对战室".into()),
+                    title: Some("PTCG Headless Engine  ·  本地对战室".into()),
                     ..Default::default()
                 }),
                 ..Default::default()

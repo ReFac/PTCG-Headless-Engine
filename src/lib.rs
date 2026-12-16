@@ -1,4 +1,4 @@
-//! PrizeSix. See docs/engine/rules.md for the rules used by the engine.
+//! PTCG Headless Engine. See docs/engine/rules.md for the rules used by the engine.
 
 // Card data and compiled effects.
 mod attacks;

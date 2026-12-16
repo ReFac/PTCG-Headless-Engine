@@ -3,7 +3,7 @@ name = "ptcg-desktop"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Local GPUI desktop client for PrizeSix"
+description = "Local GPUI desktop client for PTCG Headless Engine"
 
 [dependencies]
 cardlab = { package = "ptcg-headless", path = ".." }

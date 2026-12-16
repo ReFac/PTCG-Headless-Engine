@@ -1,4 +1,4 @@
-# PrizeSix
+# PTCG Headless Engine
 
 ## English
 

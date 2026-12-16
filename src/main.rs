@@ -217,7 +217,7 @@ fn is_project_snapshot(path: &Path, region: &str) -> bool {
 }
 
 const USAGE: &str = concat!(
-    "PrizeSix\n",
+    "PTCG Headless Engine\n",
     "Append [--env profile.json] [--as-of YYYY-MM-DD | --cards local.jsonl] to any command.\n",
     env!("CARGO_BIN_NAME"),
     " card <en|zh-CN> <id>\n",
