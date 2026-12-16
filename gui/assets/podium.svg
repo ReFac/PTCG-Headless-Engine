@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="265" viewBox="0 0 520 132.5">
+ <defs>
+  <radialGradient id="l"><stop stop-color="currentColor" stop-opacity=".86"/><stop offset=".7" stop-color="currentColor" stop-opacity=".38"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+  <linearGradient id="m" x2="0" y2="1"><stop stop-color="#405787"/><stop offset="1" stop-color="#080f2d"/></linearGradient>
+ </defs>
+ <ellipse cx="260" cy="70" rx="258" ry="61" fill="url(#l)"/>
+ <path d="M36 48V66C36 118 484 118 484 66V48Z" fill="url(#m)" stroke="#071432" stroke-width="4"/>
+ <ellipse cx="260" cy="48" rx="224" ry="39" fill="#0b2045" stroke="currentColor" stroke-width="3"/>
+ <path d="M42 65Q87 114 478 65" fill="none" stroke="currentColor" stroke-width="2" opacity=".24"/>
+ <ellipse cx="260" cy="47" rx="205" ry="32" fill="url(#l)" stroke="currentColor" opacity=".85"/>
+ <ellipse cx="260" cy="46" rx="176" ry="25" fill="url(#l)" stroke="white" opacity=".46"/>
+ <path d="M56 77C111 107 409 107 464 77" stroke="currentColor" stroke-width="4" fill="none"/>
+ <path d="M210 92H310L302 101H218Z" fill="#111e41"/>
+ <path d="M230 96H290" stroke="currentColor" stroke-width="3" stroke-dasharray="17 4"/>
+</svg>

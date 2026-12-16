@@ -1,43 +1,65 @@
 //! Each frame contains only the observation available to its viewer.
-use super::{Battle, Route, Source, Target};
+use super::{Battle, Cue, PeerFrame, Route, Source, Target};
 use serde_json::Value;
 
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Frame {
     pub view: Value,
     pub labels: Vec<String>,
     pub selected: Option<usize>,
+    #[serde(skip)]
+    pub(super) cues: Vec<Cue>,
 }
-pub struct Timeline<'a> {
-    game: Battle<'a>,
+
+impl Frame {
+    pub fn cues(&self) -> &[Cue] {
+        &self.cues
+    }
+}
+
+/// A read-only review cursor over observed frames. Only the live frame
+/// supplies drop destinations. Network updates never move a paused cursor.
+pub struct History {
     routes: Vec<Route>,
     frames: Vec<Frame>,
     cursor: usize,
 }
 
-impl<'a> Timeline<'a> {
-    pub fn open(game: Battle<'a>) -> Self {
-        let mut s = Self {
-            game,
-            routes: vec![],
-            frames: vec![],
+impl History {
+    pub fn open(initial: PeerFrame) -> Self {
+        Self::new(initial.frame, initial.routes)
+    }
+
+    fn new(frame: Frame, routes: Vec<Route>) -> Self {
+        Self {
+            routes,
+            frames: vec![frame],
             cursor: 0,
-        };
-        s.record();
-        s
+        }
     }
-    fn record(&mut self) {
-        self.cursor = self.frames.len();
-        let (labels, routes) = self.game.decisions();
+
+    pub fn push(&mut self, next: PeerFrame) -> Result<(), String> {
+        if next.revision != self.frames.len() {
+            return Err("对战记录序号不连续".into());
+        }
+        if next.frame.selected.is_some()
+            || next
+                .selected
+                .is_some_and(|i| i >= self.frames[self.latest()].labels.len())
+        {
+            return Err("历史操作与当前玩家的选项不符".into());
+        }
+        self.append(next.selected, next.frame, next.routes);
+        Ok(())
+    }
+
+    fn append(&mut self, selected: Option<usize>, frame: Frame, routes: Vec<Route>) {
+        if self.live() {
+            self.cursor += 1;
+        }
+        self.frames.last_mut().unwrap().selected = selected;
+        self.frames.push(frame);
         self.routes = routes;
-        self.frames.push(Frame {
-            view: self.game.view(),
-            labels,
-            selected: None,
-        });
-    }
-    pub fn battle(&self) -> &Battle<'a> {
-        &self.game
     }
     pub fn live(&self) -> bool {
         self.cursor == self.latest()
@@ -54,36 +76,21 @@ impl<'a> Timeline<'a> {
     pub fn frame(&self) -> &Frame {
         &self.frames[self.cursor]
     }
-    pub fn can_advance(&self) -> bool {
-        !self.live() || (!self.game.human_turn() && !self.game.ended())
+    pub fn previous_frame(&self) -> Option<&Frame> {
+        self.cursor.checked_sub(1).map(|i| &self.frames[i])
     }
-    pub fn step(&mut self, choice: Option<usize>) -> Result<(), String> {
-        if !self.live() {
-            if choice.is_some() {
-                return Err("回看时无法提交动作".into());
-            }
-            self.cursor += 1;
-        } else {
-            self.frames[self.cursor].selected = self.game.step(choice)?;
-            self.record();
-        }
-        Ok(())
-    }
-    pub fn concede(&mut self) -> Result<(), String> {
-        if !self.live() {
-            return Err("请先回到实时对局".into());
-        }
-        self.game.concede()?;
-        self.record();
-        Ok(())
+    /// Events for the current frame, also available when reviewing a match.
+    pub fn cues(&self) -> &[Cue] {
+        &self.frame().cues
     }
     pub fn routes(&self) -> &[Route] {
-        if self.live() && self.game.human_turn() {
+        if self.live() {
             &self.routes
         } else {
             &[]
         }
     }
+
     pub fn can_drag(&self, source: Source) -> bool {
         self.routes().iter().any(|r| r.source == source)
     }
@@ -96,6 +103,76 @@ impl<'a> Timeline<'a> {
         self.routes().iter().filter_map(move |r| {
             (frame == self.cursor && r.source == source && r.target == target).then_some(r.action)
         })
+    }
+}
+
+pub struct Timeline<'a> {
+    game: Battle<'a>,
+    history: History,
+}
+
+impl std::ops::Deref for Timeline<'_> {
+    type Target = History;
+    fn deref(&self) -> &History {
+        &self.history
+    }
+}
+
+impl<'a> Timeline<'a> {
+    pub fn open(game: Battle<'a>) -> Self {
+        let (frame, routes) = Self::snapshot(&game, vec![]);
+        Self {
+            game,
+            history: History::new(frame, routes),
+        }
+    }
+
+    fn snapshot(game: &Battle<'_>, cues: Vec<Cue>) -> (Frame, Vec<Route>) {
+        let (labels, routes) = game.decisions();
+        let frame = Frame {
+            view: game.view(),
+            labels,
+            selected: None,
+            cues,
+        };
+        (frame, routes)
+    }
+
+    pub fn battle(&self) -> &Battle<'a> {
+        &self.game
+    }
+
+    pub fn seek(&mut self, index: usize) {
+        self.history.seek(index);
+    }
+
+    pub fn can_advance(&self) -> bool {
+        !self.live() || (!self.game.human_turn() && !self.game.ended())
+    }
+
+    pub fn step(&mut self, choice: Option<usize>) -> Result<(), String> {
+        if !self.live() {
+            if choice.is_some() {
+                return Err("回看时无法提交动作".into());
+            }
+            self.history.cursor += 1;
+        } else {
+            let mut cues = vec![];
+            let selected = self.game.step_traced(choice, Some(&mut cues))?;
+            let (frame, routes) = Self::snapshot(&self.game, cues);
+            self.history.append(selected, frame, routes);
+        }
+        Ok(())
+    }
+
+    pub fn concede(&mut self) -> Result<(), String> {
+        if !self.live() {
+            return Err("请先回到实时对局".into());
+        }
+        self.game.concede()?;
+        let (frame, routes) = Self::snapshot(&self.game, vec![]);
+        self.history.append(None, frame, routes);
+        Ok(())
     }
 }
 
@@ -253,18 +330,35 @@ mod tests {
     #[test]
     fn review_reuses_observations_and_does_not_resubmit_moves() {
         let mut s = session(false);
+        assert!(s.previous_frame().is_none() && s.cues().is_empty());
+        let mut cues = vec![];
         for _ in 0..12 {
             s.step(None).unwrap();
+            cues.push(s.cues().to_vec());
         }
+        assert_eq!(
+            cues[0],
+            [
+                Cue::Draw { seat: 0, count: 7 },
+                Cue::Draw { seat: 1, count: 7 }
+            ]
+        );
+        assert!(cues
+            .iter()
+            .flatten()
+            .any(|c| matches!(c, Cue::Play { hand: Some(_), .. })));
         let latest = s.game.view();
         let log = s.game.log().to_owned();
-        s.cursor = 0;
+        s.seek(0);
         assert!(s.step(Some(0)).is_err());
-        for index in 0..12 {
+        for (index, expected) in cues.into_iter().enumerate() {
             assert_eq!(s.cursor, index);
             let frame = s.frame();
             assert!(frame.selected.is_some_and(|i| i < frame.labels.len()));
+            assert!(serde_json::json!(frame).get("cues").is_none());
             s.step(None).unwrap();
+            assert_eq!(s.cues(), expected);
+            assert!(std::ptr::eq(s.previous_frame().unwrap(), &s.frames[index]));
         }
         assert!(s.live());
         assert_eq!(s.game.log(), log);
@@ -288,7 +382,7 @@ mod tests {
         let i = s.cursor;
         s.step(Some(0)).unwrap();
         assert_eq!(s.frames[i].selected, Some(0));
-        s.cursor = i;
+        s.seek(i);
         assert!(s.step(Some(0)).is_err());
         s.step(None).unwrap();
         assert_eq!(s.cursor, i + 1);
@@ -313,6 +407,19 @@ mod tests {
             .next()
             .is_none());
         s.step(Some(first.action)).unwrap();
+        let Source::Hand(hand) = first.source else {
+            panic!("expected an opening Basic")
+        };
+        let card = num(&s.previous_frame().unwrap().view["hand"][hand]);
+        assert_eq!(
+            s.cues(),
+            [Cue::Play {
+                seat: 0,
+                card,
+                hand: Some(hand),
+                target: Target::Active(0)
+            }]
+        );
         let next = s.routes()[0];
         assert!(s.choices(frame, next.source, next.target).next().is_none());
         assert!(s.can_drag(next.source));

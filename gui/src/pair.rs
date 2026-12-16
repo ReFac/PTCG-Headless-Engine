@@ -1,0 +1,284 @@
+//! The connection worker owns all network I/O. A separate GPUI task drains
+//! observations even while the player is inspecting cards or reviewing history.
+use super::*;
+use gpui::{ClipboardItem, Div, Task, div, rgba};
+use ptcg_pair::{Peer, Update};
+use std::time::Duration;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Command {
+    Host,
+    Join,
+    Paste,
+    Copy,
+}
+
+pub(super) struct Connection {
+    pub(super) peer: Peer,
+    // Dropping a waiting room also cancels its UI task. A stale timer cannot
+    // deliver frames to the next connection.
+    _poll: Task<()>,
+    code: Option<String>,
+    copied: bool,
+    waiting: bool,
+    pub(super) host: bool,
+}
+
+impl Desktop {
+    pub(super) fn pair_command(
+        &mut self,
+        command: Command,
+        win: &mut Window,
+        cx: &mut Cx,
+    ) -> Result<(), String> {
+        if self.page != Page::Setup || self.mode != Mode::Pair {
+            return Ok(());
+        }
+        if let Command::Copy = command {
+            if let Some(conn) = &mut self.connection
+                && let Some(code) = &conn.code
+            {
+                cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
+                conn.copied = true;
+            }
+            return Ok(());
+        }
+        if self.connection.is_some() || self.modal.is_some() {
+            return Ok(());
+        }
+        let deck = &self.lib.lineups[0];
+        let peer = match command {
+            Command::Host => Peer::host(self.lib.region, deck, &self.root.join("recordings"))?,
+            Command::Join => {
+                let code = self.pair_code.read(cx).value();
+                if code.trim().is_empty() {
+                    return Err("请先粘贴好友发来的配对码".into());
+                }
+                let peer = Peer::join(code.trim(), self.lib.region, deck)?;
+                set_text(&self.pair_code, "", win, cx);
+                peer
+            }
+            Command::Paste => {
+                let text = cx
+                    .read_from_clipboard()
+                    .and_then(|i| i.text())
+                    .ok_or("剪贴板中没有配对码")?;
+                let code = text.trim();
+                if code.is_empty() || code.len() > 256 {
+                    return Err("剪贴板中的内容不像配对码，请重新复制".into());
+                }
+                set_text(&self.pair_code, code.to_owned(), win, cx);
+                return Ok(());
+            }
+            Command::Copy => unreachable!(),
+        };
+        let poll = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                if !this
+                    .update(cx, |app, cx| app.poll_pair(cx))
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+        });
+        self.connection = Some(Connection {
+            peer,
+            _poll: poll,
+            code: None,
+            copied: false,
+            waiting: false,
+            host: matches!(command, Command::Host),
+        });
+        self.modal = Some(Modal::Pairing);
+        Ok(())
+    }
+
+    fn poll_pair(&mut self, cx: &mut Cx) -> bool {
+        let Some(conn) = &mut self.connection else {
+            return false;
+        };
+        let Some(update) = conn.peer.poll() else {
+            return true;
+        };
+        cx.notify();
+        let result = match update {
+            Update::Pair(code) => {
+                conn.code = Some(code);
+                return true;
+            }
+            Update::Waiting => {
+                conn.waiting = true;
+                return true;
+            }
+            Update::Error(error) => Err(error),
+            Update::Frame(frame) => {
+                conn.code = None;
+                if let Some(session) = self.session.as_mut() {
+                    session.receive(*frame, self.motion_enabled && self.modal.is_none())
+                } else {
+                    Session::paired(*frame).map(|session| {
+                        self.modal = None;
+                        self.page = Page::Match;
+                        self.session = Some(session);
+                    })
+                }
+            }
+        };
+        if let Err(error) = result {
+            self.connection = None;
+            self.modal = None;
+            self.notice = Some((false, error));
+            if let Some(session) = &mut self.session {
+                session.disconnect();
+            }
+            return false;
+        }
+        if self.session.as_ref().is_some_and(Session::ended) {
+            if matches!(
+                self.modal,
+                Some(Modal::Drop { .. } | Modal::Confirm(Confirmation::Concede))
+            ) {
+                self.modal = None;
+            }
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn pair_lobby(&self, compact: bool, cx: &mut Cx) -> Div {
+        let region = if self.lib.region == "en" {
+            "英文标准"
+        } else {
+            "简中标准"
+        };
+        let command = Cmd::Pair;
+        row().flex_1().justify_center().child(
+            panel()
+                .w_full()
+                .max_w(px(445.))
+                .p(px(if compact { 20. } else { 26. }))
+                .gap(px(if compact { 12. } else { 18. }))
+                .shadow_lg()
+                .child(
+                    row()
+                        .gap_2()
+                        .child(bold("邀请好友", 21., WHITE))
+                        .child(spacer())
+                        .child(tag(region, TEAL, MINT)),
+                )
+                .child(
+                    label("选好左侧卡组，创建对局并把配对码发给好友。", 14., SLATE)
+                        .whitespace_normal(),
+                )
+                .child(button(cx, "创建对局", command(Command::Host), Tone::Primary).h(px(44.)))
+                .child(
+                    row()
+                        .gap(px(12.))
+                        .child(spacer().h(px(1.)).bg(rgb(EDGE)))
+                        .child(label("或用配对码加入", 13., MUTED))
+                        .child(spacer().h(px(1.)).bg(rgb(EDGE))),
+                )
+                .child(
+                    row()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(input(&self.pair_code).disabled(self.modal.is_some())),
+                        )
+                        .child(button(cx, "粘贴", command(Command::Paste), Tone::Dark)),
+                )
+                .child(button(cx, "加入对局", command(Command::Join), Tone::Selected).h(px(42.)))
+                .child(
+                    label("双方需选择相同的标准环境，并能通过网络直连。", 13., MUTED)
+                        .whitespace_normal(),
+                ),
+        )
+    }
+
+    pub(super) fn pair_notice(&self, compact: bool) -> Div {
+        row()
+            .w_full()
+            .justify_center()
+            .gap_4()
+            .flex_shrink_0()
+            .h(px(if compact { 78. } else { 100. }))
+            .px(px(34.))
+            .border_t_1()
+            .border_color(rgb(0x233958))
+            .bg(rgba(0x071128e8))
+            .child(tag("对局记录", GOLD, 0x403224))
+            .child(
+                col()
+                    .gap(px(4.))
+                    .child(bold(
+                        "房主会保存双方牌表、随机种子和操作，可以还原双方手牌。",
+                        15.,
+                        INK,
+                    ))
+                    .child(label(
+                        "请仅与可信房主联机。配对码包含连接地址和入场凭证，请私下分享。",
+                        13.,
+                        SLATE,
+                    )),
+            )
+    }
+
+    pub(super) fn pair_status(&self, cx: &mut Cx) -> Div {
+        let mut body = col().px_6().pb_6().gap_3();
+        let Some(conn) = &self.connection else {
+            return body;
+        };
+        let status = if conn.code.is_some() || conn.waiting {
+            "等待好友加入"
+        } else if conn.host {
+            "正在创建对局…"
+        } else {
+            "正在连接房主…"
+        };
+        body = body
+            .child(
+                row()
+                    .gap_2()
+                    .child(div().size(px(8.)).rounded_full().bg(rgb(TEAL)))
+                    .child(bold(status, 16., INK)),
+            )
+            .child(label(&self.lib.entries[self.lib.selected[0]].name, 14., SLATE).truncate());
+        if let Some(code) = &conn.code {
+            let mut display = col().w_full().rounded(px(9.)).p_3().bg(rgb(NAV));
+            // Wrap by code point, leaving separators and letter case intact.
+            let chars: Vec<char> = code.chars().collect();
+            for line in chars.chunks(36) {
+                display = display.child(bold(line.iter().collect::<String>(), 15., TEAL));
+            }
+            body = body
+                .child(display)
+                .child(
+                    button(
+                        cx,
+                        if conn.copied {
+                            "已复制配对码"
+                        } else {
+                            "复制配对码"
+                        },
+                        Cmd::Pair(Command::Copy),
+                        Tone::Primary,
+                    )
+                    .h(px(42.)),
+                )
+                .child(label(
+                    "配对码在 10 分钟内有效。好友加入后将自动开始对局。",
+                    13.,
+                    SLATE,
+                ));
+        } else {
+            body = body.child(label("连接成功后会自动进入牌桌。", 13., MUTED));
+        }
+        body
+    }
+}

@@ -46,7 +46,7 @@ impl EditorPane {
                     let app = desktop.read(cx);
                     // Preview the same copy and deck limits as the + button.
                     if decks::add(app.lib.c, &mut app.draft.clone(), i).is_err() {
-                        return style.border_color(rgb(DANGER)).bg(rgb(0xffede6));
+                        return style.border_color(rgb(DANGER)).bg(rgb(LILAC));
                     }
                 }
                 style.border_color(rgb(TEAL)).bg(rgb(MINT))
@@ -69,7 +69,7 @@ fn side_name(human: bool, side: usize) -> &'static str {
 }
 
 impl Desktop {
-    fn composition(&self, deck: &Deck) -> Div {
+    pub(super) fn composition(&self, deck: &Deck) -> Div {
         let counts = self.lib.index.totals(deck);
         let total: usize = counts.iter().sum();
         let mut bar = row()
@@ -107,7 +107,7 @@ impl Desktop {
             )))
     }
 
-    fn layout_choice(&self, cx: &mut Cx) -> Div {
+    pub(super) fn layout_choice(&self, cx: &mut Cx) -> Div {
         row()
             .p(px(3.))
             .bg(rgb(BG))
@@ -153,8 +153,8 @@ impl Desktop {
             .flex_shrink_0()
             .gap(px(6.))
             .border_b_1()
-            .border_color(rgb(0xeff3f7))
-            .hover(|s| s.bg(rgb(0xf8fafc)));
+            .border_color(rgb(EDGE))
+            .hover(|s| s.bg(rgb(RAISED)));
         let details = match editor {
             Some(pane) => pane.details(i, 90., cx),
             None => hit(cx, Cmd::Detail(i)),
@@ -222,7 +222,7 @@ impl Desktop {
         }
         line
     }
-    fn deck_list(
+    pub(super) fn deck_list(
         &self,
         deck: &Deck,
         key: String,
@@ -284,145 +284,6 @@ impl Desktop {
         body
     }
 
-    fn side_panel(&self, side: usize, area: f32, cx: &mut Cx) -> impl IntoElement {
-        let id = self.lib.selected[side];
-        let d = &self.lib.entries[id];
-        let (accent, soft) = colors(side);
-        let is_player = self.human && side == 0;
-        let mut controls = row().gap(px(6.));
-        if is_player {
-            controls = controls.child(tag("手动操作", accent, WHITE));
-        } else {
-            for (i, (_, name)) in POLICIES.iter().enumerate() {
-                let selected = self.policy[side] == i;
-                controls = controls.child(
-                    hit(cx, Cmd::SelectPolicy(side, i))
-                        .rounded(px(7.))
-                        .px(px(11.))
-                        .py(px(6.))
-                        .bg(rgb(if selected { WHITE } else { soft }))
-                        .hover(|s| s.bg(rgb(WHITE)))
-                        .child(bold(name, 13., if selected { accent } else { MUTED })),
-                );
-            }
-        }
-        let head = row()
-            .px(px(20.))
-            .h(px(66.))
-            .flex_shrink_0()
-            .gap(px(12.))
-            .bg(rgb(soft))
-            .child(marker(if side == 0 { "01" } else { "02" }, accent).size(px(33.)))
-            .child(bold(side_name(self.human, side), 17., INK))
-            .child(spacer())
-            .child(controls);
-        let summary = col()
-            .px(px(20.))
-            .py(px(16.))
-            .gap(px(14.))
-            .flex_shrink_0()
-            .child(
-                row()
-                    .gap(px(8.))
-                    .child(bold(&d.name, 20., INK).truncate().flex_1())
-                    .child(button(
-                        cx,
-                        "编辑",
-                        Cmd::Switch(Switch::Lineup(side)),
-                        Tone::Plain,
-                    ))
-                    .child(button(cx, "更换卡组", Cmd::Pick(side), Tone::Outline)),
-            )
-            .child(self.composition(&self.lib.lineups[side]))
-            .border_b_1()
-            .border_color(rgb(EDGE));
-        panel()
-            .id(("side", side))
-            .flex_1()
-            .h_full()
-            .child(head)
-            .child(summary)
-            .child(self.deck_list(
-                &self.lib.lineups[side],
-                format!("lineup-{side}-{id}-{}", self.grid),
-                Some((side, area)),
-                cx,
-            ))
-    }
-
-    pub(super) fn setup(&self, width: f32, cx: &mut Cx) -> impl IntoElement {
-        let area = (width - 72.) * 0.5 - 34.;
-        let toolbar = row()
-            .flex_shrink_0()
-            .gap(px(11.))
-            .child(bold("对战准备", 25., INK))
-            .child(
-                row()
-                    .ml(px(12.))
-                    .border_1()
-                    .border_color(rgb(EDGE))
-                    .bg(rgb(WHITE))
-                    .rounded(px(10.))
-                    .p(px(4.))
-                    .child(option(cx, "人机对战", Cmd::Mode(true), self.human))
-                    .child(option(cx, "AI 观战", Cmd::Mode(false), !self.human)),
-            )
-            .child(spacer())
-            .child(self.layout_choice(cx))
-            .child(label("随机种子", 13., SLATE))
-            .child(
-                div()
-                    .w(px(123.))
-                    .child(input(&self.seed).disabled(self.modal.is_some())),
-            )
-            .child(button(cx, "换一个", Cmd::Seed, Tone::Outline))
-            .child(
-                button(
-                    cx,
-                    if self.human {
-                        "开始对战  →"
-                    } else {
-                        "开始观战  →"
-                    },
-                    Cmd::Start,
-                    Tone::Primary,
-                )
-                .px(px(24.))
-                .ml(px(6.))
-                .h(px(42.)),
-            );
-        col()
-            .flex_1()
-            .p(px(26.))
-            .gap(px(21.))
-            .child(toolbar)
-            .child(
-                row()
-                    .flex_1()
-                    .min_h_0()
-                    .gap(px(20.))
-                    .child(self.side_panel(0, area, cx))
-                    .child(self.side_panel(1, area, cx)),
-            )
-            .child(
-                row()
-                    .flex_shrink_0()
-                    .gap(px(10.))
-                    .child(div().size(px(8.)).bg(rgb(TEAL)).rounded_full())
-                    .child(label(
-                        format!(
-                            "本地卡库   {} 个印刷版本   /   {} 副卡组",
-                            self.lib.c.cards.len(),
-                            self.lib.entries.len()
-                        ),
-                        13.,
-                        MUTED,
-                    ))
-                    .child(spacer())
-                    .child(label("点击卡牌查看详情", 13., MUTED)),
-            )
-    }
-
     fn chooser(&self, side: Option<usize>, cx: &mut Cx) -> impl IntoElement {
         let filter = if side.is_some() {
             &self.picker_filter
@@ -464,20 +325,26 @@ impl Desktop {
                 any = true;
                 let cmd = side.map_or(Cmd::Switch(Switch::Draft(Some(i))), |s| Cmd::Choose(s, i));
                 let active = Some(i) == selected;
+                let front = lobby::featured(&self.lib, &d.deck, &d.name)
+                    .first()
+                    .copied();
                 rows = rows.child(
                     hit(cx, cmd)
                         .flex()
                         .items_center()
                         .flex_shrink_0()
                         .gap(px(8.))
-                        .p(px(10.))
+                        .py(px(7.))
+                        .px(px(6.))
                         .rounded(px(7.))
                         .when(active, |d| d.bg(rgb(MINT)))
-                        .hover(|s| s.bg(rgb(0xe9f3f7)))
+                        .hover(|s| s.bg(rgb(RAISED)))
+                        .when_some(front, |row, id| row.child(self.lib.face(id).thumbnail()))
                         .child(
                             bold(d.name.as_str(), 13., if active { TEAL } else { INK })
-                                .truncate()
-                                .flex_1(),
+                                .whitespace_normal()
+                                .flex_1()
+                                .min_w_0(),
                         )
                         .when(side.is_some(), |r| {
                             let [a, b, c] = self.lib.index.totals(&d.deck);
@@ -571,8 +438,8 @@ impl Desktop {
                         .w(px(if e == "无色" { 39. } else { 29. }))
                         .h(px(29.))
                         .bg(rgb(if active { color } else { BG }))
-                        .hover(|s| s.bg(rgb(0xdce6f1)))
-                        .child(bold(e, 12., if active { WHITE } else { color })),
+                        .hover(|s| s.bg(rgb(RAISED)))
+                        .child(bold(e, 12., if active { NAV } else { color })),
                 );
             }
         }
@@ -644,12 +511,15 @@ impl Desktop {
             .border_t_1()
             .border_color(rgb(EDGE));
         if !dirty && self.draft_base.is_some() {
-            footer = footer.child(
+            let actions = if self.mode == Mode::Pair {
+                row().child(button(cx, "设为联机卡组", Cmd::UseDraft(0), Tone::Selected).flex_1())
+            } else {
                 row()
                     .gap(px(9.))
                     .child(button(cx, "设为左侧卡组", Cmd::UseDraft(0), Tone::Selected).flex_1())
-                    .child(button(cx, "设为右侧卡组", Cmd::UseDraft(1), Tone::Selected).flex_1()),
-            );
+                    .child(button(cx, "设为右侧卡组", Cmd::UseDraft(1), Tone::Selected).flex_1())
+            };
+            footer = footer.child(actions);
         } else {
             footer = footer.child(label(
                 valid.as_ref().err().map_or("符合标准赛制", String::as_str),
@@ -708,25 +578,76 @@ impl Desktop {
     }
 
     pub(super) fn overlay(&self, modal: &Modal, win: &Window, cx: &mut Cx) -> impl IntoElement {
-        let is_zone = matches!(modal, Modal::Cards(..) | Modal::Prints(..));
+        let is_zone = matches!(
+            modal,
+            Modal::Cards(..) | Modal::Prints(..) | Modal::Preview(_)
+        );
         let versions = match modal {
             Modal::Prints(_, id) => self.lib.c.versions(*id).len(),
             _ => 0,
         };
-        let zone_width = if versions == 2 { 456. } else { 660. };
-        let height = if (1..=3).contains(&versions) {
+        let zone_width = if matches!(modal, Modal::Preview(_)) {
+            (f32::from(win.viewport_size().width) - 110.).min(1090.)
+        } else if versions == 2 {
+            456.
+        } else {
+            660.
+        };
+        let height = if matches!(modal, Modal::Preview(_)) {
+            920.
+        } else if (1..=3).contains(&versions) {
             434.
         } else {
             640.
         };
         let (title, body, large) = match modal {
+            Modal::Pairing => (
+                "双人联机".to_owned(),
+                self.pair_status(cx).into_any_element(),
+                false,
+            ),
             Modal::Prints(side, from) => (
                 format!("选择卡图  ·  {}", self.lib.c.cards[*from].name),
                 self.print_picker(*side, *from, cx).into_any_element(),
                 true,
             ),
+            Modal::Settings(side) => (
+                format!("{} · 选择策略", side_name(self.mode.human(), *side)),
+                self.strategies(*side, cx).into_any_element(),
+                false,
+            ),
+            Modal::Preview(side) => {
+                let id = self.lib.selected[*side];
+                let deck = &self.lib.lineups[*side];
+                (
+                    format!(
+                        "{}  ·  {}",
+                        side_name(self.mode.human(), *side),
+                        self.lib.entries[id].name
+                    ),
+                    col()
+                        .flex_1()
+                        .child(
+                            row()
+                                .px_4()
+                                .gap_5()
+                                .pb_2()
+                                .flex_shrink_0()
+                                .child(self.composition(deck).flex_1())
+                                .child(self.layout_choice(cx)),
+                        )
+                        .child(self.deck_list(
+                            deck,
+                            format!("lineup-{side}-{id}-{}", self.grid),
+                            Some((*side, zone_width - 36.)),
+                            cx,
+                        ))
+                        .into_any_element(),
+                    true,
+                )
+            }
             Modal::Pick(side) => (
-                format!("选择卡组  ·  {}", side_name(self.human, *side)),
+                format!("选择卡组  ·  {}", side_name(self.mode.human(), *side)),
                 col()
                     .flex_1()
                     .child(div().px_5().pb_2().child(input(&self.picker_filter)))
@@ -775,6 +696,23 @@ impl Desktop {
                         "切换后，当前卡组的草稿将被替换。",
                         "放弃更改",
                     ),
+                    Confirmation::Leave
+                        if self.mode == Mode::Pair
+                            && self.session.as_ref().is_some_and(Session::ended) =>
+                    {
+                        (
+                            "返回对战中心？",
+                            "离开后将关闭本局回看，房主保存的操作记录会保留。",
+                            "返回",
+                        )
+                    }
+                    Confirmation::Leave if self.mode == Mode::Pair && self.connection.is_some() => {
+                        (
+                            "离开联机对局？",
+                            "离开后无法恢复连接。若尚未分出胜负，建议先认输，让本局以完整结果保存。",
+                            "离开",
+                        )
+                    }
                     Confirmation::Leave => (
                         "离开对局？",
                         "本局的对战进度与逐步回看记录会被清除。",
@@ -816,7 +754,7 @@ impl Desktop {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgba(0x0e1b3075))
+            .bg(rgba(0x03091bcc))
             .flex()
             .items_center()
             .justify_center()
@@ -824,7 +762,9 @@ impl Desktop {
                 panel()
                     .id("modal")
                     .shadow_lg()
-                    .w(px(if is_zone {
+                    .w(px(if matches!(modal, Modal::Pairing) {
+                        548.
+                    } else if is_zone {
                         zone_width
                     } else if large {
                         555.
@@ -841,7 +781,18 @@ impl Desktop {
                             .gap_2()
                             .flex_shrink_0()
                             .child(bold(title, 18., INK).truncate().flex_1())
-                            .child(button(cx, "关闭", Cmd::Close, Tone::Plain)),
+                            .child(button(
+                                cx,
+                                if matches!(modal, Modal::Pairing) {
+                                    "取消连接"
+                                } else if matches!(modal, Modal::Prints(Some(_), _)) {
+                                    "返回牌表"
+                                } else {
+                                    "关闭"
+                                },
+                                Cmd::Close,
+                                Tone::Plain,
+                            )),
                     )
                     .child(body),
             )

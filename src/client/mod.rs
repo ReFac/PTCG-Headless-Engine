@@ -1,11 +1,15 @@
 //! UI-independent local clients. CLI and desktop share rules, actions, deck
 //! editing, visible zone inspection and playback.
 pub mod battle;
+mod cues;
 pub mod decks;
+mod duel;
 mod timeline;
 pub use battle::routes::{Route, Source, Target};
 pub use battle::Battle;
-pub use timeline::{Frame, Inspection, Timeline, Zone};
+pub use cues::Cue;
+pub use duel::{Duel, PeerFrame};
+pub use timeline::{Frame, History, Inspection, Timeline, Zone};
 
 #[cfg(test)]
 mod fixtures {

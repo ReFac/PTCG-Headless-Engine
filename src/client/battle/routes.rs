@@ -48,6 +48,70 @@ fn trainer_target(trainer: Trainer, actor: usize, target: usize) -> Target {
     }
 }
 
+/// A declaration can commit two cards. Unlike a drag route, each hand
+/// index here identifies the particular physical card the engine will use.
+pub(in crate::client) fn played_cards(
+    catalog: &Catalog,
+    v: &Observation<'_>,
+    action: &Action,
+    mut emit: impl FnMut(usize, Target),
+) {
+    use Action::*;
+    match *action {
+        Place { hand } => emit(
+            hand,
+            if v.boards[v.actor].field.is_empty() {
+                Target::Active(v.actor)
+            } else {
+                Target::Bench
+            },
+        ),
+        Attach { hand, slot } | Evolve { hand, slot } | Equip { hand, slot } => {
+            emit(hand, Target::Unit(v.actor, slot))
+        }
+        Stadium { hand } => emit(hand, Target::Stadium),
+        PairStadium { left, right } => {
+            emit(left, Target::Stadium);
+            emit(right, Target::Stadium);
+        }
+        Ultra { hand, .. } => emit(hand, Target::Play),
+        Play { hand, target, .. } => {
+            if let Some(Kind::Trainer(t)) = v.hand.get(hand).map(|&id| &catalog.cards[id].kind) {
+                emit(hand, trainer_target(*t, v.actor, target))
+            }
+        }
+        // Only hand-to-field abilities are plays. Do not publish cards used
+        // to pay a cost or placed back in a private zone.
+        Power {
+            slot,
+            target,
+            index,
+            ..
+        } => {
+            if let Some(power) = v.boards[v.actor].active_powers.get(slot).copied().flatten() {
+                if let Some(to @ Target::Unit(..)) = power_targets(power, v.actor, slot, target).1 {
+                    emit(index, to);
+                }
+            }
+        }
+        Resolve { slot, index } if attaches_from_hand(v.pending) => {
+            emit(index, Target::Unit(v.actor, slot));
+        }
+        _ => {}
+    }
+}
+
+fn attaches_from_hand(pending: Option<Pending>) -> bool {
+    matches!(
+        pending,
+        Some(
+            Pending::Follow(Follow::HandCharge)
+                | Pending::Ability(L::FieryFighting | L::BuddyBoost, _)
+                | Pending::Item(Selection::Program(Stage::Hand(Instruction::Boss, _)))
+        )
+    )
+}
+
 /// The first destination is for dragging the holder. The second is for
 /// dragging a specific hand card used by the ability, when applicable.
 fn power_targets(
@@ -164,29 +228,15 @@ pub fn routes(catalog: &Catalog, v: &Observation<'_>) -> Vec<Route> {
                     bind(choice_source(card), to);
                 }
             }
-            Place { hand } => copies(
-                hand,
-                if board.field.is_empty() {
-                    Target::Active(actor)
-                } else {
-                    Target::Bench
-                },
-            ),
-            Attach { hand, slot } | Evolve { hand, slot } | Equip { hand, slot } => {
-                copies(hand, own(slot))
-            }
-            Stadium { hand } => copies(hand, Target::Stadium),
-            PairStadium { left, right } => {
-                copies(left, Target::Stadium);
-                copies(right, Target::Stadium);
-            }
+            Place { .. }
+            | Attach { .. }
+            | Evolve { .. }
+            | Equip { .. }
+            | Stadium { .. }
+            | PairStadium { .. }
+            | Ultra { .. }
+            | Play { .. } => played_cards(catalog, v, choice, copies),
             UseStadium => bind(Source::Stadium, Target::Play),
-            Ultra { hand, .. } => copies(hand, Target::Play),
-            Play { hand, target, .. } => {
-                if let Kind::Trainer(t) = catalog.cards[v.hand[hand]].kind {
-                    copies(hand, trainer_target(t, actor, target))
-                }
-            }
             Promote { slot } => bind(Source::Unit(slot), Target::Active(actor)),
             Dismiss { slot } => bind(Source::Unit(slot), Target::Discard),
             Retreat { slot, .. } => {
@@ -250,11 +300,7 @@ pub fn routes(catalog: &Catalog, v: &Observation<'_>) -> Vec<Route> {
                         _,
                     ))),
                 ) => copies(index, Target::Discard),
-                Some(
-                    P::Follow(Follow::HandCharge)
-                    | P::Ability(L::FieryFighting | L::BuddyBoost, _)
-                    | P::Item(Selection::Program(Stage::Hand(Instruction::Boss, _))),
-                ) => copies(index, own(slot)),
+                pending if attaches_from_hand(pending) => copies(index, own(slot)),
                 Some(
                     P::Arena(Decision::Surf)
                     | P::Blower
@@ -430,11 +476,56 @@ mod tests {
         }
         assert_eq!(choices(&paths, Source::Unit(0), Target::Play), [1]);
         assert_eq!(paths.len(), 5);
+        v.turn = 1;
+        let mut events = vec![];
+        cues::declare(&mut events, c, &v, &v.actions[1], true);
+        assert_eq!(
+            events,
+            [Cue::Play {
+                seat: 0,
+                card: 1,
+                hand: None,
+                target: Target::Unit(0, 0)
+            }]
+        );
+        events.clear();
+        v.pending = Some(Pending::Follow(Follow::HandCharge));
+        let missing = Action::Resolve {
+            slot: 0,
+            index: usize::MAX,
+        };
+        cues::declare(&mut events, c, &v, &missing, true);
+        let missing = Action::Power {
+            slot: 0,
+            source: 0,
+            target: 0,
+            index: usize::MAX,
+            count: 0,
+        };
+        cues::declare(&mut events, c, &v, &missing, true);
+        assert!(events.is_empty());
+        v.pending = None;
+        v.boards[0].active_powers = vec![Some(Power::Motor)];
+        cues::declare(&mut events, c, &v, &v.actions[1], true);
+        assert!(events.is_empty());
         v.actions = vec![Action::PairStadium { left: 0, right: 1 }];
         let pair = routes(c, &v);
         assert_eq!(pair.len(), 3);
         for i in 0..3 {
             assert_eq!(choices(&pair, Source::Hand(i), Target::Stadium), [0]);
+        }
+        cues::declare(&mut events, c, &v, &v.actions[0], false);
+        assert_eq!(events.len(), 2);
+        for (i, cue) in events.into_iter().enumerate() {
+            assert_eq!(
+                cue,
+                Cue::Play {
+                    seat: 0,
+                    card: v.hand[i],
+                    hand: Some(i),
+                    target: Target::Stadium
+                }
+            );
         }
     }
 

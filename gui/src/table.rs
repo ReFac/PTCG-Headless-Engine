@@ -1,55 +1,25 @@
 //! The timeline stores observations, never an omniscient game snapshot.
 //! Reviewing a frame does not advance the policy RNG or re-submit an action.
 pub(super) mod drag;
+mod motion;
 mod playmat;
+mod session;
 use super::*;
 use crate::card_face::CARD_RATIO;
-use cardlab::client::{Battle, Source, Target, Timeline};
+use cardlab::client::{Battle, History, Source, Target, Timeline};
 use cardlab::policy::Policy;
-use gpui::{Div, div, relative};
+use gpui::{BoxShadow, Div, div, linear_color_stop, linear_gradient, rgba};
 use serde_json::Value;
 use std::time::Duration;
 
 const RATES: [(&str, u64); 4] = [("0.5×", 1800), ("1×", 900), ("2×", 450), ("5×", 180)];
-const HAND_TRIM: f32 = 47.;
-const HAND_GAP: f32 = 9.;
+const HAND_TRIM: f32 = 37.;
+const HAND_GAP: f32 = 6.;
 const INSPECTOR_GAP: f32 = 12.;
+const CONTROLS: f32 = 38.;
 
 pub use cardlab::client::Zone;
-pub(super) struct Session {
-    timeline: Timeline<'static>,
-    dragging: Option<drag::Lift>,
-    playing: bool,
-    speed: usize,
-    seed: u64,
-}
-
-impl std::ops::Deref for Session {
-    type Target = Timeline<'static>;
-    fn deref(&self) -> &Self::Target {
-        &self.timeline
-    }
-}
-
-impl Session {
-    fn open(game: Battle<'static>, seed: u64) -> Self {
-        Self {
-            timeline: Timeline::open(game),
-            dragging: None,
-            playing: true,
-            speed: 1,
-            seed,
-        }
-    }
-    fn step(&mut self, choice: Option<usize>) -> Result<(), String> {
-        self.timeline.step(choice)?;
-        self.dragging = None;
-        if self.live() && self.battle().ended() {
-            self.playing = false;
-        }
-        Ok(())
-    }
-}
+pub(super) use session::Session;
 
 fn ids(v: &Value) -> Vec<usize> {
     list(v)
@@ -70,9 +40,11 @@ fn phase(v: &Value) -> &'static str {
         _ => "准备中",
     }
 }
-fn result(v: &Value) -> String {
+fn result(v: &Value, paired: bool) -> String {
     let o = &v["outcome"];
     let winner = match o["winner"].as_u64() {
+        Some(0) if paired => "我方获胜",
+        Some(1) if paired => "好友获胜",
         Some(0) => "01 获胜",
         Some(1) => "02 获胜",
         _ => "对局结束",
@@ -91,6 +63,33 @@ fn result(v: &Value) -> String {
         s => s,
     };
     format!("{winner}  ·  {reason}")
+}
+
+// Leave at least 76% of a card exposed. Larger hands scroll by complete rows,
+// preserving the observation's hand slots even when prints repeat.
+fn row_capacity(area: f32, width: f32) -> usize {
+    1 + ((area - width).max(0.) / (width * 0.76)).floor() as usize
+}
+
+fn card_gap(area: f32, width: f32, count: usize) -> f32 {
+    let ideal = if count >= 7 { -width * 0.04 } else { 5. };
+    ideal.min((area - width * count as f32) / count.saturating_sub(1).max(1) as f32)
+}
+
+// The history rail offers coarse navigation for long games. Its endpoints
+// are always frame zero and the latest observation, never an unseen frame.
+fn checkpoints(latest: usize) -> impl Iterator<Item = usize> {
+    let intervals = latest.min(24);
+    (0..=intervals).map(move |i| (i * latest + intervals / 2) / intervals.max(1))
+}
+
+fn bar(color: u32, height: f32) -> Div {
+    div()
+        .w(px(4.))
+        .h(px(height))
+        .flex_shrink_0()
+        .rounded_full()
+        .bg(rgb(color))
 }
 
 impl Desktop {
@@ -114,7 +113,7 @@ impl Desktop {
                 let Some(s) = app.session.as_mut() else {
                     return;
                 };
-                if let Err(error) = s.step(None) {
+                if let Err(error) = s.step(None, app.motion_enabled) {
                     s.playing = false;
                     app.notice = Some((false, error));
                 }
@@ -126,13 +125,15 @@ impl Desktop {
     }
     pub(super) fn forfeit(&mut self) -> Result<(), String> {
         if let Some(s) = self.session.as_mut() {
-            s.timeline.concede()?;
-            s.playing = false;
+            s.submit(self.connection.as_ref(), None, false, false)?;
         }
         Ok(())
     }
     pub(super) fn match_command(&mut self, cmd: Cmd, cx: &mut Cx) -> Result<(), String> {
         if matches!(cmd, Cmd::Start) {
+            if self.mode == Mode::Pair {
+                return Ok(());
+            }
             let seed = self
                 .seed
                 .read(cx)
@@ -144,7 +145,10 @@ impl Desktop {
                 POLICIES[self.policy[n]].0.parse().map(Some)
             };
             let decks = self.lib.lineups.each_ref();
-            let policies = [if self.human { None } else { policy(0)? }, policy(1)?];
+            let policies = [
+                if self.mode.human() { None } else { policy(0)? },
+                policy(1)?,
+            ];
             self.session = Some(Session::open(
                 Battle::new(self.lib.c, decks, policies, seed)?,
                 seed,
@@ -152,8 +156,8 @@ impl Desktop {
             self.page = Page::Match;
         } else if let Some(s) = &mut self.session {
             match cmd {
-                Cmd::Act(frame, i)
-                    if s.cursor() == frame && s.live() && s.battle().human_turn() =>
+                Cmd::Act(frame, i) | Cmd::DropAction(frame, i)
+                    if s.cursor() == frame && s.human_turn() =>
                 {
                     if let Some(Modal::Drop {
                         frame: shown,
@@ -165,25 +169,20 @@ impl Desktop {
                         }
                         self.modal = None;
                     }
-                    s.step(Some(i))?;
-                    s.playing = !s.battle().ended()
+                    s.submit(
+                        self.connection.as_ref(),
+                        Some(i),
+                        matches!(cmd, Cmd::DropAction(..)),
+                        self.motion_enabled,
+                    )?;
                 }
                 Cmd::Advance if s.can_advance() => {
                     s.playing = false;
-                    s.step(None)?;
+                    s.step(None, self.motion_enabled)?;
                 }
-                Cmd::Previous => {
-                    s.playing = false;
-                    s.timeline.seek(s.cursor().saturating_sub(1));
-                }
-                Cmd::Jump(n) => {
-                    s.playing = false;
-                    s.timeline.seek(n);
-                }
-                Cmd::Live => {
-                    s.timeline.seek(s.latest());
-                    s.playing = false;
-                }
+                Cmd::Previous => s.seek(s.cursor().saturating_sub(1)),
+                Cmd::Jump(n) => s.seek(n),
+                Cmd::Live => s.seek(s.latest()),
                 Cmd::Play if s.can_advance() => s.playing = !s.playing,
                 Cmd::Speed(n) => s.speed = n,
                 Cmd::Zone(zone) => {
@@ -199,56 +198,74 @@ impl Desktop {
 
     fn controls(&self, s: &Session, cx: &mut Cx) -> Div {
         let v = &s.frame().view;
+        let turn = num(&v["turn"]);
         let finished = !v["outcome"].is_null();
+        let (fg, bg) = colors(num(&v["actor"]));
         let mut controls = row()
-            .gap(px(7.))
+            .gap(px(8.))
+            .h(px(CONTROLS))
             .flex_shrink_0()
+            .child(bar(if finished { GOLD } else { fg }, 22.))
             .child(bold(
-                if num(&v["turn"]) == 0 {
+                if turn == 0 {
                     "对战准备".into()
                 } else {
-                    format!("第 {} 回合", num(&v["turn"]))
+                    format!("第 {turn} 回合")
                 },
-                20.,
-                INK,
+                18.,
+                WHITE,
             ))
-            .child(tag(phase(v), SLATE, WHITE))
-            .child(label(format!("种子 {}", s.seed), 12., MUTED))
+            .child(tag(phase(v), fg, bg))
+            .when_some(s.seed(), |d, seed| {
+                d.child(
+                    label(format!("种子  {seed}"), 12., MUTED)
+                        .max_w(px(142.))
+                        .truncate(),
+                )
+            })
             .when(!list(&v["coins"]).is_empty(), |d| {
                 let toss = list(&v["coins"])
                     .iter()
-                    .map(|coin| if coin == true { "正" } else { "反" })
+                    .map(|coin| if coin == true { '正' } else { '反' })
                     .collect::<String>();
                 d.child(
-                    label(format!("抛币  {toss}"), 12., SLATE)
+                    label(format!("抛币  {toss}"), 12., GOLD)
                         .max_w(px(100.))
                         .truncate(),
                 )
             })
             .child(spacer());
         if !s.live() {
-            controls = controls.child(tag("历史回看", PURPLE, LILAC));
+            controls = controls.child(tag("历史回看", GOLD, 0x413627));
         }
-        if self.human && !s.battle().ended() && s.live() {
-            controls = controls.child(button(
-                cx,
-                "认输",
-                Cmd::Ask(Confirmation::Concede),
-                Tone::Outline,
-            ));
+        if self.mode.human() && s.can_concede() {
+            controls = controls
+                .child(button(cx, "认输", Cmd::Ask(Confirmation::Concede), Tone::Plain).h(px(30.)));
         }
+        let mut speed = row()
+            .p(px(3.))
+            .gap(px(2.))
+            .rounded(px(10.))
+            .bg(rgb(0x071329));
         for (i, (title, _)) in RATES.into_iter().enumerate() {
-            controls = controls.child(option(cx, title, Cmd::Speed(i), s.speed == i).px(px(8.)));
+            speed = speed.child(
+                option(cx, title, Cmd::Speed(i), s.speed == i)
+                    .h(px(27.))
+                    .px(px(8.)),
+            );
+        }
+        if self.mode != Mode::Pair || !s.live() {
+            controls = controls.child(speed);
         }
         if s.cursor() > 0 {
-            controls = controls.child(button(cx, "上一步", Cmd::Previous, Tone::Outline))
+            controls = controls.child(button(cx, "上一步", Cmd::Previous, Tone::Outline).h(px(32.)))
         }
         if !s.live() {
-            controls = controls.child(button(cx, "回到现场", Cmd::Live, Tone::Selected))
+            controls = controls.child(button(cx, "回到现场", Cmd::Live, Tone::Selected).h(px(32.)))
         }
         if s.can_advance() {
             controls = controls
-                .child(button(cx, "单步", Cmd::Advance, Tone::Outline))
+                .child(button(cx, "单步", Cmd::Advance, Tone::Outline).h(px(32.)))
                 .child(
                     button(
                         cx,
@@ -256,32 +273,43 @@ impl Desktop {
                         Cmd::Play,
                         Tone::Primary,
                     )
-                    .min_w(px(70.)),
+                    .h(px(34.))
+                    .min_w(px(86.)),
                 );
         } else if finished {
             controls = controls
                 .child(button(cx, "回看全局", Cmd::Jump(0), Tone::Selected))
-                .child(button(cx, "再来一局", Cmd::Start, Tone::Primary))
+                .when(self.mode != Mode::Pair, |d| {
+                    d.child(button(cx, "再来一局", Cmd::Start, Tone::Primary))
+                })
         } else {
-            controls = controls.child(tag("等待你的操作", TEAL, MINT))
+            controls = controls.child(tag(s.status().unwrap_or("轮到你了"), fg, bg))
         }
         controls
     }
-    fn hand(&self, s: &Session, width: f32, cx: &mut Cx) -> Div {
+
+    fn hand(&self, s: &Session, width: f32, area: f32, cx: &mut Cx) -> Div {
         let v = &s.frame().view;
         let seat = num(&v["viewer"]);
         let hand = ids(&v["hand"]);
-        let name = if self.human {
+        let capacity = row_capacity(area, width);
+        let (fg, bg) = colors(seat);
+        let name = if self.mode.human() {
             "我的手牌".into()
         } else {
             format!("0{} 手牌", seat + 1)
         };
         let mut header = row()
+            .h(px(playmat::HAND_HEADER))
             .gap(px(8.))
             .flex_shrink_0()
-            .child(bold(name, 15., INK))
-            .child(label(format!("{} 张", hand.len()), 13., MUTED))
-            .when_some(s.drag_hint(), |d, hint| d.child(label(hint, 12., TEAL)))
+            .child(bar(fg, 14.))
+            .child(bold(name, 14., INK))
+            .child(tag(hand.len().to_string(), fg, bg).py_0())
+            .when(hand.len() > capacity, |d| {
+                d.child(label("滚动查看更多", 12., MUTED))
+            })
+            .when_some(s.drag_hint(), |d, hint| d.child(label(hint, 12., SLATE)))
             .child(spacer());
         for (zone, key, name) in [
             (Zone::Visible, "visible_top", "查看卡牌"),
@@ -289,75 +317,119 @@ impl Desktop {
             (Zone::Search, "searchable", "可检索卡牌"),
         ] {
             if !list(&v[key]).is_empty() {
-                header = header.child(button(cx, name, Cmd::Zone(zone), Tone::Selected).h(px(26.)));
+                header = header.child(button(cx, name, Cmd::Zone(zone), Tone::Selected).h(px(24.)));
             }
         }
-        let mut grid = div()
-            .id(("hand", s.cursor()))
-            .flex()
-            .flex_1()
-            .min_h_0()
-            .flex_wrap()
-            .justify_center()
-            .overflow_y_scroll()
-            .content_start()
-            .gap(px(7.));
-        for (slot, &i) in hand.iter().enumerate() {
-            let card = hit(cx, Cmd::Detail(i))
-                .id(("held", slot))
-                .flex_shrink_0()
-                .hover(|h| h.opacity(0.82))
-                .child(self.lib.face(i).held(width));
-            grid = grid.child(s.draggable(card, Source::Hand(slot), Some(i), width, cx));
-        }
+        let mut rack = scroll(format!("hand-{}", s.cursor())).w_full();
         if hand.is_empty() {
-            grid = grid.child(label("没有手牌", 14., MUTED))
+            rack = rack
+                .items_center()
+                .justify_center()
+                .child(label("暂无手牌", 14., MUTED));
         } else {
             header =
-                header.child(button(cx, "查看全部", Cmd::Zone(Zone::Hand), Tone::Plain).h(px(23.)));
+                header.child(button(cx, "查看全部", Cmd::Zone(Zone::Hand), Tone::Plain).h(px(24.)));
         }
-        let hand = panel()
+        for (r, cards) in hand.chunks(capacity).enumerate() {
+            let gap = card_gap(area, width, cards.len());
+            let mut fan = row().w_full().flex_shrink_0().justify_center();
+            for (j, &id) in cards.iter().enumerate() {
+                let slot = r * capacity + j;
+                let source = Source::Hand(slot);
+                let lift = playmat::hand_lift(j, cards.len());
+                let face = self
+                    .lib
+                    .face(id)
+                    .held(width)
+                    .relative()
+                    .top(px(lift))
+                    .opacity(s.hand_opacity(seat, slot))
+                    .when(s.can_drag(source), |card| {
+                        card.shadow(vec![
+                            BoxShadow::new(px(0.), px(0.), rgba(0x3aeeffba).into())
+                                .blur_radius(px(7.))
+                                .spread_radius(px(1.)),
+                        ])
+                    })
+                    .group_hover("hand-card", |card| {
+                        card.top(px(1.)).shadow(vec![
+                            BoxShadow::new(px(0.), px(0.), rgb(GOLD).into()).spread_radius(px(2.)),
+                        ])
+                    });
+                // Keep the hitbox stationary when the card lifts.
+                let card = hit(cx, Cmd::Detail(id))
+                    .id(("held", slot))
+                    .group("hand-card")
+                    .when(s.dragging.is_none(), |d| d.occlude())
+                    .w(px(width))
+                    .h(px(width / CARD_RATIO + 13.))
+                    .when(j > 0, |d| d.ml(px(gap)))
+                    .flex_shrink_0()
+                    .child(face);
+                fan = fan.child(s.draggable(card, source, Some(id), width, cx));
+            }
+            rack = rack.child(fan);
+        }
+        let tray = col()
             .relative()
             .h(px(width / CARD_RATIO + HAND_TRIM))
             .flex_shrink_0()
-            .px(px(12.))
-            .py(px(7.))
-            .gap(px(5.))
+            .px(px(playmat::HAND_PADDING))
+            .rounded(px(12.))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(rgba(0x10244322), 0.),
+                linear_color_stop(rgb(bg), 1.),
+            ))
             .child(header)
-            .child(grid);
-        s.target(hand, Target::Hand, cx)
+            .child(rack);
+        s.target(tray, Target::Hand, cx)
     }
-    fn actions(&self, s: &Session, cx: &mut Cx) -> Div {
+
+    fn actions(&self, s: &Session, height: f32, cx: &mut Cx) -> Div {
         let frame = s.frame();
         let v = &frame.view;
         let actor = num(&v["actor"]);
         let ended = !v["outcome"].is_null();
-        let choose = s.live() && s.battle().human_turn();
+        let choose = s.human_turn();
         let (fg, bg) = colors(actor);
         let title = if ended {
             "对局结束".to_string()
+        } else if let Some(status) = s.status().filter(|_| s.live()) {
+            status.into()
         } else if choose {
             "选择行动".into()
+        } else if self.mode.human() && actor == 1 {
+            "对手行动".into()
         } else {
             format!("0{} 行动", actor + 1)
         };
         let mut head = row()
             .flex_shrink_0()
             .gap_2()
-            .child(bold(title, 16., INK))
+            .child(bar(if ended { GOLD } else { fg }, 17.))
+            .child(bold(title, 16., WHITE))
             .child(spacer());
         if !frame.labels.is_empty() {
             head = head.child(tag(format!("{} 个选项", frame.labels.len()), fg, bg));
         }
         let mut body = scroll(format!("actions-{}", s.cursor())).gap(px(6.));
+        let mut finish = None;
         if ended {
             body = body
-                .child(bold(result(v), 18., TEAL).mt(px(18.)))
+                .child(bold(result(v, self.mode == Mode::Pair), 18., GOLD).mt_2())
                 .child(label("点击行动记录可回看每一步的场面。", 13., SLATE));
+            if let Some(conn) = &self.connection {
+                let text = if conn.host {
+                    "操作记录已写入本机 recordings 目录。"
+                } else {
+                    "操作记录已保存在房主端。"
+                };
+                body = body.child(label(text, 13., TEAL).whitespace_normal());
+            }
         } else if frame.labels.is_empty() {
-            body = body.child(label("对手操作中，仅显示公开动作。", 14., SLATE).mt_2());
+            body = body.child(label("仅显示对手的公开动作", 14., SLATE));
         } else {
-            let selected = frame.selected;
             let offers: std::collections::HashMap<_, _> = s
                 .routes()
                 .iter()
@@ -367,27 +439,48 @@ impl Desktop {
                 })
                 .collect();
             for (i, text) in frame.labels.iter().enumerate() {
-                let caption = bold(text, 13., INK).whitespace_normal().min_w_0().flex_1();
+                let kind = read(&v["actions"][i]["action"]);
+                if choose && finish.is_none() && matches!(kind, "ready" | "end" | "stop_search") {
+                    // Pin the original index outside the scrolling choices.
+                    finish =
+                        Some(button(cx, text, Cmd::Act(s.cursor(), i), Tone::Primary).h(px(39.)));
+                    continue;
+                }
+                let used = frame.selected == Some(i);
+                let color = match kind {
+                    "attack" | "borrow" | "copy" | "machine" => GOLD,
+                    "power" => 0xc4a6ff,
+                    _ => fg,
+                };
                 let line = row()
                     .w_full()
                     .min_w_0()
-                    .gap(px(10.))
-                    .p(px(10.))
+                    .gap(px(9.))
+                    .px(px(10.))
+                    .py(px(9.))
                     .rounded(px(8.))
-                    .flex_shrink_0();
+                    .border_1()
+                    .border_color(if used { rgb(color) } else { rgba(0x99cdf024) })
+                    .bg(rgb(if choose || used { bg } else { 0x0c1c38 }))
+                    .flex_shrink_0()
+                    .when(choose || used, |d| d.child(bar(color, 15.)))
+                    .when_some(offers.get(&i), |d, &id| {
+                        d.child(self.lib.face(id).thumbnail())
+                    })
+                    .child(
+                        bold(text, 13., if choose || used { INK } else { SLATE })
+                            .whitespace_normal()
+                            .min_w_0()
+                            .flex_1(),
+                    );
                 if choose {
                     let choice = hit(cx, Cmd::Act(s.cursor(), i))
                         .w_full()
                         .min_w_0()
                         .flex_shrink_0()
                         .child(
-                            line.bg(rgb(MINT))
-                                .hover(|h| h.bg(rgb(0xc6eee4)))
-                                .when_some(offers.get(&i), |d, &id| {
-                                    d.child(self.lib.face(id).thumbnail())
-                                })
-                                .child(caption)
-                                .child(bold("›", 16., TEAL)),
+                            line.hover(move |h| h.bg(rgb(0x21466a)).border_color(rgb(color)))
+                                .child(bold("›", 16., color)),
                         );
                     body = body.child(if let Some(&card) = offers.get(&i) {
                         s.draggable(
@@ -401,27 +494,33 @@ impl Desktop {
                         choice
                     });
                 } else {
-                    let used = selected == Some(i);
-                    body = body.child(
-                        line.bg(rgb(if used { bg } else { BG }))
-                            .child(caption)
-                            .when(used, |l| l.child(bold("已选", 12., fg))),
-                    );
+                    body = body.child(line.when(used, |l| l.child(bold("已选", 12., fg))));
                 }
             }
         }
+        let preferred = if ended {
+            180.
+        } else if frame.labels.is_empty() {
+            110.
+        } else {
+            86. + 63. * frame.labels.len() as f32
+        };
         panel()
-            .flex_1()
-            .p(px(14.))
+            .h(px(preferred.min(height * 0.59)))
+            .flex_shrink_0()
+            .p(px(13.))
             .gap(px(10.))
             .child(head)
             .child(body)
+            .when_some(finish, |d, b| d.child(b))
     }
+
     fn history(&self, s: &Session, cx: &mut Cx) -> Div {
-        let log = s.battle().log();
+        let log = s.log();
         let header = row()
             .flex_shrink_0()
             .gap_2()
+            .child(bar(TEAL, 16.))
             .child(bold("行动记录", 15., INK))
             .child(label(format!("{} / {}", s.cursor(), log.len()), 12., MUTED))
             .child(spacer())
@@ -430,7 +529,29 @@ impl Desktop {
                     .id("history-start")
                     .h(px(26.)),
             );
-        let mut body = scroll("history").gap(px(4.));
+        let mut rail = row().h(px(16.)).flex_shrink_0();
+        for step in checkpoints(s.latest()) {
+            let active = step <= s.cursor();
+            rail = rail.child(
+                hit(cx, Cmd::Jump(step))
+                    .id(("checkpoint", step))
+                    .group("checkpoint")
+                    .flex()
+                    .items_center()
+                    .flex_1()
+                    .h_full()
+                    .px(px(1.))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(4.))
+                            .rounded_full()
+                            .bg(rgb(if active { TEAL } else { 0x365277 }))
+                            .group_hover("checkpoint", |d| d.bg(rgb(GOLD))),
+                    ),
+            );
+        }
+        let mut body = scroll("history").gap(px(3.));
         if log.is_empty() {
             body = body.child(label("等待首次行动", 13., MUTED))
         }
@@ -444,13 +565,18 @@ impl Desktop {
                     .flex_shrink_0()
                     .items_start()
                     .gap(px(9.))
-                    .p(px(7.))
+                    .px(px(8.))
+                    .py(px(7.))
                     .rounded(px(6.))
                     .when(current, |e| e.bg(rgb(MINT)))
-                    .hover(|h| h.bg(rgb(BG)))
-                    .child(bold(format!("{:02}", i + 1), 12., MUTED))
+                    .hover(|h| h.bg(rgb(0x203a5e)))
+                    .child(bold(
+                        format!("{:02}", i + 1),
+                        12.,
+                        if current { TEAL } else { MUTED },
+                    ))
                     .child(
-                        label(entry, 13., if current { TEAL } else { SLATE })
+                        label(entry, 13., if current { INK } else { SLATE })
                             .whitespace_normal()
                             .min_w_0()
                             .flex_1(),
@@ -458,39 +584,51 @@ impl Desktop {
             );
         }
         panel()
-            .h(relative(0.4))
-            .p(px(14.))
-            .gap_2()
+            .flex_1()
+            .p(px(13.))
+            .gap(px(6.))
             .child(header)
+            .when(!log.is_empty(), |d| d.child(rail))
             .child(body)
     }
+
     pub(super) fn board(&self, win: &Window, cx: &mut Cx) -> impl IntoElement {
         let s = self.session.as_ref().unwrap();
         let viewport = win.viewport_size();
         let height = f32::from(viewport.height)
-            - 58.
-            - 24.
-            - 35.
-            - 10.
+            - 52.
+            - 20.
+            - CONTROLS
+            - 8.
             - if self.notice.is_some() { 45. } else { 0. };
-        let m = playmat::Layout::fit(f32::from(viewport.width) - 24., height);
+        let width = f32::from(viewport.width) - 24.;
+        let inspector_visible = self.mode.human() || !self.wide_mat;
+        let m = playmat::Layout::fit(width, height, inspector_visible);
+        let hand_area = m.board_width() - 2. * playmat::HAND_PADDING;
+        let effects = s.overlay(&self.lib, &m);
         let table = col()
+            .relative()
+            .overflow_hidden()
             .flex_1()
             .h_full()
             .gap(px(HAND_GAP))
             .child(self.mat(s, &m, cx))
-            .child(self.hand(s, m.hand, cx));
-        let inspector = col()
-            .w(px(m.sidebar))
-            .flex_shrink_0()
-            .h_full()
-            .gap(px(12.))
-            .child(self.actions(s, cx))
-            .child(self.history(s, cx));
+            .child(self.hand(s, m.hand, hand_area, cx))
+            .children(effects);
+        let inspector = inspector_visible.then(|| {
+            col()
+                .w(px(m.sidebar))
+                .flex_shrink_0()
+                .h_full()
+                .gap(px(12.))
+                .child(self.actions(s, height, cx))
+                .child(self.history(s, cx))
+        });
         col()
             .flex_1()
-            .p(px(12.))
-            .gap(px(10.))
+            .px(px(12.))
+            .py(px(10.))
+            .gap(px(8.))
             .child(self.controls(s, cx))
             .child(
                 row()
@@ -498,7 +636,35 @@ impl Desktop {
                     .min_h_0()
                     .gap(px(INSPECTOR_GAP))
                     .child(table)
-                    .child(inspector),
+                    .children(inspector),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_hands_fit_and_each_slot_remains_exposed() {
+        for (area, width) in [(720., 68.), (720., 99.), (1000., 92.), (1300., 110.)] {
+            let capacity = row_capacity(area, width);
+            for count in 1..=capacity {
+                let gap = card_gap(area, width, count);
+                assert!(width * count as f32 + gap * (count - 1) as f32 <= area + 0.01);
+                assert!(gap >= -0.24 * width - 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn short_and_long_histories_include_both_ends() {
+        for last in [0, 1, 7, 24, 25, 37, 400, 1024] {
+            let rail: Vec<_> = checkpoints(last).collect();
+            assert_eq!(rail[0], 0);
+            assert_eq!(*rail.last().unwrap(), last);
+            assert!(rail.len() <= 25);
+            assert!(rail.windows(2).all(|w| w[0] < w[1]));
+        }
     }
 }

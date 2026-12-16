@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="456" height="114" viewBox="0 0 152 38">
+ <path d="M1 7 23 1 31 28 9 35Z" fill="#249ddc"/>
+ <path d="M9 4H33V34H9Z" fill="#0a1934" stroke="#071128" stroke-width="3"/>
+ <path d="M9 4H33V34H9Z" fill="#4ce3fa"/>
+ <path d="M22 8 13 21H20L18 30 29 16H22Z" fill="#061530"/>
+ <g fill="#f7fcff" transform="translate(46 3) skewX(-10)" fill-rule="evenodd">
+  <path d="M0 0H18L21 3V11L17 15H6V20H0ZM6 5V10H15V5Z"/>
+  <path d="M23 0H43V5H36V20H30V5H23Z"/>
+  <path d="M49 0H66V5H52V15H66V20H49L46 17V3Z"/>
+  <path d="M72 0H92V5H75V15H86V12H80V8H92V20H72L69 17V3Z"/>
+ </g>
+ <path d="M44 31H60M122 31H135" stroke="#2e87b3"/>
+ <text x="91" y="34" font-family="sans-serif" font-size="8.4" letter-spacing="1.4" font-weight="bold" text-anchor="middle" fill="#88c1e4">HEADLESS</text>
+</svg>

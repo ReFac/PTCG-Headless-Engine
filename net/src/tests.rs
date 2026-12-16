@@ -1,0 +1,184 @@
+use super::*;
+use rand::{rngs::OsRng, RngCore};
+use serde_json::{json, Value};
+use std::{fs, net::TcpListener, path::PathBuf, time::Duration};
+
+const LOCAL: SocketAddr = SocketAddr::V4(std::net::SocketAddrV4::new(
+    std::net::Ipv4Addr::LOCALHOST,
+    0,
+));
+struct Temp(PathBuf);
+impl Temp {
+    fn create() -> Self {
+        let path = std::env::temp_dir().join(format!("pair-test-{:016x}", OsRng.next_u64()));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn deck(i: usize) -> Deck {
+    let path = cardlab::library::project_root().join(format!("decks/fuzhou/{i:02}.json"));
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn invite_is_seat_specific_and_supports_both_ip_families() {
+    for addr in ["127.0.0.1:3141", "[::1]:9876"] {
+        let ticket = Ticket::issue(addr.parse().unwrap(), 1);
+        let parsed = Ticket::parse(&format!(" {}\n", ticket.encode())).unwrap();
+        assert_eq!(parsed.addr, ticket.addr);
+        assert_eq!(parsed.seat, 1);
+        assert!(parsed.key == ticket.key);
+    }
+    assert!(Ticket::parse("P1-bad").is_err());
+    assert!(Ticket::parse(&Ticket::issue(LOCAL, 1).encode()).is_err());
+    let room = Room::bind("en", LOCAL, None, Path::new(".")).unwrap();
+    let [a, b] = room.codes();
+    assert_ne!(a, b);
+}
+
+#[test]
+fn transport_fragments_large_frames_and_caps_incoming_bytes() {
+    let socket = TcpListener::bind(LOCAL).unwrap();
+    let tickets = std::array::from_fn(|i| Ticket::issue(socket.local_addr().unwrap(), i));
+    let client = Ticket::parse(&tickets[1].encode()).unwrap();
+    let writer = thread::spawn(move || {
+        let mut link = Link::connect(&client).unwrap();
+        link.send(&"x".repeat(180_000)).unwrap();
+        link.send(&"bad length").unwrap();
+    });
+    let (seat, mut link) = Link::accept(socket.accept().unwrap().0, &tickets).unwrap();
+    assert_eq!(seat, 1);
+    let text: String = link.read(wire::FRAME_LIMIT).unwrap();
+    assert_eq!(text, "x".repeat(180_000));
+    assert!(link.read::<String>(3).is_err());
+    writer.join().unwrap();
+}
+
+#[test]
+fn rejected_joins_do_not_occupy_a_seat_and_disconnect_is_not_a_win() {
+    let temp = Temp::create();
+    let room = Room::bind("zh-CN", LOCAL, None, &temp.0).unwrap();
+    let tickets = room.codes().map(|s| Ticket::parse(&s).unwrap());
+    let table = Table::load("zh-CN").unwrap();
+    let mut join = Join {
+        region: "zh-CN".to_owned(),
+        cards: table.cards.clone(),
+        deck: deck(1),
+    };
+    let server = thread::spawn(move || room.serve(&table, &AtomicBool::new(false)));
+    let connect = |i: usize, msg: &Join| {
+        let mut link = Link::connect(&tickets[i]).unwrap();
+        link.send(msg).unwrap();
+        let reply = link.read::<Output>(4096).unwrap();
+        (link, reply)
+    };
+    let mut wrong = Ticket::parse(&tickets[0].encode()).unwrap();
+    wrong.key[0] ^= 1;
+    assert!(Link::connect(&wrong).is_err());
+    join.region = "en".into();
+    assert!(matches!(connect(0, &join).1, Output::Error(_)));
+    join.region = "zh-CN".into();
+    let real = std::mem::take(&mut join.cards);
+    assert!(matches!(connect(0, &join).1, Output::Error(_)));
+    join.cards = real;
+    join.deck.insert("invalid".into(), usize::MAX);
+    assert!(matches!(connect(0, &join).1, Output::Error(_)));
+    join.deck = deck(1);
+    let (mut a, reply) = connect(0, &join);
+    assert!(matches!(reply, Output::Waiting));
+    assert!(matches!(connect(0, &join).1, Output::Error(_)));
+    let (mut b, reply) = connect(1, &join);
+    assert!(matches!(reply, Output::Waiting));
+    for peer in [&mut a, &mut b] {
+        let Output::Frame(mut view) = peer.read(wire::FRAME_LIMIT).unwrap() else {
+            panic!()
+        };
+        assert_eq!(view.revision, 0);
+        view.frame.view["hand"] = json!([usize::MAX]);
+        assert!(check::frame(&view, 0, 6000).is_err());
+    }
+    drop(b);
+    assert!(server.join().unwrap().is_err());
+    let path = fs::read_dir(&temp.0)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let raw = fs::read_to_string(&path).unwrap();
+    assert!(raw.lines().last().unwrap().contains("\"abort\""));
+    assert!(records::export(&path, &temp.0.join("rejected")).is_err());
+}
+
+fn wait(peer: &Peer) -> Update {
+    match peer.updates.recv_timeout(Duration::from_secs(20)).unwrap() {
+        Update::Error(e) => panic!("{e}"),
+        update => update,
+    }
+}
+
+#[test]
+fn two_clients_play_and_export_only_the_accepted_decision() {
+    let temp = Temp::create();
+    let a = Peer::host_at("zh-CN", &deck(1), &temp.0, LOCAL, None).unwrap();
+    let Update::Pair(code) = wait(&a) else {
+        panic!()
+    };
+    let b = Peer::join(&code, "zh-CN", &deck(2)).unwrap();
+    assert!(matches!(wait(&b), Update::Waiting));
+    let clients = [a, b];
+    let receive = |rev| {
+        clients.each_ref().map(|p| {
+            let Update::Frame(frame) = wait(p) else {
+                panic!()
+            };
+            assert_eq!(frame.revision, rev);
+            assert_eq!(frame.frame.view["viewer"], 0);
+            frame
+        })
+    };
+    let initial = receive(0);
+    let actor = initial[0].frame.view["actor"].as_u64().unwrap() as usize;
+    let other = 1 - actor;
+    assert!(initial[other].frame.labels.is_empty());
+    assert!(clients[other].submit(0, Some(0)).is_err());
+    assert!(clients[actor].submit(0, Some(usize::MAX)).is_err());
+    clients[actor].submit(0, Some(0)).unwrap();
+    assert!(clients[actor].submit(0, Some(0)).is_err());
+    let dealt = receive(1);
+    assert_eq!(dealt[actor].selected, Some(0));
+    assert_eq!(dealt[other].selected, None);
+    for p in &dealt {
+        let v = &p.frame.view;
+        assert_eq!(v["hand"].as_array().unwrap().len(), 7);
+        assert!(v["boards"][1].get("hand").is_none());
+        assert!(v.get("seed").is_none());
+    }
+    assert!(clients[other].submit(0, None).is_err());
+    clients[other].submit(1, None).unwrap();
+    let result = receive(2);
+    assert_eq!(result[actor].frame.view["outcome"]["winner"], 0);
+    assert_eq!(result[other].frame.view["outcome"]["winner"], 1);
+    let path = fs::read_dir(&temp.0)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let log = fs::read_to_string(&path).unwrap();
+    assert_eq!(log.lines().count(), 4);
+    assert!(!log.contains(&code));
+    let out = temp.0.join("policy.jsonl");
+    assert_eq!(records::export(&path, &out).unwrap(), 1);
+    let row: Value = serde_json::from_slice(&fs::read(out).unwrap()).unwrap();
+    assert_eq!(row["reward"], 1);
+    assert_eq!(row["seat"], actor);
+    assert_eq!(row["action_index"], 0);
+    assert_eq!(row["action"], row["observation"]["actions"][0]);
+    assert!(row.get("seed").is_none() && row.get("decks").is_none());
+}

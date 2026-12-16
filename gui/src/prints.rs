@@ -86,7 +86,7 @@ impl Desktop {
                         .gap(px(5.))
                         .items_center()
                         .border_color(rgb(if current { TEAL } else { EDGE }))
-                        .bg(rgb(if current { 0xf1fcf8 } else { WHITE }))
+                        .bg(rgb(if current { MINT } else { BG }))
                         .child(
                             hit(cx, Cmd::Detail(i))
                                 .hover(|h| h.opacity(0.86))

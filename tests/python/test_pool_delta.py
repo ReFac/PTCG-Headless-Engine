@@ -111,7 +111,7 @@ class PoolDeltaTests(TestCase):
             pool.return_value = {"C"}
             exclusions.return_value = {cid: "revision_mismatch" for cid in self.cards if cid != "C"}
             self.assertEqual(delta.run(args), 1)
-            for result in json.loads(args.out.read_text())["regions"].values():
+            for result in json.loads(args.out.read_text(encoding="utf8"))["regions"].values():
                 self.assertEqual(result["removed"][0]["id"], "A")
             args.check = False
             self.assertEqual(delta.run(args), 0)
@@ -134,7 +134,7 @@ class PoolDeltaTests(TestCase):
             args.save_baseline = None
             args.check = True
             self.assertEqual(delta.run(args), 0)
-            for result in json.loads(args.out.read_text())["regions"].values():
+            for result in json.loads(args.out.read_text(encoding="utf8"))["regions"].values():
                 total = result["groups"]["all"]
                 self.assertEqual(total["added"], 0)
                 self.assertEqual(total["removed"], 0)

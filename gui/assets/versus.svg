@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="420" viewBox="0 0 200 210">
+ <defs>
+  <linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".43" stop-color="#f1fbff"/><stop offset=".45" stop-color="#b3d6ff"/><stop offset=".98" stop-color="#fff"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#d0eeff" stop-opacity=".76"/><stop offset=".37" stop-color="#52a8fd" stop-opacity=".37"/><stop offset="1" stop-color="#497df0" stop-opacity="0"/></radialGradient>
+  <path id="type" d="M16 69H43L51 117L79 69H108L61 143H33ZM124 69H188L170 89H130L123 99H155L166 111L151 134L137 143H73L90 123H132L138 114H107L95 103L111 79Z"/>
+ </defs>
+ <circle cx="100" cy="105" r="100" fill="url(#glow)"/>
+ <path d="M142 2L65 113H88L52 207L136 88H108Z" fill="#ffad1c" stroke="#ffdf56" stroke-width="2"/>
+ <path d="M139 7L98 98L67 112ZM53 206L108 105L130 94Z" fill="#fff6a8"/>
+ <use xlink:href="#type" transform="translate(0 5)" fill="#3557a3" stroke="#051844" stroke-width="9" stroke-linejoin="round"/>
+ <use xlink:href="#type" fill="url(#shine)" stroke="#effaff" stroke-width="2" stroke-linejoin="round"/>
+</svg>

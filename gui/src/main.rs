@@ -1,11 +1,17 @@
 //! Local desktop client. The engine remains usable without desktop dependencies.
 
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod card_face;
 mod collection;
+mod lobby;
+mod pair;
 mod prints;
 mod sigils;
 mod style;
 mod table;
+#[cfg(any(windows, test))]
+mod windows;
 
 use card_face::Faces;
 use cardlab::client::decks;
@@ -28,6 +34,25 @@ enum Page {
     Setup,
     Editor,
     Match,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Human,
+    Watch,
+    Pair,
+}
+impl Mode {
+    fn human(self) -> bool {
+        self != Self::Watch
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Human => "人机对战",
+            Self::Watch => "AI 观战",
+            Self::Pair => "双人联机",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -64,7 +89,10 @@ fn save_intent(existing: Option<usize>, confirmed: Option<usize>) -> Result<Save
 
 #[derive(Clone, Debug)]
 enum Modal {
+    Pairing,
     Pick(usize),
+    Preview(usize),
+    Settings(usize),
     Detail(usize, Option<Box<Modal>>),
     Confirm(Confirmation),
     Cards(String, Vec<(String, Vec<usize>)>),
@@ -74,6 +102,8 @@ enum Modal {
 
 #[derive(Clone, Copy, Debug)]
 enum Cmd {
+    ToggleSidebar,
+    ToggleMotion,
     Arrange(Arrangement),
     Grid(bool),
     Page(Page),
@@ -81,8 +111,11 @@ enum Cmd {
     Close,
     Confirm(Confirmation),
     Ask(Confirmation),
-    Mode(bool),
+    Mode(Mode),
+    Pair(pair::Command),
     Pick(usize),
+    Preview(usize),
+    Settings(usize),
     Choose(usize, usize),
     SelectPolicy(usize, usize),
     Seed,
@@ -99,6 +132,7 @@ enum Cmd {
     Save,
     UseDraft(usize),
     Act(usize, usize),
+    DropAction(usize, usize),
     Advance,
     Previous,
     Live,
@@ -130,7 +164,11 @@ struct Desktop {
     lib: Library,
     page: Page,
     modal: Option<Modal>,
-    human: bool,
+    mode: Mode,
+    pair_code: Entity<InputState>,
+    connection: Option<pair::Connection>,
+    wide_mat: bool,
+    motion_enabled: bool,
     policy: [usize; 2],
     seed: Entity<InputState>,
     query: Entity<InputState>,
@@ -148,6 +186,8 @@ struct Desktop {
     page_no: usize,
     notice: Option<(bool, String)>,
     session: Option<Session>,
+    spreads: [lobby::Spread; 2],
+    arena: std::sync::Arc<gpui::RenderImage>,
     timer: u64,
 }
 
@@ -164,6 +204,13 @@ fn set_text(
 
 impl Desktop {
     fn new(root: PathBuf, lib: Library, win: &mut Window, cx: &mut Cx) -> Self {
+        let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder("粘贴好友的配对码"));
+        cx.subscribe_in(&pair_code, win, |app, _, e: &InputEvent, win, cx| {
+            if matches!(e, InputEvent::PressEnter { .. }) && app.modal.is_none() {
+                app.dispatch(Cmd::Pair(pair::Command::Join), win, cx);
+            }
+        })
+        .detach();
         let query = cx.new(|cx| InputState::new(win, cx).placeholder("搜索卡名、编号、招式或效果"));
         let filter = cx.new(|cx| InputState::new(win, cx).placeholder("搜索卡组名称"));
         let picker_filter = cx.new(|cx| InputState::new(win, cx).placeholder("搜索卡组名称"));
@@ -185,7 +232,11 @@ impl Desktop {
             lib,
             page: Page::Setup,
             modal: None,
-            human: true,
+            mode: Mode::Human,
+            pair_code,
+            connection: None,
+            wide_mat: false,
+            motion_enabled: !cx.reduce_motion(),
             policy: [0, 0],
             seed,
             query,
@@ -203,6 +254,13 @@ impl Desktop {
             page_no: 0,
             notice: None,
             session: None,
+            spreads: Default::default(),
+            // Decode this large, bundled backdrop once so even the first frame is
+            // complete on software renderers. Deck art remains independently cached.
+            arena: cx
+                .svg_renderer()
+                .render_single_frame(include_bytes!("../assets/arena.svg"), 1.)
+                .expect("bundled arena SVG"),
             timer: 0,
         }
     }
@@ -216,6 +274,7 @@ impl Desktop {
         let source = match what {
             Switch::Region(lang) => {
                 self.lib = open_library(&self.root, lang)?;
+                self.spreads = Default::default();
                 self.group = None;
                 self.subtype = None;
                 self.element = None;
@@ -262,7 +321,7 @@ impl Desktop {
             .lib
             .entries
             .iter()
-            .position(|d| d.custom && d.name == name);
+            .position(|d| d.custom && decks::name_matches(&d.name, &name));
         let overwrite = match save_intent(old, confirmed)? {
             SaveIntent::Create => false,
             SaveIntent::Overwrite => true,
@@ -285,6 +344,11 @@ impl Desktop {
         if let Err(e) = self.execute(cmd, win, cx) {
             self.notice = Some((false, e))
         }
+        if self.modal.is_some()
+            && let Some(s) = self.session.as_mut()
+        {
+            s.stop_motion();
+        }
         // Occlusion blocks pointer events, but a text field retains keyboard focus.
         if self.page != page || self.modal.is_some() != had_modal {
             win.blur(cx);
@@ -293,6 +357,13 @@ impl Desktop {
     }
     fn execute(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) -> Result<(), String> {
         match cmd {
+            Cmd::ToggleMotion => {
+                self.motion_enabled = !self.motion_enabled;
+                if let Some(s) = self.session.as_mut() {
+                    s.stop_motion();
+                }
+            }
+            Cmd::ToggleSidebar => self.wide_mat = !self.wide_mat,
             Cmd::Page(page) => self.page = page,
             Cmd::Switch(s) => {
                 if matches!(s,Switch::Region(r) if r==self.lib.region) {
@@ -304,7 +375,8 @@ impl Desktop {
                     self.switch(s, win, cx)?
                 }
             }
-            Cmd::Mode(h) => self.human = h,
+            Cmd::Mode(mode) => self.mode = mode,
+            Cmd::Pair(command) => self.pair_command(command, win, cx)?,
             Cmd::Pick(side) => {
                 set_text(&self.picker_filter, "", win, cx);
                 self.modal = Some(Modal::Pick(side))
@@ -313,7 +385,12 @@ impl Desktop {
                 self.lib.choose(side, id)?;
                 self.modal = None
             }
-            Cmd::SelectPolicy(side, id) => self.policy[side] = id,
+            Cmd::Preview(side) => self.modal = Some(Modal::Preview(side)),
+            Cmd::Settings(side) => self.modal = Some(Modal::Settings(side)),
+            Cmd::SelectPolicy(side, id) => {
+                self.policy[side] = id;
+                self.modal = None;
+            }
             Cmd::Seed => set_text(&self.seed, rand::random::<u32>().to_string(), win, cx),
             Cmd::Grid(on) => self.grid = on,
             Cmd::Arrange(order) => self.arrangement = order,
@@ -352,7 +429,7 @@ impl Desktop {
                     None => &mut self.draft,
                 };
                 decks::replace_print(self.lib.c, deck, from, to, n)?;
-                self.modal = None;
+                self.modal = side.map(Modal::Preview);
             }
             Cmd::Detail(i) => {
                 let parent = self.modal.take().map(Box::new);
@@ -360,9 +437,15 @@ impl Desktop {
                 self.stop_timer()
             }
             Cmd::Close => {
-                if let Some(Modal::Detail(_, Some(parent))) = self.modal.take() {
-                    self.modal = Some(*parent);
-                }
+                self.modal = match self.modal.take() {
+                    Some(Modal::Pairing) => {
+                        self.connection = None;
+                        None
+                    }
+                    Some(Modal::Detail(_, Some(parent))) => Some(*parent),
+                    Some(Modal::Prints(Some(side), _)) => Some(Modal::Preview(side)),
+                    _ => None,
+                };
                 self.schedule(cx)
             }
             Cmd::Ask(what) => {
@@ -375,6 +458,7 @@ impl Desktop {
                     Confirmation::Replace(index) => self.save(Some(index), win, cx)?,
                     Confirmation::Discard(s) => self.switch(s, win, cx)?,
                     Confirmation::Leave => {
+                        self.connection = None;
                         self.session = None;
                         self.page = Page::Setup;
                         self.stop_timer()
@@ -386,97 +470,16 @@ impl Desktop {
         }
         Ok(())
     }
-    fn nav(&self, cx: &mut Cx) -> impl IntoElement {
-        let mut bar = row()
-            .h(px(if self.page == Page::Match { 58. } else { 66. }))
-            .flex_shrink_0()
-            .px(px(28.))
-            .gap(px(13.))
-            .bg(rgb(NAV));
-        let icon = gpui::div()
-            .relative()
-            .size(px(32.))
-            .child(
-                gpui::div()
-                    .absolute()
-                    .top(px(2.))
-                    .left(px(2.))
-                    .w(px(20.))
-                    .h(px(25.))
-                    .rounded(px(4.))
-                    .border_2()
-                    .border_color(rgb(0x73e3cc)),
-            )
-            .child(
-                col()
-                    .absolute()
-                    .left(px(9.))
-                    .top(px(7.))
-                    .w(px(21.))
-                    .h(px(25.))
-                    .rounded(px(4.))
-                    .border_2()
-                    .border_color(rgb(NAV))
-                    .bg(rgb(0x73e3cc))
-                    .items_center()
-                    .justify_center()
-                    .child(gpui::div().size(px(7.)).bg(rgb(NAV)).rounded_full()),
-            );
-        bar = bar
-            .child(icon)
-            .child(bold("PTCG", 20., WHITE))
-            .child(label("HEADLESS", 11., 0x93a7bd))
-            .child(line_v());
-        if self.page == Page::Match {
-            bar = bar
-                .child(bold(
-                    if self.human {
-                        "人机对战"
-                    } else {
-                        "AI 观战"
-                    },
-                    15.,
-                    WHITE,
-                ))
-                .child(spacer())
-                .child(label(
-                    if self.lib.region == "en" {
-                        "英文标准"
-                    } else {
-                        "简中标准"
-                    },
-                    13.,
-                    0xb5c5d5,
-                ))
-                .child(button(
-                    cx,
-                    "离开对局",
-                    Cmd::Ask(Confirmation::Leave),
-                    Tone::Dark,
-                ));
-        } else {
-            for (title, page) in [("对战中心", Page::Setup), ("卡组管理", Page::Editor)] {
-                bar = bar.child(nav_btn(cx, title, Cmd::Page(page), self.page == page));
-            }
-            bar = bar.child(spacer()).child(label("标准环境", 12., 0xaabcd0));
-            for (lang, r) in [("简中", "zh-CN"), ("EN", "en")] {
-                bar = bar.child(nav_btn(
-                    cx,
-                    lang,
-                    Cmd::Switch(Switch::Region(r)),
-                    self.lib.region == r,
-                ));
-            }
-        }
-        bar
-    }
 }
 
 impl Render for Desktop {
     fn render(&mut self, win: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        if let Some(session) = &mut self.session {
+            session.tick(win);
+        }
         let width = f32::from(win.viewport_size().width);
         let page = match self.page {
-            Page::Setup => self.setup(width, cx).into_any_element(),
+            Page::Setup => self.setup(win, cx).into_any_element(),
             Page::Editor => self.editor(width, cx).into_any_element(),
             Page::Match => self.board(win, cx).into_any_element(),
         };
@@ -484,7 +487,7 @@ impl Render for Desktop {
             .size_full()
             .relative()
             .bg(rgb(BG))
-            .font_family(FONT)
+            .font_family(Theme::global(cx).font_family.clone())
             .text_color(rgb(INK))
             .text_size(px(14.))
             .line_height(px(21.))
@@ -495,7 +498,7 @@ impl Render for Desktop {
                         .flex_shrink_0()
                         .px(px(28.))
                         .py(px(5.))
-                        .bg(rgb(if *ok { MINT } else { 0xffede6 }))
+                        .bg(rgb(if *ok { MINT } else { LILAC }))
                         .child(label(s.clone(), 13., if *ok { TEAL } else { DANGER }))
                         .child(spacer())
                         .child(button(cx, "关闭", Cmd::Close, Tone::Plain)),
@@ -508,22 +511,43 @@ impl Render for Desktop {
     }
 }
 
+fn startup_error(message: &str) -> ! {
+    eprintln!("{message}");
+    #[cfg(windows)]
+    windows::error_dialog(message);
+    std::process::exit(1)
+}
+
 fn main() {
+    // The Windows backend can panic during DirectWrite setup, even before
+    // open_window has a chance to return a renderer error.
+    #[cfg(windows)]
+    if let Err(err) = std::panic::catch_unwind(run) {
+        let detail = err
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| err.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        startup_error(&format!(
+            "Windows 图形界面运行失败。请检查显卡驱动、Direct3D 11 支持与系统字体。\n{detail}"
+        ));
+    }
+    #[cfg(not(windows))]
+    run();
+}
+
+fn run() {
     let root = cardlab::library::project_root();
     let lib = open_library(&root, "zh-CN").unwrap_or_else(|e| {
-        eprintln!("加载卡库失败：{e}");
-        std::process::exit(1)
+        startup_error(&format!(
+            "加载卡库失败。请检查项目目录 {} 中的 data 与 decks。\n{e}",
+            root.display()
+        ))
     });
     gpui_platform::application().run(move |cx: &mut App| {
         gpui_component::init(cx);
-        cx.intercept_keystrokes(|event, win, cx| {
-            if event.keystroke.key == "escape" && cx.stop_active_drag(win) {
-                cx.stop_propagation();
-            }
-        })
-        .detach();
-        Theme::change(ThemeMode::Light, None, cx);
-        Theme::global_mut(cx).font_family = FONT.into();
+        Theme::change(ThemeMode::Dark, None, cx);
+        Theme::global_mut(cx).font_family = ui_font(cx).into();
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit()
@@ -531,22 +555,49 @@ fn main() {
         })
         .detach();
         let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
-        cx.open_window(
+        let minimum = size(px(1080.), px(680.));
+        let placement = (WindowBounds::Windowed(bounds), minimum);
+        #[cfg(windows)]
+        let placement = cx.primary_display().map_or(placement, |display| {
+            windows::fit_window(bounds, minimum, display.visible_bounds().size)
+        });
+        let opening = cx.open_window(
             WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(1080.), px(680.))),
+                window_bounds: Some(placement.0),
+                window_min_size: Some(placement.1),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("PTCG Headless Engine  ·  本地对战室".into()),
+                    title: Some("PTCG Headless Engine  ·  对战室".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
             },
             move |win, cx| {
                 let view = cx.new(|cx| Desktop::new(root, lib, win, cx));
+                let desktop = view.downgrade();
+                cx.intercept_keystrokes(move |event, win, cx| {
+                    if event.keystroke.key != "escape" {
+                        return;
+                    }
+                    // A cancelled drag must not also dismiss its underlying dialog.
+                    if cx.stop_active_drag(win) {
+                        cx.stop_propagation();
+                    } else if let Some(view) = desktop.upgrade()
+                        && view.read(cx).modal.is_some()
+                    {
+                        view.update(cx, |app, cx| app.dispatch(Cmd::Close, win, cx));
+                        cx.stop_propagation();
+                    }
+                })
+                .detach();
                 cx.new(|cx| Root::new(view, win, cx))
             },
-        )
-        .detach_and_log_err(cx);
+        );
+        cx.spawn(async move |_| {
+            if let Err(e) = opening.await {
+                startup_error(&format!("无法打开对战窗口。\n{e:#}"));
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

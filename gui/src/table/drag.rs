@@ -21,7 +21,7 @@ impl Render for DragPreview {
             .relative()
             .left(self.offset.x - px(self.width * 0.23))
             .top(self.offset.y - px(self.width * 0.3))
-            .font_family(FONT)
+            .font_family(Theme::global(cx).font_family.clone())
             .opacity(0.82)
             .child(face.shadow_lg())
     }
@@ -80,6 +80,7 @@ impl Session {
                 let lift = *lift;
                 desktop.update(cx, |app, cx| {
                     if let Some(s) = &mut app.session {
+                        s.stop_motion();
                         s.dragging = Some(lift);
                     }
                     cx.notify();
@@ -162,7 +163,7 @@ impl Desktop {
         cx.notify();
         match actions.as_slice() {
             [] => {}
-            [action] => self.dispatch(Cmd::Act(lift.frame, *action), win, cx),
+            [action] => self.dispatch(Cmd::DropAction(lift.frame, *action), win, cx),
             _ => {
                 self.modal = Some(Modal::Drop {
                     frame: lift.frame,
@@ -179,16 +180,19 @@ impl Desktop {
             for &i in actions {
                 let caption = &s.frame().labels[i];
                 body = body.child(
-                    hit(cx, Cmd::Act(frame, i)).flex_shrink_0().w_full().child(
-                        row()
-                            .p(px(12.))
-                            .gap(px(8.))
-                            .rounded(px(8.))
-                            .bg(rgb(MINT))
-                            .hover(|h| h.bg(rgb(0xc6eee4)))
-                            .child(bold(caption, 14., INK).flex_1().whitespace_normal())
-                            .child(bold("›", 16., TEAL)),
-                    ),
+                    hit(cx, Cmd::DropAction(frame, i))
+                        .flex_shrink_0()
+                        .w_full()
+                        .child(
+                            row()
+                                .p(px(12.))
+                                .gap(px(8.))
+                                .rounded(px(8.))
+                                .bg(rgb(MINT))
+                                .hover(|h| h.bg(rgb(0x21466a)))
+                                .child(bold(caption, 14., INK).flex_1().whitespace_normal())
+                                .child(bold("›", 16., TEAL)),
+                        ),
                 );
             }
         }

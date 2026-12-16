@@ -7,10 +7,12 @@ from collections import Counter
 from pathlib import Path
 
 if __package__:
+    from .rust_bins import executable, release_binary
     from . import card_sets
     from .recent import ROOT, DEFAULT_OUT, check
     from .fuzhou_export import resolve
 else:
+    from rust_bins import executable, release_binary
     import card_sets
     from recent import ROOT, DEFAULT_OUT, check
     from fuzhou_export import resolve
@@ -104,7 +106,7 @@ def write_reports(out, result, details):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target" / "release" / "cardlab")
+    parser.add_argument("--binary", type=executable, default=release_binary("cardlab"))
     parser.add_argument("--out", type=Path, default=ROOT / "reports" / "fuzhou")
     args = parser.parse_args()
     card_sets.protect_sources(ROOT / "data", args.out)

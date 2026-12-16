@@ -1,0 +1,239 @@
+//! Direct, two-human play. The host owns the only authoritative game. Each
+//! client consumes its own timeline, never a seed, deck order or remote hand.
+mod check;
+pub mod records;
+mod server;
+mod ticket;
+mod wire;
+
+use cardlab::{client::PeerFrame, Catalog, Deck};
+use serde::{Deserialize, Serialize};
+pub use server::Room;
+use std::{
+    net::SocketAddr,
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+        Arc, Mutex,
+    },
+    thread,
+};
+use ticket::Ticket;
+use wire::Link;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Join {
+    region: String,
+    cards: String,
+    deck: Deck,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Input {
+    Act { revision: usize, index: usize },
+    Concede { revision: usize },
+    Pong,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Output {
+    Waiting,
+    Frame(Box<PeerFrame>),
+    Error(String),
+    Ping,
+}
+
+pub enum Update {
+    /// Single-use invitation. Only the host should share this string.
+    Pair(String),
+    Waiting,
+    Frame(Box<PeerFrame>),
+    Error(String),
+}
+
+fn region_name(region: &str) -> Result<&'static str, String> {
+    match region {
+        "zh-CN" => Ok("zh-CN"),
+        "en" => Ok("en"),
+        _ => Err("未知的标准环境".into()),
+    }
+}
+
+struct Table {
+    catalog: Catalog,
+    cards: String,
+}
+
+impl Table {
+    fn load(region: &str) -> Result<Self, String> {
+        let catalog = Catalog::standard(region, Default::default())?.with_printings()?;
+        let cards = records::catalog_digest(&catalog)?;
+        Ok(Self { catalog, cards })
+    }
+
+    fn validate(&self, deck: &Deck) -> Result<(), String> {
+        if deck.len() > 60 || deck.values().any(|&n| !(1..=60).contains(&n)) {
+            return Err("套牌数量无效".into());
+        }
+        cardlab::client::decks::validate(&self.catalog, deck)
+    }
+}
+
+type Ready = Arc<Mutex<Option<(usize, usize)>>>;
+/// A non-blocking handle. Network I/O and game resolution never run on the
+/// GPUI thread. Dropping the handle also stops its local server, if any.
+pub struct Peer {
+    updates: Receiver<Update>,
+    commands: SyncSender<Input>,
+    ready: Ready,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Release);
+    }
+}
+
+impl Peer {
+    /// Listen on an ephemeral local port and invite the other player.
+    pub fn host(region: &str, deck: &Deck, dir: &Path) -> Result<Self, String> {
+        Self::host_at(region, deck, dir, SocketAddr::from(([0, 0, 0, 0], 0)), None)
+    }
+
+    pub fn host_at(
+        region: &str,
+        deck: &Deck,
+        dir: &Path,
+        listen: SocketAddr,
+        advertise: Option<SocketAddr>,
+    ) -> Result<Self, String> {
+        let room = Room::bind(region, listen, advertise, dir)?;
+        let ticket = room.local_ticket()?;
+        Self::start(ticket, region_name(region)?, deck, Some(room))
+    }
+
+    pub fn join(code: &str, region: &str, deck: &Deck) -> Result<Self, String> {
+        Self::start(Ticket::parse(code)?, region_name(region)?, deck, None)
+    }
+
+    fn start(
+        ticket: Ticket,
+        region: &'static str,
+        deck: &Deck,
+        room: Option<Room>,
+    ) -> Result<Self, String> {
+        let deck = deck.clone();
+        let (tx, updates) = mpsc::sync_channel(12);
+        let (commands, rx) = mpsc::sync_channel(1);
+        let ready = Ready::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let peer = Self {
+            updates,
+            commands,
+            ready: ready.clone(),
+            cancel: cancel.clone(),
+        };
+        thread::Builder::new()
+            .name("pair-client".into())
+            .spawn(move || {
+                let result = (|| {
+                    let table = Arc::new(Table::load(region)?);
+                    table.validate(&deck)?;
+                    if cancel.load(Ordering::Acquire) {
+                        return Ok(());
+                    }
+                    let invite = if let Some(room) = room {
+                        let invite = room.codes()[1].clone();
+                        let stop = cancel.clone();
+                        let db = table.clone();
+                        let errors = tx.clone();
+                        thread::Builder::new()
+                            .name("pair-host".into())
+                            .spawn(move || {
+                                if let Err(e) = room.serve(&db, &stop) {
+                                    let _ = errors.try_send(Update::Error(e));
+                                }
+                            })
+                            .map_err(|e| e.to_string())?;
+                        Some(invite)
+                    } else {
+                        None
+                    };
+                    let mut conn = Link::connect(&ticket)?;
+                    conn.send(&Join {
+                        region: region.to_owned(),
+                        cards: table.cards.clone(),
+                        deck,
+                    })?;
+                    let mut expected = 0;
+                    let mut waiting = false;
+                    while !cancel.load(Ordering::Acquire) {
+                        if let Ok(cmd) = rx.try_recv() {
+                            conn.send(&cmd)?;
+                        }
+                        let Some(msg) = conn.poll(wire::FRAME_LIMIT)? else {
+                            continue;
+                        };
+                        let mut done = false;
+                        let update = match msg {
+                            Output::Waiting if !waiting && expected == 0 => {
+                                waiting = true;
+                                invite.clone().map_or(Update::Waiting, Update::Pair)
+                            }
+                            Output::Frame(frame) if waiting => {
+                                check::frame(&frame, expected, table.catalog.cards.len())?;
+                                expected += 1;
+                                done = !frame.frame.view["outcome"].is_null();
+                                *ready.lock().unwrap() =
+                                    (!done).then_some((frame.revision, frame.frame.labels.len()));
+                                Update::Frame(frame)
+                            }
+                            Output::Error(e) => return Err(e.chars().take(200).collect()),
+                            Output::Ping => {
+                                conn.send(&Input::Pong)?;
+                                continue;
+                            }
+                            _ => return Err("联机协议错误".to_string()),
+                        };
+                        if tx.send(update).is_err() || done {
+                            break;
+                        }
+                    }
+                    Ok(())
+                })();
+                *ready.lock().unwrap() = None;
+                if let Err(e) = result {
+                    let _ = tx.send(Update::Error(e));
+                    cancel.store(true, Ordering::Release);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(peer)
+    }
+
+    pub fn poll(&self) -> Option<Update> {
+        self.updates.try_recv().ok()
+    }
+
+    /// None is an explicit concession, never an automatic end of turn.
+    pub fn submit(&self, revision: usize, choice: Option<usize>) -> Result<(), String> {
+        let mut ready = self.ready.lock().unwrap();
+        let (shown, n) = ready.ok_or("正在等待服务器确认")?;
+        if revision != shown || choice.is_some_and(|i| i >= n) {
+            return Err("当前不是你的行动，或局面已更新".into());
+        }
+        let cmd = match choice {
+            Some(index) => Input::Act { revision, index },
+            None => Input::Concede { revision },
+        };
+        self.commands.try_send(cmd).map_err(|_| "未能提交操作")?;
+        *ready = None;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

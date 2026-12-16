@@ -6,6 +6,8 @@
 
 | 想做什么 | 先读这里 | 打开相关文件 |
 |---|---|---|
+| 双人直连与录像校验 | [配对、联机和导出](engine/pair.md) | [独立服务器](../net/) · [启动脚本](../scripts/server.sh) |
+| 在 Windows x64 上构建与打包 | [Windows 使用说明](windows.md) | [原生检查](../scripts/check.cmd) · [便携包](../scripts/package_windows.py) |
 | 本地人机对战、观战和组牌 | [桌面端使用说明](engine/desktop.md) | [启动脚本](../scripts/gui.sh) · [GPUI 源码](../gui/src/) |
 | 无窗口组牌、换图、检视和回看 | [本地 JSONL 接口](engine/local-client.md) | [共享逻辑](../src/client/) · [命令行入口](../src/bin/local-client.rs) |
 | 选择印刷版本与生成卡图 | [卡图管理](cards/art.md) | [无头卡图生成器](../src/bin/card-images.rs) |
@@ -15,6 +17,7 @@
 | 更新卡库 | [简中卡池](cards/cn.md) · [英文卡池](cards/en.md) · [简中发行表](cards/releases-cn.md) · [英文发行表](cards/releases-en.md) | [简中抓取](../tools/cn_cards.py) · [英文抓取](../tools/en.py) · [重建目录](../tools/catalog.py) |
 | 检查卡牌效果和覆盖范围 | [效果实现](cards/effects.md) · [卡牌分类](cards/classify.md) · [卡池变化](cards/pool_delta.md) | [效果表](../data/effects/) · [对照基线](../data/baselines/) · [卡池报告](../reports/cards/) |
 | 复现对局、排查规则 | [逐步接口](engine/api.md) · [回放方法](engine/trace.md) | [回放样例](../reports/engine/trace.jsonl) · [规则检查记录](../reports/engine/rules-validation.md) |
+| 比较两地赛事牌表 | [赛事档案与使用方式](events/decks.md) | [拉斯维加斯](../decks/en-event/) · [福州](../decks/fuzhou/) · [更多登记牌表](../data/events/) |
 | 分析赛事牌表 | [福州超级赛](events/recent.md) · [起手与奖赏分布](events/openings.md) | [原始牌表](../data/recent/) · [可用牌组](../decks/fuzhou/) · [统计表](../reports/fuzhou/) |
 
 ## 阅读代码
@@ -35,4 +38,4 @@ python3 -m pip install -r tools/requirements.txt
 ./scripts/check.sh
 ```
 
-[检查脚本](../scripts/check.sh)会构建引擎、验证卡库与回放，并运行 Rust 压力测试和 Python 测试。[桌面端](engine/desktop.md)有独立依赖，可用 `cargo test --locked --manifest-path gui/Cargo.toml` 单独检查。
+[检查脚本](../scripts/check.sh)会构建引擎、验证卡库与回放，并运行 Rust 压力测试、Python 测试和双人联机测试。[桌面端](engine/desktop.md)有独立依赖，可用 `cargo test --locked --manifest-path gui/Cargo.toml` 单独检查。

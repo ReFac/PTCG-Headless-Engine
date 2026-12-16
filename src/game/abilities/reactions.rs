@@ -11,7 +11,10 @@ enum ResumeAfter {
     Damage,
     End,
     Prizes {
-        automatic: usize,
+        other: usize,
+    },
+    JointPrizes {
+        first_mask: u16,
     },
     AttackPrizes {
         shuffle: bool,
@@ -346,14 +349,28 @@ impl Game<'_> {
                 selected,
             });
         }
-        self.collect_prizes(self.actor, selected);
-        if let ResumeAfter::Prizes { automatic } = &mut self.reactions.after {
-            // Consume the other award once. A subsequent Lucky Prize claim
-            // belongs solely to its owner, even if the first claim was joint.
-            let count = std::mem::take(automatic);
-            if count != 0 {
-                self.lucky_draw(1 - self.actor, count);
+        match self.reactions.after {
+            // Lock both sets of positions before removing a single prize.
+            // The second chooser cannot infer any first award or Lucky Prize.
+            ResumeAfter::Prizes { other } if other > 0 && self.is_player(1 - self.actor) => {
+                self.reactions.after = ResumeAfter::JointPrizes {
+                    first_mask: selected,
+                };
+                self.lucky_draw(1 - self.actor, other);
+                return;
             }
+            ResumeAfter::JointPrizes { first_mask } => {
+                self.reactions.after = ResumeAfter::Prizes { other: 0 };
+                self.collect_prizes(1 - self.actor, first_mask);
+                self.collect_prizes(self.actor, selected);
+            }
+            ResumeAfter::Prizes { other } => {
+                // A subsequent Lucky Prize claim belongs solely to its owner.
+                self.reactions.after = ResumeAfter::Prizes { other: 0 };
+                self.collect_prizes(self.actor, selected);
+                self.lucky_draw(1 - self.actor, other);
+            }
+            _ => self.collect_prizes(self.actor, selected),
         }
         self.actor = self.current();
         self.continue_reactions();
@@ -363,11 +380,11 @@ impl Game<'_> {
         // Both players must commit before either receives cards. Otherwise
         // a queued Lucky Prize changes the opponent's visible hand count
         // while the local player is still selecting face-down positions.
-        if let Some(player) = self.player.as_ref().map(|p| p.seat) {
-            if self.lucky_draw(player, take[player]) {
-                self.reactions.after = ResumeAfter::Prizes {
-                    automatic: take[1 - player],
-                };
+        let first = self.current();
+        for player in [first, 1 - first] {
+            if self.is_player(player) && self.lucky_draw(player, take[player]) {
+                let other = take[1 - player].min(self.seats[1 - player].prizes.len());
+                self.reactions.after = ResumeAfter::Prizes { other };
                 return true;
             }
         }
@@ -376,7 +393,7 @@ impl Game<'_> {
                 self.lucky_draw(a, n);
             }
         }
-        self.offer_next(ResumeAfter::Prizes { automatic: 0 })
+        self.offer_next(ResumeAfter::Prizes { other: 0 })
     }
     pub(in crate::game) fn offer_lifeboat(&mut self) -> bool {
         let a = self.actor;
@@ -742,7 +759,7 @@ impl Game<'_> {
                 self.cleanse();
                 self.finish_turn()
             }
-            ResumeAfter::Prizes { .. } => {
+            ResumeAfter::Prizes { .. } | ResumeAfter::JointPrizes { .. } => {
                 self.check_score();
                 self.advance()
             }

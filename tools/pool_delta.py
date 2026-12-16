@@ -9,14 +9,16 @@ import sys
 from tempfile import TemporaryDirectory
 
 if __package__:
+    from .rust_bins import executable, release_binary
     from . import card_sets
     from .classify import DEFAULT_DATA, REGIONS, ROOT, label, rust_pool
 else:
+    from rust_bins import executable, release_binary
     import card_sets
     from classify import DEFAULT_DATA, REGIONS, ROOT, label, rust_pool
 
 BASELINE = DEFAULT_DATA / "baselines" / "pool-baseline.json"
-BINARY = ROOT / "target/release/cardlab"
+BINARY = release_binary("cardlab")
 OUTPUT = ROOT / "target/reports/cards/pool_delta.json"
 
 # The archived 2026-12-14 pool grouped three DLR right halves as reprints.
@@ -183,7 +185,7 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
-    parser.add_argument("--binary", type=Path, default=BINARY)
+    parser.add_argument("--binary", type=executable, default=BINARY)
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     parser.add_argument("--out", type=Path, default=OUTPUT)
     mode = parser.add_mutually_exclusive_group()

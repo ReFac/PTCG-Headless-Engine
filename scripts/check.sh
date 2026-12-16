@@ -15,12 +15,15 @@ cargo build --locked --release --bins --examples
 # Rust tests, including the full stress suite. Propagate failure from either.
 (
     ./target/release/card-images --check
-    for lang in en zh-CN; do
-        ./target/release/ptcg-headless run "$lang" "decks/$lang-fire.json" "decks/$lang-water.json" 1 42
-    done
+    ./target/release/ptcg-headless run en decks/en-event/01.json decks/en-event/02.json 1 42
+    ./target/release/ptcg-headless run zh-CN decks/fuzhou/01.json decks/fuzhou/02.json 1 42
     ./target/release/examples/trace replay reports/engine/trace.jsonl
     python3 tools/catalog.py --check
     python3 tools/recent.py --check
+    python3 tools/fuzhou_export.py --check
+    python3 tools/en_event.py --check
+    python3 tools/expand_cn.py --check
+    python3 tools/expand_en.py --check
     python3 tools/environment_report.py --require-complete --out target/environment.json
     python3 tools/pool_delta.py --check
 ) &
@@ -32,4 +35,7 @@ cargo test --locked --release --all-targets -- --include-ignored || status=$?
 wait "$tools" || status=$?
 wait "$tests" || status=$?
 cat target/unittest.log
+cargo fmt --manifest-path net/Cargo.toml --check
+cargo clippy --locked --manifest-path net/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path net/Cargo.toml
 exit "$status"

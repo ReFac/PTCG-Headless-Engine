@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#060f29"/><stop offset=".45" stop-color="#172d60"/><stop offset=".66" stop-color="#101d46"/><stop offset="1" stop-color="#071127"/>
+    </linearGradient>
+    <radialGradient id="aqua">
+      <stop stop-color="#078cdd" stop-opacity=".94"/><stop offset=".65" stop-color="#164f98" stop-opacity=".48"/><stop offset="1" stop-color="#083971" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rose">
+      <stop stop-color="#cc466f" stop-opacity=".88"/><stop offset=".66" stop-color="#873b9e" stop-opacity=".4"/><stop offset="1" stop-color="#412884" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="light" x2="0" y2="1"><stop stop-color="white" stop-opacity=".17"/><stop offset=".92" stop-color="#b0f0ff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rim"><stop stop-color="#0ce1ff"/><stop offset=".49" stop-color="#68afff"/><stop offset=".51" stop-color="#f2a2dd"/><stop offset="1" stop-color="#ff668e"/></linearGradient>
+    <linearGradient id="fade" x2="0" y2="1"><stop stop-color="#08152d" stop-opacity="0"/><stop offset=".65" stop-color="#07122b" stop-opacity=".88"/><stop offset="1" stop-color="#050f22"/></linearGradient>
+    <radialGradient id="lamp"><stop stop-color="white"/><stop offset=".25" stop-color="#c8efff" stop-opacity=".66"/><stop offset="1" stop-color="#74bcff" stop-opacity="0"/></radialGradient>
+    <pattern id="mesh" width="78" height="45" patternUnits="userSpaceOnUse">
+      <path d="M13 0h26l13 22.5L39 45H13L0 22.5ZM52 22.5h26" fill="none" stroke="white" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="crowd" width="86" height="37" patternUnits="userSpaceOnUse">
+      <path d="M3 6h4m15 19h2m34-18h5M44 31h3M67 19h2M30 11h7m38 19h6" stroke="#c0deff" stroke-width="2.4" opacity=".52"/>
+      <path d="M9 12h2m13 21h3M54 18h3M74 4h5M12 23h4" stroke="#9ad4ff" stroke-width="2.5" opacity=".25"/>
+    </pattern>
+    <g id="lights">
+      <ellipse rx="168" ry="48" fill="url(#lamp)" opacity=".62"/>
+      <rect x="-97" y="-13" width="194" height="28" rx="5" fill="#556caa" opacity=".52"/>
+      <path d="M-92 -5H96M-92 6H96" stroke-dasharray="19 5" stroke="#effaff" stroke-width="8"/>
+    </g>
+    <g id="tier">
+      <path d="M0 215Q250 348 800 340V486Q270 480 0 369Z" fill="url(#crowd)" opacity=".68"/>
+      <path d="M-15 226Q275 392 800 351M0 371Q326 493 800 473" stroke="#294270" stroke-width="14" fill="none"/>
+      <path d="M0 195Q303 360 800 320M0 284Q270 429 800 413" stroke="#95aaff" opacity=".31" stroke-width="2" fill="none"/>
+      <path d="M0 227Q280 390 800 351" stroke="#ffffff" opacity=".6" stroke-dasharray="32 9 2 9 5 9" stroke-width="3" fill="none"/>
+      <path d="M0 85Q246 169 800 141M0 108Q286 190 800 154" fill="none" stroke="#536ead" opacity=".14" stroke-width="5"/>
+      <path d="M-33 0L150 0L602 621H363ZM300 0H361L505 488L0 416ZM651 0H668L547 521H372Z" fill="url(#light)" opacity=".42"/>
+      <path d="M72 137L245 180L724 622H318ZM494 182L600 176L455 524H266Z" fill="url(#light)"/>
+      <use xlink:href="#lights" transform="translate(140 145) rotate(12)"/>
+      <use xlink:href="#lights" transform="translate(555 196) scale(.73) rotate(2)" opacity=".7"/>
+      <g fill="#d7f6ff">
+        <path d="M243 252l2 7 7 2-7 2-2 7-2-7-7-2 7-2zm392 143 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM49 430l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+        <path d="M207 379l10-5-5 9zm430-114 4 8-8-3zM76 301l10-6-3 11zm367-146 7-7-1 10zm225 268 13-3-9 6z" opacity=".7"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <rect width="1600" height="900" fill="url(#mesh)" opacity=".033"/>
+  <ellipse cx="303" cy="427" rx="748" ry="535" fill="url(#aqua)"/>
+  <ellipse cx="1297" cy="427" rx="748" ry="535" fill="url(#rose)"/>
+  <use xlink:href="#tier"/><use xlink:href="#tier" transform="translate(1600 0) scale(-1 1)"/>
+  <path d="M0 390Q800 590 1600 390V900H0Z" fill="#07132b" opacity=".46"/>
+  <g stroke="url(#rim)" fill="none">
+    <path d="M0 376Q800 576 1600 376" stroke-width="11" opacity=".32"/>
+    <path d="M0 375Q800 575 1600 375" stroke-width="3"/>
+    <path d="M0 389Q800 589 1600 389" opacity=".67" stroke-width="2"/>
+    <path d="M0 496Q800 583 1600 496M0 545Q800 640 1600 545M0 604Q800 713 1600 604M0 720Q800 795 1600 720" opacity=".3" stroke-width="2"/>
+    <path d="M-45 590L242 440M-45 880L425 458M284 900L590 476M620 900L730 486M980 900L870 486M1316 900L1010 476M1645 880L1175 458M1645 590L1358 440" opacity=".32" stroke-width="2"/>
+  </g>
+  <rect y="477" width="1600" height="423" fill="url(#fade)"/>
+</svg>

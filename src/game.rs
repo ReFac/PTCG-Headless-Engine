@@ -159,6 +159,9 @@ impl Status {
 }
 #[derive(Clone, Serialize, Debug)]
 pub struct Unit {
+    // Previous slot, only while auditing a local transition.
+    #[serde(skip)]
+    audit_origin: Option<u8>,
     // Stays with the actual stack through switches, expires at the KO window.
     #[serde(skip)]
     lethal_hit: Option<Id>,
@@ -198,6 +201,7 @@ impl Unit {
     }
     fn new(i: Id, entered: u32) -> Self {
         Self {
+            audit_origin: None,
             lethal_hit: None,
             survived_hit: false,
             survival_order: None,
@@ -284,6 +288,7 @@ struct Seat {
     legacy_used: bool,
     draw_count: u32,
     knockout_count: u32,
+    audit_knockouts: Option<Vec<audit::Exit>>,
     drawn: Vec<Id>,
     played: Vec<Id>,
     last_ko: u32,
@@ -745,6 +750,10 @@ impl<'a> Game<'a> {
     fn current(&self) -> usize {
         self.first ^ ((self.turn.saturating_sub(1) as usize) & 1)
     }
+    pub(crate) fn catalog(&self) -> &Catalog {
+        self.catalog
+    }
+
     fn boards_for(&self, viewer: usize) -> [Board<'_>; 2] {
         std::array::from_fn(|i| {
             let p = &self.seats[i];

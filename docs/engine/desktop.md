@@ -8,6 +8,7 @@
 
 桌面端有独立的 Cargo 清单和锁文件。[无头客户端](local-client.md)与桌面端共用[组牌、对战和回看逻辑](../../src/client/)。首次构建需要下载依赖，之后使用本地卡库。无头引擎的编译和测试无需安装 GPUI。
 
+- Windows x64 可双击便携版的 `ptcg-desktop.exe`，或在项目根目录运行 `.\scripts\gui.cmd`。详见 [Windows 使用说明](../windows.md)。
 - Linux 需要稳定版 Rust、C 链接器、pkg-config、Fontconfig、XKB、XCB、中文字体、X11 或 Wayland 桌面以及可用的 Vulkan 驱动。Debian 和 Ubuntu 可安装下列开发包，Vulkan 驱动按显卡选择。
 - macOS 需要稳定版 Rust、Xcode Command Line Tools 和支持 Metal 的设备。客户端使用运行时着色器编译。
 
@@ -15,24 +16,36 @@
 sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev fonts-noto-cjk
 ```
 
+## 选择套牌
+
+「对战中心」左右两边分别是 01 和 02。点击两侧箭头可以快速轮换套牌，点击「更换卡组」可以按名称搜索。点击卡片或「牌表」查看全部用牌。封面优先展示名称中提及的宝可梦，其他展示卡从本侧实际牌表中选取。展示顺序与起手、洗牌和抽牌顺序无关。
+
+上方可切换「人机对战」「AI 观战」和[双人联机](pair.md)。联机时双方各选左侧卡组，房主创建对局，另一方用配对码加入。
+
+本地对战时，点击 AI 名字旁的策略按钮可分别设置对手。底部可以填写随机种子，或点骰子换一个种子。点击中央金色按钮开始。
+
 ## 查看卡牌
 
-对战准备页和卡牌库可以切换「卡面」与「列表」。卡面、手牌、牌背和空位均采用[实体卡常用的 63∶88 宽高比](https://dayonetcg.com/guides/card-sizes-and-sleeve-sizes/)。卡面按属性或训练家子类着色。启动脚本会按地区和编号补齐或更新[本地 SVG 卡图](../cards/art.md)。小卡面与 SVG 共用配色、斜纹和亮点位置，均使用原创几何图案。
+「牌表」和组牌器的卡牌库可以切换「卡面」与「列表」。卡面、手牌、牌背和空位均采用[实体卡常用的 63∶88 宽高比](https://dayonetcg.com/guides/card-sizes-and-sleeve-sizes/)。卡面按属性或训练家子类着色。启动脚本会按地区和编号补齐或更新[本地 SVG 卡图](../cards/art.md)。小卡面与 SVG 共用配色、斜纹和亮点位置，均使用原创几何图案。
 
-在对战准备页或组牌器右栏点击「换图」，可以换一张，也可以换掉该版本的全部副本。可选项限定在同一语言和当前环境内，且必须共用同一份规则。两边选用同一副牌时也能各自换图。准备页的改动只用于本侧对战。要保留这些选择，请点击该侧「编辑」并保存卡组。
+在「牌表」或组牌器右栏点击「换图」，可以换一张，也可以换掉该版本的全部副本。可选项限定在同一语言和当前环境内，且必须共用同一份规则。两边选用同一副牌时也能各自换图。准备页的改动只用于本侧对战。要保留这些选择，请点击该侧「编辑」并保存卡组。
 
-点击卡面可放大查看完整内容。宝可梦卡顶部显示进化阶段、卡名、HP 和属性，中部显示特性、招式费用、招式与伤害，底部显示弱点、抵抗力、撤退费用和编号。规则文字较长时可在中部滚动阅读。对战中的战斗位旁会显示当前 HP 和状态，放大后显示印刷数值。
+在牌表或牌桌点击单张卡面可放大查看完整内容。按 Esc 会逐层返回。拖动中按 Esc 只取消拖动。宝可梦卡顶部显示进化阶段、卡名、HP 和属性，中部显示特性、招式费用、招式与伤害，底部显示弱点、抵抗力、撤退费用和编号。规则文字较长时可在中部滚动阅读。对战中的战斗位旁会显示当前 HP 和状态，放大后显示印刷数值。
 
 ## 开始对战
 
-牌桌参照[官方规则书第 7 页](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf#page=7)布置。01 在下，02 在上，双方的战斗位隔中线相对，备战区在各自后排。01 左侧是奖赏区，右侧是牌库和弃牌区，02 的区域镜像排列。所有卡名均朝向读者。竞技场位于中线左侧，组合竞技场可以分别点开两张卡。
+牌桌参照[官方规则书第 7 页](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf#page=7)布置。01 在下，使用青色。02 在上，使用珊瑚色。双方的战斗位隔中线相对，备战区在各自后排。01 左侧是奖赏区，右侧是牌库和弃牌区，02 的区域镜像排列。所有卡名均朝向读者。竞技场位于中线左侧，组合竞技场可以分别点开两张卡。
 
-备战位数量跟随场上效果变化。战斗位空缺时，备战卡会保留在原区域，直至选出新的战斗宝可梦。点击战斗位旁或备战卡底部的能量与道具栏可检查附着卡。手牌区的「查看全部」会按原顺序展示当前视角可见的手牌。
+备战位数量跟随场上效果变化。战斗位空缺时，备战卡会保留在原区域，直至选出新的战斗宝可梦。点击战斗位旁或备战卡底部的能量与道具栏可检查附着卡。底部手牌轻微重叠，悬停会抬起卡片，手牌较多时可以滚动或点击「查看全部」。牌桌空间足够时，另一方的手牌用最多十张牌背和实际张数表示。
 
-1. 在「对战中心」为两侧分别选择卡组。简中环境提供火系、水系示例和福州赛 32 强牌表，英文环境提供两副示例。
+1. 在「对战中心」切换环境后，双方只能各自选择本区牌表。简中环境提供火系、水系示例和福州赛牌表，英文环境提供示例与拉斯维加斯赛事牌表。
 2. 「人机对战」由玩家控制 01。右侧按当前局面列出引擎允许的动作。点击弃牌区、明置奖赏卡或检索按钮查看相应卡牌。「公开」会显示重抽、检索等效果中已经展示过的卡牌。
 3. 「AI 观战」可为两侧分别选择贪心或随机策略。固定卡组、策略、随机种子和操作可以复现对局。
-4. 用暂停、单步和倍速检查决策。点击行动记录跳到对应动作后的局面，点「上一步」查看动作前的选项。回看只读取当时的观察记录。点「回到现场」继续操作，若轮到 AI，可点「播放」继续。
+4. 观战时点「全宽牌桌」收起行动和记录侧栏，再点「显示侧栏」恢复。切换显示范围不会暂停对局。用暂停、单步和倍速检查决策。点击记录上方的分段进度条可以快速定位，点击行动记录跳到对应动作后的局面，点「上一步」查看动作前的选项。回看只读取当时的观察记录。点「回到现场」继续操作，若轮到 AI，可点「播放」继续。
+
+牌桌会播放发牌、抽牌、出牌、攻击和昏厥动画。受伤时，卡面上方显示本步净增的伤害。昏厥时，卡牌在原位碎裂。多张卡同时昏厥会一起退场。对手抽牌只显示牌背。点击右上角的「动效开」或「动效关」可随时切换，默认遵循系统的减少动态效果设置。
+
+自动播放时，动画跟随倍速。单步和向前回看也会播放动效。点击「上一步」、跳转记录或回到现场会直接显示目标局面。动效不改变对局进度、随机数或 AI 计时。
 
 人机对战始终使用玩家视角，对手检索、暗牌和未公开选择不会出现在回看中。AI 观战跟随当前行动方，显示该座位当时可见的手牌与选项。部分复杂效果使用位置和选项编号区分。回看仅保存在当前窗口的内存中，离开本局或重开会清空记录。
 
@@ -40,7 +53,7 @@ sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev 
 
 ## 拖动卡牌
 
-在人机对战轮到你操作时，按住可用的卡牌拖动。绿色边框标出合法位置，指针移到目标上时边框变成金色。松开即可执行。按 Esc 或在目标外松开会取消拖动。单击卡面仍可查看详情。
+在人机对战轮到你操作时，按住带青色光晕的可用卡牌拖动。绿色边框标出合法位置，指针移到目标上时边框变成金色。松开即可执行。按 Esc 或在目标外松开会取消拖动。单击卡面仍可查看详情。
 
 | 拖动的卡牌 | 松开的位置 |
 | --- | --- |
@@ -75,4 +88,4 @@ cargo test --locked --manifest-path gui/Cargo.toml
 
 ## English
 
-Run `./scripts/gui.sh` from the repository root. The interface is in Chinese. **EN** selects English Standard cards and decks. Use **卡组管理** to build, search and save decks. Open **对战中心**, then choose **人机对战** to play against a local policy or **AI 观战** to inspect two policies. Click an action log entry to review the current match. Leaving the match clears the timeline.
+Run `./scripts/gui.sh` from the repository root. The interface is in Chinese. **EN** selects English Standard cards and decks. Use **卡组管理** to build, search and save decks. Open **对战中心**, then choose **人机对战** to play against a local policy or **AI 观战** to inspect two policies. Open **牌表** to inspect the selected deck. In spectator mode, **全宽牌桌** hides the sidebar and **显示侧栏** restores it. Click a timeline segment or an action log entry to review the current match. Leaving the match clears the timeline.

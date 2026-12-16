@@ -5,10 +5,12 @@ use crate::tournament::{Format, MatchClock, Ruling};
 #[derive(Clone)]
 pub(super) struct Player {
     pub seat: usize,
+    pub both: bool,
     pub clock: Option<MatchClock>,
     pub international: bool,
     pub effects: Vec<CheckEffect>,
     pub after_check: Vec<CheckEffect>,
+    pub orders: [Vec<CheckEffect>; 2],
 }
 
 impl Game<'_> {
@@ -41,16 +43,28 @@ impl Game<'_> {
         let international = self.international_rules();
         self.player = Some(Box::new(Player {
             seat,
+            both: false,
             clock: rules.map(MatchClock::new).transpose()?,
             international,
             effects: Vec::new(),
             after_check: Vec::new(),
+            orders: Default::default(),
         }));
         Ok(())
     }
 
+    /// Both players make their own manual decisions, including during
+    /// interruptions on the opponent's turn. No AI watchdog participates.
+    pub(crate) fn enable_duel(&mut self) -> Result<(), String> {
+        self.enable_player(0, None)?;
+        self.player.as_mut().unwrap().both = true;
+        Ok(())
+    }
+
     pub(super) fn is_player(&self, seat: usize) -> bool {
-        self.player.as_ref().is_some_and(|p| p.seat == seat)
+        self.player
+            .as_ref()
+            .is_some_and(|p| p.both || p.seat == seat)
     }
 
     pub(crate) fn controls(&self) -> Option<(usize, Option<MatchClock>)> {
@@ -62,14 +76,17 @@ impl Game<'_> {
     /// public table and the player's own hand. Never forward the bot's pending
     /// effect, search results, legal actions or derived private observations.
     pub fn player_view(&self) -> Option<serde_json::Value> {
+        Some(self.seat_view(self.player.as_ref()?.seat))
+    }
+
+    pub(crate) fn seat_view(&self, seat: usize) -> serde_json::Value {
         use serde_json::json;
-        let seat = self.player.as_ref()?.seat;
         if self.actor == seat && self.outcome.is_none() {
-            return Some(json!(self.observe()));
+            return json!(self.observe());
         }
         let boards = self.boards_for(seat);
         let truncated = self.outcome.is_some_and(|o| o.reason == Reason::StepLimit);
-        Some(json!({
+        json!({
             "actor": self.actor, "first": (self.phase != Phase::ChooseFirst).then_some(self.first),
             "phase": self.phase, "turn": self.turn, "steps": self.steps,
             "max_hp": self.visible_hp(&boards), "boards": boards,
@@ -78,7 +95,7 @@ impl Game<'_> {
             "actions": [], "pending": null, "visible_top": [], "inspected_hand": [], "searchable": [],
             "outcome": self.outcome, "terminated": self.outcome.is_some() && !truncated,
             "truncated": truncated, "reward": self.outcome.map_or([0, 0], Outcome::reward)
-        }))
+        })
     }
 
     pub fn concede(&mut self) -> Result<(), String> {
@@ -86,10 +103,17 @@ impl Game<'_> {
             .player
             .as_ref()
             .ok_or("concede requires player_reset")?;
+        self.concede_as(player.seat)
+    }
+
+    pub(crate) fn concede_as(&mut self, seat: usize) -> Result<(), String> {
+        if seat > 1 || !self.is_player(seat) {
+            return Err("invalid player seat".into());
+        }
         if self.outcome.is_some() {
             return Err("match has ended".into());
         }
-        self.finish(Some(1 - player.seat), Reason::Conceded);
+        self.finish(Some(1 - seat), Reason::Conceded);
         Ok(())
     }
 
@@ -147,6 +171,90 @@ mod tests {
 
     fn select(g: &mut Game<'_>, index: usize) {
         choose(g, |a| *a == Action::Resolve { slot: 0, index })
+    }
+
+    #[test]
+    fn duel_locks_both_claims_before_either_prize_is_revealed() {
+        for first in [0, 1] {
+            let mut game = zh_fixture();
+            game.enable_duel().unwrap();
+            game.first = first;
+            game.actor = first;
+            let other = 1 - first;
+            let prize = zh("基本水能量");
+            for p in &mut game.seats {
+                p.prizes = vec![prize; 2];
+            }
+            assert!(game.offer_lucky([2, 3]));
+            assert_eq!(game.actor, first);
+            select(&mut game, 1);
+            select(&mut game, 0);
+            assert_eq!(game.actor, other);
+            assert!(game
+                .seats
+                .iter()
+                .all(|s| s.hand.is_empty() && s.prizes.len() == 2));
+            assert_eq!(game.seat_view(first)["actions"], serde_json::json!([]));
+            select(&mut game, 0);
+            assert!(game.outcome().is_none());
+            select(&mut game, 1);
+            assert!(game
+                .seats
+                .iter()
+                .all(|s| s.hand.len() == 2 && s.prizes.is_empty()));
+            assert_eq!(game.outcome().unwrap().reason, Reason::Simultaneous);
+        }
+    }
+
+    #[test]
+    fn duel_checkup_respects_each_mainland_order_and_only_the_next_english_player() {
+        let mut game = zh_fixture();
+        game.enable_duel().unwrap();
+        for p in &mut game.seats {
+            p.field[1] = Unit::new(zh("cn-d32eb73bfd1590f1"), 0);
+            p.field[0].status.poisoned = true;
+        }
+        game.finish_turn();
+        assert_eq!(game.actor, 0);
+        select(&mut game, 0);
+        assert_eq!(game.actor, 1);
+        assert_eq!(game.pending, Some(Pending::CheckOrder));
+        assert!(game.seats.iter().all(|p| p.field[0].damage == 0));
+        select(&mut game, 1);
+        assert_eq!(game.seats[0].field[0].damage, 0);
+        assert_eq!(game.seats[1].field[0].damage, 10);
+        assert_eq!((game.actor, game.turn), (1, 4));
+        for first in [0, 1] {
+            let mut g = fixture();
+            g.enable_duel().unwrap();
+            g.first = first;
+            g.actor = first;
+            g.seats[first].field[0].status.poisoned = true;
+            g.seats[1 - first].field[0] = Unit::new(id("sv10-96"), 0);
+            g.finish_turn();
+            assert_eq!(g.actor, 1 - first);
+            assert_eq!(g.pending, Some(Pending::CheckOrder));
+            select(&mut g, 1);
+            assert_eq!((g.actor, g.turn), (1 - first, 4));
+            assert_eq!(g.seats[first].field[0].damage, 30);
+        }
+    }
+
+    #[test]
+    fn duel_keeps_private_prize_inspections_separate() {
+        let mut g = zh_fixture();
+        g.enable_duel().unwrap();
+        for seat in [0, 1] {
+            g.actor = seat;
+            g.defer(Pending::Item(items::Selection::Program(
+                items::program::Stage::AcknowledgePrizes,
+            )));
+            assert_eq!(
+                g.seat_view(seat)["visible_top"],
+                serde_json::json!(g.seats[seat].prizes)
+            );
+            assert_eq!(g.seat_view(1 - seat)["visible_top"], serde_json::json!([]));
+        }
     }
 
     #[test]

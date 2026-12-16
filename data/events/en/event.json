@@ -1,0 +1,134 @@
+{
+  "event": "las-vegas-2026",
+  "title": "Regional Las Vegas, NV",
+  "division": "Masters",
+  "players": 2876,
+  "format": "Standard TEF-DLR",
+  "region": "en",
+  "start": "2026-12-04",
+  "date": "2026-12-05",
+  "end": "2026-12-06",
+  "source": "https://limitlesstcg.com/tournaments/587/decklists",
+  "standings": "https://limitlesstcg.com/tournaments/587",
+  "organizer": "https://www.trainerchampionships.com/event/las-vegas-2027/",
+  "source_index_date": "2026-12-03",
+  "first_rank": 33,
+  "last_rank": 516,
+  "registrations": 484,
+  "distinct_decks": 369,
+  "archetypes": {
+    "Alakazam Dudunsparce": 19,
+    "Alakazam Dusknoir": 1,
+    "Basic Box": 57,
+    "Beedrill": 3,
+    "Cinccino": 1,
+    "Crustle": 24,
+    "Cynthia's Garchomp": 6,
+    "Decklist": 1,
+    "Dhelmise": 12,
+    "Doublade": 1,
+    "Dragapult": 107,
+    "Dragapult Blaziken": 18,
+    "Dragapult Dudunsparce": 18,
+    "Dragapult Dusknoir": 8,
+    "Dragapult Froslass": 1,
+    "Ethan's Typhlosion": 6,
+    "Festival Lead": 6,
+    "Greninja": 2,
+    "Grimmsnarl Froslass": 2,
+    "Hydrapple": 34,
+    "Lopunny Dudunsparce": 3,
+    "Lopunny Dusknoir": 3,
+    "Lucario Hariyama": 11,
+    "Mega Excadrill": 24,
+    "Mega Greninja": 1,
+    "Mega Lucario": 2,
+    "Mega Rayquaza": 12,
+    "Mega Starmie": 1,
+    "Mega Venusaur": 4,
+    "Mew Box": 1,
+    "N's Zoroark": 36,
+    "Ogerpon Meganium": 2,
+    "Okidogi Barbaracle": 1,
+    "Raging Bolt Ogerpon": 2,
+    "Rocket's Honchkrow": 4,
+    "Rocket's Mewtwo": 1,
+    "Seaking Festival Lead": 4,
+    "Sharpedo Toxtricity": 6,
+    "Slowking": 30,
+    "Talonflame Dusknoir": 7,
+    "Toucannon": 1,
+    "Toxtricity Box": 1
+  },
+  "distinct_printings": 381,
+  "unlabeled_ranks": [
+    508
+  ],
+  "eligibility_unknown": {
+    "SVP-149": {
+      "release_date": "2024-08-02",
+      "record": "svp-129",
+      "ranks": [
+        90,
+        121,
+        132,
+        173,
+        228,
+        269,
+        276,
+        277,
+        298,
+        352,
+        359,
+        393,
+        403
+      ]
+    },
+    "MEP-46": {
+      "release_date": "2026-06-19",
+      "record": "mep-46",
+      "ranks": [
+        102,
+        362,
+        444
+      ]
+    },
+    "MEP-86": {
+      "release_date": "2026-07-17",
+      "record": "mep-86",
+      "ranks": [
+        140,
+        347,
+        500
+      ]
+    },
+    "MEP-52": {
+      "release_date": "2026-06-19",
+      "record": "mep-52",
+      "ranks": [
+        290,
+        308,
+        329
+      ]
+    }
+  },
+  "eligibility_unknown_count": 22,
+  "eligibility_note": "Current English legality is required for every list. Historical eligibility dates are absent for the listed promos. No dates inferred from registrations.",
+  "equivalent_printings": {
+    "SVI-171": "WHT-82",
+    "SVI-186": "BLK-84",
+    "MEE-9": "SVE-1",
+    "MEE-10": "SVE-2",
+    "MEE-11": "SVE-3",
+    "MEE-12": "SVE-4",
+    "MEE-13": "SVE-5",
+    "MEE-14": "SVE-6",
+    "MEE-15": "SVE-7",
+    "MEE-16": "SVE-8"
+  },
+  "sha256": {
+    "registrations.jsonl": "fc5a600c68d4c6213ec56b262db66f9394a7191ec3b2790b5974e87a0089141e",
+    "names.json": "4975e01571ae50edf09ee54e4b1babb0a9d9f20309b46324c106ac46042a455c",
+    "decks.jsonl": "c8a36a0fe6386c667ecf3a3e57ba80bc13bec218a2f3148705dee496314ac26e"
+  }
+}

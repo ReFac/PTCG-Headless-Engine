@@ -194,7 +194,7 @@ def main():
     manifest = build(json.loads(raw), wanted, set(meta["regulation_marks"]))
     manifest.update(as_of=meta["as_of"], sha256=meta["sha256"])
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    args.out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf8", newline="\n")
     known = sum(bool(v["release_date"]) for v in manifest["printings"].values())
     print(f"{len(manifest['sets'])} sets, {known}/{len(wanted)} known printing dates")
 

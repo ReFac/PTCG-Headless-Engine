@@ -20,19 +20,17 @@ pub fn image_path(region: &str, printing: &str) -> Result<PathBuf, String> {
         return Err(format!("unknown image region {region}"));
     }
     let (set, number) = printing.rsplit_once('-').ok_or("incomplete printing ID")?;
-    if !set.starts_with(|c: char| c.is_ascii_alphanumeric())
-        || !set
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+    if !crate::library::valid_code(set)
         || number.is_empty()
         || !number.bytes().all(|b| b.is_ascii_alphanumeric())
     {
         return Err(format!("invalid printing ID {printing}"));
     }
-    Ok(PathBuf::from("data/art")
-        .join(region)
-        .join(set)
-        .join(format!("{printing}.svg")))
+    // This relative path is also serialized into the portable art index
+    // and the JSONL client. Keep its spelling independent of the host OS.
+    Ok(PathBuf::from(format!(
+        "data/art/{region}/{set}/{printing}.svg"
+    )))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -309,7 +307,7 @@ pub fn render(region: &str, printing: &str, mark: &str, card: &Value) -> Result<
     let glints = ornament(seed);
     let mut svg = format!(
         r##"<!-- PTCG-headless generated card -->
-<svg xmlns="http://www.w3.org/2000/svg" width="630" height="880" viewBox="0 0 630 880" xml:lang="{region}" font-family="Noto Sans CJK SC,PingFang SC,Arial,sans-serif" fill="#182b40">
+<svg xmlns="http://www.w3.org/2000/svg" width="630" height="880" viewBox="0 0 630 880" xml:lang="{region}" font-family="Noto Sans CJK SC,PingFang SC,Microsoft YaHei UI,Microsoft YaHei,SimSun,Arial,sans-serif" fill="#182b40">
 <title>{name} · {printing}</title>
 <defs>
 <linearGradient id="paper" x2=".3" y2="1"><stop stop-color="#{paper:06x}"/><stop offset="1" stop-color="white"/></linearGradient>
@@ -352,8 +350,8 @@ mod tests {
             PathBuf::from("data/art/zh-CN/PROMO22-SV-P/PROMO22-SV-P-Y1148.svg")
         );
         assert_eq!(
-            image_path("zh-CN", "CSV9.5C-001").unwrap(),
-            PathBuf::from("data/art/zh-CN/CSV9.5C/CSV9.5C-001.svg")
+            serde_json::json!(image_path("zh-CN", "CSV9.5C-001").unwrap()),
+            "data/art/zh-CN/CSV9.5C/CSV9.5C-001.svg"
         );
         assert_ne!(image_path("en", "SVP-150"), image_path("zh-CN", "SVP-150"));
         assert_ne!(art_seed("en", "SVP-150"), art_seed("zh-CN", "SVP-150"));
@@ -365,6 +363,9 @@ mod tests {
             "SVP-",
             "A-3/4",
             "B-2#",
+            "CON-2",
+            "lpt9.test-001",
+            "bad.-30",
         ] {
             assert!(image_path("en", bad).is_err());
         }

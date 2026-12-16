@@ -2,6 +2,7 @@
 //! the bot inspector follows the acting policy without changing its inputs.
 pub mod routes;
 
+use super::{cues, Cue};
 use crate::{
     cards::{Kind, Trainer},
     game::{
@@ -98,12 +99,7 @@ impl<'a> Battle<'a> {
             return Default::default();
         }
         let view = self.game.observe();
-        let display = Display(self.catalog, &view);
-        let labels = view
-            .actions
-            .iter()
-            .map(|action| display.describe(action))
-            .collect();
+        let labels = Display(self.catalog, &view).labels();
         let routes = if self.human_turn() {
             routes::routes(self.catalog, &view)
         } else {
@@ -125,10 +121,19 @@ impl<'a> Battle<'a> {
 
     /// The submitted index is available only to the observer of this decision.
     pub fn step(&mut self, choice: Option<usize>) -> Result<Option<usize>, String> {
+        self.step_traced(choice, None)
+    }
+
+    pub(super) fn step_traced(
+        &mut self,
+        choice: Option<usize>,
+        mut out: Option<&mut Vec<Cue>>,
+    ) -> Result<Option<usize>, String> {
         if self.ended() {
             return Err("对局已经结束".into());
         }
         let before = self.game.observe();
+        let phase = before.phase;
         let seat = before.actor;
         let index = match (self.policies[seat], choice) {
             (None, Some(i)) => i,
@@ -138,7 +143,7 @@ impl<'a> Battle<'a> {
                         .bot_choice(&mut self.watchdog, policy, &before, &mut self.rng)
                 else {
                     let turn = before.turn;
-                    self.game.timeout_ai_turn()?;
+                    cues::apply(&mut self.game, None, phase, out)?;
                     let stage = if turn == 0 {
                         "开局准备".into()
                     } else {
@@ -168,44 +173,67 @@ impl<'a> Battle<'a> {
         };
         let turn = before.turn;
         let prizes = before.boards.each_ref().map(|board| board.prize_count);
-        self.game.step(index)?;
+        if let Some(ref mut out) = out {
+            cues::declare(out, self.catalog, &before, action, player && seat != 0);
+        }
+        cues::apply(&mut self.game, Some(index), phase, out)?;
         let after = self.game.observe();
         let names = if player {
             ["我方", "对手"]
         } else {
             ["01", "02"]
         };
-        let when = if turn == 0 {
-            "准备".into()
-        } else {
-            format!("第 {turn} 回合")
-        };
-        let mut line = format!("{when} · {} · {text}", names[seat]);
-        if !after.coins.is_empty() {
-            let results: String = after
-                .coins
-                .iter()
-                .map(|head| if *head { '正' } else { '反' })
-                .collect();
-            line.push_str(&format!(" · 抛币 {results}"));
-        }
-        for i in 0..2 {
-            if turn > 0 && after.boards[i].prize_count < prizes[i] {
-                line.push_str(&format!(
-                    " · {}领取 {} 张奖赏",
-                    names[i],
-                    prizes[i] - after.boards[i].prize_count
-                ));
-            }
-        }
-        self.log.push(line);
+        self.log
+            .push(action_line(&after, turn, prizes, names, seat, &text));
         Ok((!player || seat == 0).then_some(index))
     }
 }
 
-struct Display<'a>(&'a Catalog, &'a Observation<'a>);
+pub(super) fn action_line(
+    after: &Observation<'_>,
+    turn: u32,
+    prizes: [usize; 2],
+    names: [&str; 2],
+    seat: usize,
+    text: &str,
+) -> String {
+    let when = if turn == 0 {
+        "准备".into()
+    } else {
+        format!("第 {turn} 回合")
+    };
+    let mut line = format!("{when} · {} · {text}", names[seat]);
+    if !after.coins.is_empty() {
+        let results: String = after
+            .coins
+            .iter()
+            .map(|head| if *head { '正' } else { '反' })
+            .collect();
+        line.push_str(&format!(" · 抛币 {results}"));
+    }
+    for i in 0..2 {
+        if turn > 0 && after.boards[i].prize_count < prizes[i] {
+            line.push_str(&format!(
+                " · {}领取 {} 张奖赏",
+                names[i],
+                prizes[i] - after.boards[i].prize_count
+            ));
+        }
+    }
+    line
+}
+
+pub(super) struct Display<'a>(pub(super) &'a Catalog, pub(super) &'a Observation<'a>);
 
 impl Display<'_> {
+    pub(super) fn labels(&self) -> Vec<String> {
+        self.1
+            .actions
+            .iter()
+            .map(|action| self.describe(action))
+            .collect()
+    }
+
     fn name(&self, id: usize) -> &str {
         self.0
             .cards
@@ -300,7 +328,7 @@ impl Display<'_> {
 
     // Log only public declarations during the opponent's decisions. A bot's
     // search and effect actions can contain private card indices, even on Skip.
-    fn opponent_action(&self, action: &Action) -> String {
+    pub(super) fn opponent_action(&self, action: &Action) -> String {
         use Action::*;
         if self.1.turn == 0 && !matches!(action, First { .. }) {
             return "进行开局准备".into();
@@ -324,7 +352,7 @@ impl Display<'_> {
         }
     }
 
-    fn describe(&self, action: &Action) -> String {
+    pub(super) fn describe(&self, action: &Action) -> String {
         use Action::*;
         let v = self.1;
         let a = v.actor;
@@ -899,15 +927,83 @@ mod tests {
             let turn = battle.game.turn();
             let seat = battle.actor();
             let previous = battle.game.ai_timeouts()[seat];
-            assert_eq!(battle.step(None).unwrap(), None);
+            let mut events = vec![];
+            assert_eq!(battle.step_traced(None, Some(&mut events)).unwrap(), None);
             assert_eq!(battle.view()["ai_timeouts"][seat], previous + 1);
             assert!(battle.log().last().unwrap().contains("AI 超时"));
             if turn > 0 && battle.game.turn() > turn {
                 assert!(battle.log().last().unwrap().contains("结束回合"));
+                assert!(events.contains(&Cue::Draw {
+                    seat: 1 - seat,
+                    count: 1
+                }));
                 return;
             }
         }
         panic!("bot timeout did not advance the first turn");
+    }
+
+    #[test]
+    fn tracing_preserves_policy_decisions_and_reports_actual_draws_and_knockouts() {
+        let mut seen = [false; 4];
+        for region in ["zh-CN", "en"] {
+            let (catalog, decks) = fixture(region);
+            let open = || Battle::new(catalog, decks, [Some(Policy::Greedy); 2], 37).unwrap();
+            let (mut plain, mut traced) = (open(), open());
+            while !plain.ended() {
+                let turn = traced.game.turn();
+                let before = traced.game.audit_counts();
+                let mut events = vec![];
+                let selected = traced.step_traced(None, Some(&mut events)).unwrap();
+                let mut delta = [(0, 0); 2];
+                let view = plain.game.observe();
+                for event in events {
+                    match event {
+                        Cue::Play { card, hand, .. } => {
+                            assert_eq!(view.hand[hand.unwrap()], card);
+                            seen[0] = true;
+                        }
+                        Cue::Attack { .. } => seen[1] = true,
+                        Cue::Draw { seat, count } => {
+                            seen[2] |= count > 1 && turn > 0;
+                            delta[seat].0 += count as u32;
+                        }
+                        Cue::Knockout {
+                            seat,
+                            slot,
+                            card,
+                            amount,
+                        } => {
+                            if let Some(unit) = view.boards[seat].field.get(slot) {
+                                assert_eq!(unit.top(), card);
+                            }
+                            assert!(amount < u16::MAX as usize);
+                            seen[3] = true;
+                            delta[seat].1 += 1;
+                        }
+                        Cue::Damage {
+                            seat,
+                            slot,
+                            after_slot,
+                            amount,
+                        } => {
+                            let old = view.boards[seat].field[slot].damage as usize;
+                            let now = traced.game.observe().boards[seat].field[after_slot].damage;
+                            assert!(amount > 0);
+                            assert_eq!(old + amount, usize::from(now));
+                        }
+                    }
+                }
+                if turn > 0 {
+                    for (i, (draws, kos)) in traced.game.audit_counts().into_iter().enumerate() {
+                        assert_eq!(delta[i], (draws - before[i].0, kos - before[i].1));
+                    }
+                }
+                assert_eq!(selected, plain.step(None).unwrap());
+                assert_eq!(traced.view(), plain.view());
+            }
+        }
+        assert_eq!(seen, [true; 4]);
     }
 
     #[test]
@@ -980,7 +1076,14 @@ mod tests {
                 } else {
                     watched_main = true;
                 }
-                game.step(None).unwrap();
+                let mut events = vec![];
+                assert_eq!(game.step_traced(None, Some(&mut events)).unwrap(), None);
+                for event in events {
+                    if let Cue::Play { seat, hand, .. } = event {
+                        assert!(!setup);
+                        assert_eq!((seat, hand), (1, None));
+                    }
+                }
                 if setup {
                     let line = game.log().last().unwrap();
                     assert!(
@@ -1033,5 +1136,9 @@ mod tests {
         assert_ne!(display.describe(first), display.describe(second));
         assert_eq!(display.opponent_action(first), "处理效果");
         assert_eq!(display.opponent_action(second), "处理效果");
+        let mut events = vec![];
+        cues::declare(&mut events, catalog, &observation, first, true);
+        cues::declare(&mut events, catalog, &observation, second, true);
+        assert!(events.is_empty());
     }
 }

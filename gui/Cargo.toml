@@ -3,10 +3,11 @@ name = "ptcg-desktop"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Local GPUI desktop client for PTCG Headless Engine"
+description = "GPUI desktop client for PTCG Headless Engine"
 
 [dependencies]
 cardlab = { package = "ptcg-headless", path = ".." }
+ptcg-pair = { path = "../net" }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-component = "1.0.0"
@@ -15,3 +16,14 @@ serde_json = "1"
 
 [profile.dev]
 debug = 0
+
+# The launcher runs a debug build. Keep the CPU rasterizer fast enough to
+# decode full-window SVG artwork and the printed deck fans on first use.
+[profile.dev.package.tiny-skia]
+opt-level = 3
+
+[profile.dev.package.tiny-skia-path]
+opt-level = 3
+
+[profile.dev.package.resvg]
+opt-level = 3

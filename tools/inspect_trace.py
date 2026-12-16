@@ -6,8 +6,10 @@ from pathlib import Path
 import subprocess
 
 if __package__:
+    from .rust_bins import release_binary
     from . import card_sets
 else:
+    from rust_bins import release_binary
     import card_sets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,8 +95,8 @@ def main():
     args = parser.parse_args()
     try:
         path = args.trace.resolve()
-        check = subprocess.run([ROOT / "target/release/examples/trace", "replay", path],
-                               cwd=ROOT, capture_output=True, text=True)
+        check = subprocess.run([release_binary("examples/trace"), "replay", path],
+                               cwd=ROOT, capture_output=True, encoding="utf-8")
         if check.returncode:
             parser.error(check.stderr.strip() or "回放校验失败")
         with path.open(encoding="utf-8") as stream:

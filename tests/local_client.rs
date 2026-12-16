@@ -1,12 +1,10 @@
 //! Exercise JSONL as a client would, including interactive requests that need
 //! the previous reply. Saving is confined to a disposable deck library.
-#![cfg(unix)]
 mod common;
 use common::Jsonl;
 use serde_json::{json, Value};
 use std::{
     fs,
-    os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -19,15 +17,34 @@ impl Drop for TestRoot {
     }
 }
 
+// No symlink privileges required. The fixture only reads these files and
+// writes custom decks into its own empty directory. Cross-volume temp
+// folders may not support hard links.
+fn stage(source: &Path, dest: &Path) {
+    if source.is_file() {
+        if fs::hard_link(source, dest).is_err() {
+            fs::copy(source, dest).unwrap();
+        }
+        return;
+    }
+    fs::create_dir(dest).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "art" && !entry.file_type().unwrap().is_symlink() {
+            stage(&entry.path(), &dest.join(entry.file_name()));
+        }
+    }
+}
+
 fn local_client(region: &str, timeout: u64) -> (TestRoot, Jsonl) {
     let project = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dir = std::env::temp_dir().join(format!("local-client-{:016x}", rand::random::<u64>()));
+    let dir = std::env::temp_dir().join(format!("本地客户端 {:016x}", rand::random::<u64>()));
     fs::create_dir(&dir).unwrap();
     let root = TestRoot(dir);
     let dir = &root.0;
     fs::create_dir(dir.join("decks")).unwrap();
-    for name in ["data", "decks/fuzhou"] {
-        symlink(project.join(name), dir.join(name)).unwrap();
+    for name in ["data", "decks/fuzhou", "decks/en-event"] {
+        stage(&project.join(name), &dir.join(name));
     }
     for kind in ["fire", "water"] {
         let file = format!("decks/{region}-{kind}.json");
@@ -71,6 +88,10 @@ fn stadium_filter_includes_both_halves_but_allows_selecting_one() {
 #[test]
 fn localized_art_follows_the_copy_into_the_deck_hand_and_replay() {
     let (root, mut cli) = local_client("en", 10000);
+    let initial = cli.ok(json!({"op":"decks"}));
+    assert_eq!(initial["selected"], json!([2, 3]));
+    assert_ne!(initial["lineups"][0], initial["lineups"][1]);
+    cli.ok(json!({"op":"choose","seat":0,"index":0}));
     cli.reject(json!({"op":"observe"}));
     let found =
         cli.ok(json!({"op":"search","query":"JTG-30","group":"pokemon","element":"火","limit":1}));
@@ -163,15 +184,34 @@ fn localized_art_follows_the_copy_into_the_deck_hand_and_replay() {
         cli.ok(json!({"op":"decks"}))["lineups"],
         json!([disk, disk])
     );
-    let overwrite = cli.ok(json!({"op":"save","name":" test ","overwrite":true}));
+    let overwrite_name = if cfg!(windows) { " TEST " } else { " test " };
+    let overwrite = cli.ok(json!({"op":"save","name":overwrite_name,"overwrite":true}));
     assert_eq!(overwrite["index"], saved["index"]);
     assert_ne!(overwrite["deck"], disk);
     let library = cli.ok(json!({"op":"decks"}));
-    assert_eq!(library["entries"].as_array().unwrap().len(), 3);
+    assert_eq!(library["entries"].as_array().unwrap().len(), 35);
     assert_eq!(
         library["lineups"],
         json!([overwrite["deck"], overwrite["deck"]])
     );
+}
+
+#[test]
+fn all_english_event_finishes_are_selectable_in_english_only() {
+    for region in ["en", "zh-CN"] {
+        let (_root, mut cli) = local_client(region, 10000);
+        let filtered = cli.ok(json!({"op":"decks", "query":"Las Vegas", "custom":false}));
+        let entries = filtered["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), if region == "en" { 32 } else { 0 });
+        for (i, entry) in entries.iter().enumerate() {
+            assert!(entry["name"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("Las Vegas {:02} · ", i + 1)));
+            let chosen = cli.ok(json!({"op":"choose","seat":0,"index":entry["index"]}));
+            assert_eq!(chosen["deck"], entry["deck"]);
+        }
+    }
 }
 
 #[test]

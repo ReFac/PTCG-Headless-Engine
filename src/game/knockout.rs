@@ -200,6 +200,9 @@ impl Game<'_> {
         take[1 - owner] += prizes;
         p.legacy_used |= legacy;
         p.knockout_count += 1;
+        if let Some(exits) = &mut p.audit_knockouts {
+            exits.push(audit::Exit::new(&p.field[slot], slot));
+        }
         if return_stack {
             p.hand.append(&mut p.field[slot].stack);
         }

@@ -1,44 +1,58 @@
 use super::*;
 use gpui::{Div, FontWeight, Stateful, div};
 
-#[cfg(target_os = "macos")]
-pub const FONT: &str = "PingFang SC";
-#[cfg(not(target_os = "macos"))]
-pub const FONT: &str = "Noto Sans CJK SC";
-pub const NAV: u32 = 0x122237;
-pub const INK: u32 = 0x172940;
-pub const SLATE: u32 = 0x465a73;
-pub const MUTED: u32 = 0x64768d;
-pub const EDGE: u32 = 0xdbe3eb;
-pub const BG: u32 = 0xf1f5f9;
+pub(super) fn ui_font(_cx: &App) -> &'static str {
+    #[cfg(windows)]
+    {
+        super::windows::font(&_cx.text_system().all_font_names())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "PingFang SC"
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        "Noto Sans CJK SC"
+    }
+}
+
+pub const NAV: u32 = 0x071128;
+pub const INK: u32 = 0xf4f8ff;
+pub const SLATE: u32 = 0xc0d4ed;
+pub const MUTED: u32 = 0x96aecf;
+pub const EDGE: u32 = 0x294465;
+pub const BG: u32 = 0x091633;
+pub const PANEL: u32 = 0x102443;
+pub const RAISED: u32 = 0x193556;
 pub const WHITE: u32 = 0xffffff;
-pub const TEAL: u32 = 0x087c70;
-pub const MINT: u32 = 0xe2f5ef;
-pub const PURPLE: u32 = 0x6456bb;
-pub const LILAC: u32 = 0xeeeafd;
-pub const DANGER: u32 = 0xbb4634;
+pub const TEAL: u32 = 0x41dffa;
+pub const MINT: u32 = 0x103c58;
+pub const PURPLE: u32 = 0xff768c;
+pub const LILAC: u32 = 0x492742;
+pub const GOLD: u32 = 0xffc747;
+pub const DANGER: u32 = 0xff8794;
 pub const GROUPS: [Group; 3] = [Group::Pokemon, Group::Trainer, Group::Energy];
 pub const POLICIES: [(&str, &str); 2] = [("greedy", "贪心策略"), ("random", "随机策略")];
 pub const SYMBOLS: [&str; 10] = ["草", "火", "水", "雷", "超", "斗", "恶", "钢", "龙", "无色"];
 pub fn group_color(g: Group) -> u32 {
     match g {
-        Group::Pokemon => 0x3786d7,
-        Group::Trainer => 0x8a6ed1,
-        Group::Energy => 0x19a18a,
+        Group::Pokemon => 0x49cafa,
+        Group::Trainer => 0xbb99ff,
+        Group::Energy => 0x67e4ae,
     }
 }
 pub fn element_color(ty: &str) -> u32 {
     match ty {
-        "草" => 0x458047,
-        "火" => 0xd75236,
-        "水" => 0x2878bb,
-        "雷" => 0xac7506,
-        "超" => 0x9359be,
-        "斗" => 0xb35e32,
-        "恶" => 0x394767,
-        "钢" => 0x577183,
-        "龙" => 0x996926,
-        _ => 0x738199,
+        "草" => 0x82df79,
+        "火" => 0xff875a,
+        "水" => 0x5cbcfb,
+        "雷" => 0xffd44f,
+        "超" => 0xd299ff,
+        "斗" => 0xf9a281,
+        "恶" => 0xa5add8,
+        "钢" => 0xb1c8d8,
+        "龙" => 0xf0b963,
+        _ => 0xb9c7e1,
     }
 }
 pub fn colors(side: usize) -> (u32, u32) {
@@ -59,8 +73,8 @@ pub fn spacer() -> Div {
 }
 pub fn panel() -> Div {
     col()
-        .bg(rgb(WHITE))
-        .rounded(px(14.))
+        .bg(rgb(PANEL))
+        .rounded(px(12.))
         .border_1()
         .border_color(rgb(EDGE))
         .overflow_hidden()
@@ -87,15 +101,6 @@ pub fn tag(text: impl AsRef<str>, fg: u32, bg: u32) -> Div {
         .py(px(3.))
         .bg(rgb(bg))
 }
-pub fn marker(text: impl AsRef<str>, bg: u32) -> Div {
-    row()
-        .size(px(27.))
-        .flex_shrink_0()
-        .rounded(px(7.))
-        .justify_center()
-        .bg(rgb(bg))
-        .child(bold(text, 12., WHITE))
-}
 pub fn scroll(key: impl Into<SharedString>) -> Stateful<Div> {
     col().id(key.into()).flex_1().overflow_y_scroll()
 }
@@ -116,12 +121,12 @@ pub enum Tone {
 }
 pub fn button(cx: &mut Cx, title: impl AsRef<str>, cmd: Cmd, t: Tone) -> Stateful<Div> {
     let (bg, fg, border, hover) = match t {
-        Tone::Primary => (TEAL, WHITE, TEAL, 0x096659),
-        Tone::Outline => (WHITE, SLATE, EDGE, 0xf0f5f8),
-        Tone::Plain => (BG, SLATE, BG, 0xe4eaf1),
-        Tone::Selected => (MINT, TEAL, 0xb4e2d8, 0xc7eee4),
-        Tone::Dark => (0x263a51, WHITE, 0x3a5068, 0x334963),
-        Tone::Red => (DANGER, WHITE, DANGER, 0xa5382a),
+        Tone::Primary => (GOLD, NAV, 0xffdd79, 0xffdf79),
+        Tone::Outline => (PANEL, INK, 0x476889, 0x224368),
+        Tone::Plain => (PANEL, SLATE, PANEL, RAISED),
+        Tone::Selected => (MINT, TEAL, 0x207593, 0x135473),
+        Tone::Dark => (0x132948, INK, 0x365377, 0x24466b),
+        Tone::Red => (0xb53151, WHITE, 0xde5064, 0xd54258),
     };
     hit(cx, cmd)
         .flex()
@@ -135,6 +140,7 @@ pub fn button(cx: &mut Cx, title: impl AsRef<str>, cmd: Cmd, t: Tone) -> Statefu
         .border_1()
         .border_color(rgb(border))
         .hover(move |s| s.bg(rgb(hover)))
+        .active(|s| s.opacity(0.75))
         .child(bold(title, 13., fg).whitespace_nowrap())
 }
 pub fn option(cx: &mut Cx, title: impl AsRef<str>, cmd: Cmd, selected: bool) -> Stateful<Div> {
@@ -150,17 +156,6 @@ pub fn option(cx: &mut Cx, title: impl AsRef<str>, cmd: Cmd, selected: bool) -> 
     )
     .h(px(31.))
     .px(px(10.))
-}
-pub fn nav_btn(cx: &mut Cx, title: &str, cmd: Cmd, selected: bool) -> Stateful<Div> {
-    hit(cx, cmd)
-        .flex()
-        .items_center()
-        .h(px(37.))
-        .px(px(14.))
-        .rounded(px(8.))
-        .when(selected, |d| d.bg(rgb(0x284158)))
-        .hover(|s| s.bg(rgb(0x29465d)))
-        .child(bold(title, 14., if selected { 0x8aefda } else { 0xc3cfdb }))
 }
 pub fn input(state: &Entity<InputState>) -> Input {
     Input::new(state).h(px(36.))

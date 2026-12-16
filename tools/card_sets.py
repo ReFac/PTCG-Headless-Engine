@@ -34,13 +34,20 @@ def protect_sources(data_dir, destination):
         raise ValueError(f"refusing to overwrite card source {path}")
 
 
+def _valid_code(code):
+    """Keep generated filenames usable on every supported OS, like library::sets."""
+    return (isinstance(code, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", code)
+            and not code.endswith(".")
+            and not re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", code.partition(".")[0].upper()))
+
+
 def _set_code(pid):
     # Some set codes themselves contain hyphens, e.g. PROMO22-SV-P.
     if not isinstance(pid, str):
         raise ValueError(f"invalid printing ID {pid!r}")
     code, _, number = pid.rpartition("-")
-    if (not re.fullmatch(r"[A-Za-z0-9]+", number)
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", code)):
+    if not re.fullmatch(r"[A-Za-z0-9]+", number) or not _valid_code(code):
         raise ValueError(f"invalid printing ID {pid!r}")
     return code
 
@@ -50,7 +57,7 @@ def printing_fields(region, pid, set_codes):
     code = _set_code(pid)
     number = pid.rsplit("-", 1)[1]
     set_code = set_codes.get(code, code) if region == "en" else code
-    if not isinstance(set_code, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", set_code):
+    if not _valid_code(set_code):
         raise ValueError(f"invalid set code {set_code!r}")
     # cn_cards.printing maps unnumbered promos to source keys and normalizes
     # some energy codes. Keep them distinct from ordinary collector numbers.
@@ -103,7 +110,7 @@ def _split(folder, region, records, set_codes):
     entries = ",\n".join("    " + json.dumps(row, ensure_ascii=False) for row in order)
     header = json.dumps(fields, indent=2, ensure_ascii=False).removesuffix("\n}")
     text = header + ',\n  "order": [\n' + entries + '\n  ]\n}\n'
-    (folder / "index.json").write_text(text, encoding="utf8")
+    (folder / "index.json").write_text(text, encoding="utf8", newline="\n")
 
 
 def _unpack(rows, region, code, set_code):
@@ -152,13 +159,13 @@ def _join(folder, region):
         official = json.loads(metadata.read_bytes()).get("set_codes", {})
     cards, owners, codes = {}, {}, set()
     for code, meta in index["sets"].items():
-        path = folder / f"{meta['set_code']}.jsonl"
+        set_code = meta["set_code"]
+        if not _valid_code(code) or not _valid_code(set_code) or (official and official.get(code) != set_code):
+            raise ValueError(f"unregistered set code {set_code!r} in {region}/{code}")
+        path = folder / f"{set_code}.jsonl"
         body = path.read_bytes()
         if fingerprint(body) != meta["checksum"]:
             raise ValueError(f"{path} checksum mismatch")
-        set_code = meta.get("set_code")
-        if not isinstance(set_code, str) or (official and official.get(code) != set_code):
-            raise ValueError(f"unregistered set code {set_code!r} in {region}/{code}")
         if set_code.lower() in codes:
             raise ValueError(f"duplicate set code {set_code} in {region}")
         codes.add(set_code.lower())
@@ -256,7 +263,7 @@ def save_snapshot(root, region, records, meta, output=None):
             temp.write_bytes(encode_rows(records))
             temp.replace(output)
         path = output.with_suffix(".meta.json")
-    path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf8", newline="\n")
 
 
 if __name__ == "__main__":

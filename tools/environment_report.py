@@ -5,8 +5,10 @@ import json
 import subprocess
 
 if __package__:
+    from .rust_bins import executable, release_binary
     from . import card_sets
 else:
+    from rust_bins import executable, release_binary
     import card_sets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +49,7 @@ def report(binary, as_of=None):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/cardlab")
+    parser.add_argument("--binary", type=executable, default=release_binary("cardlab"))
     parser.add_argument("--as-of")
     parser.add_argument("--out", type=Path, default=ROOT / "reports/cards/environment.json")
     parser.add_argument("--require-complete", action="store_true", help="exit 1 if either pool is empty or incomplete")

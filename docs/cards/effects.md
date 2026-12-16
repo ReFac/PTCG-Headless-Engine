@@ -75,7 +75,7 @@ target/release/cardlab card en sv6-167
 - [昏厥](../../src/game/knockout.rs)按批次处理。每一批先计算所有目标的奖赏和离场效果，再移走宝可梦。失去 HP 加成导致的新昏厥另行检查，补位和检查阶段开始前都要完成当前结算。
 - [国际附能](../../src/game/energy.rs)与[昏厥特性](../../src/game/abilities/reactions.rs)区分决定顺序的人与执行效果的人。新动作和可见范围见[接口说明](../engine/api.md#多个效果同时发生)。各项官方依据和测试范围见[规则回归记录](../../reports/engine/rules-validation.md#同时生效与隐藏信息)。
 
-## 防止错误数据进入训练
+## 牌组与效果校验
 
 1. 读取 JSONL 时，编译器会排除待复核且未通过[地区规则核验](cn.md)、无法解析特性或招式、费用或数值不支持、缺乏可达进化路径的卡牌。组牌时还要检查数量、基础宝可梦、同名上限与 ACE SPEC 总数。
 2. [bindings.tsv](../../data/effects/bindings.tsv)登记了本次 159 种卡和其他已接入的具名效果。[英文映射](../../data/effects/english.tsv)包含复用已有处理逻辑的英文卡。[联动映射](../../data/effects/abilities.tsv)的第四列指向[特性类型](../../src/links.rs)。同一 ID 只能在其中一份表登记。对名称、属性、阶段、数值、特性、招式和规则字段计算版本指纹。新印刷编号和图鉴信息不影响它。名称相同但规则指纹不同的已登记卡会退出可执行池。FNV-1a 指纹用于发现数据漂移，无法验证裁定本身。

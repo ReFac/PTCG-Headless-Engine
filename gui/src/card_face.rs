@@ -2,7 +2,8 @@
 //! Artwork consists of geometric primitives drawn locally by GPUI.
 use super::*;
 use gpui::{
-    Background, Div, PathBuilder, canvas, div, linear_color_stop, linear_gradient, point, rgba,
+    Background, BoxShadow, Div, PathBuilder, canvas, div, linear_color_stop, linear_gradient,
+    point, rgba,
 };
 use gpui_component::scroll::ScrollableElement;
 use serde_json::Value;
@@ -11,6 +12,16 @@ use serde_json::Value;
 pub(super) const CARD_RATIO: f32 = 63.0 / 88.0;
 
 use cardlab::card_art::{Palette, art_seed, highlights, palette, stripe_layout};
+
+// Printed text always sits on light stock, independently of the desktop theme.
+const PRINT: u32 = 0x10233f;
+const FINE_PRINT: u32 = 0x455771;
+const ABILITY: u32 = 0xb72c49;
+
+// Above the grid's maximum size, scale the cover's lettering with the card.
+fn print_scale(width: f32) -> f32 {
+    (width / 186.).clamp(1., 1.32)
+}
 
 fn gradient(a: u32, b: u32, angle: f32) -> Background {
     linear_gradient(
@@ -56,19 +67,47 @@ fn foil(seed: u32) -> impl IntoElement {
                 }
             }
             if let Ok(path) = pattern.build() {
-                win.paint_path(path, rgba(0xffffff33))
+                win.paint_path(path, rgba(0xffffff20))
             }
+            // Soft facets on opposite edges, away from the central emblem.
+            let mut facets = PathBuilder::fill();
+            for points in [
+                [(35., 119.), (338., 119.), (166., 165.), (35., 277.)],
+                [(595., 369.), (300., 369.), (464., 316.), (595., 213.)],
+            ] {
+                let [(x, y), rest @ ..] = points;
+                facets.move_to(pos(x, y));
+                for (x, y) in rest {
+                    facets.line_to(pos(x, y));
+                }
+                facets.close();
+            }
+            if let Ok(path) = facets.build() {
+                win.paint_path(path, rgba(0xffffff34));
+            }
+            // Reference coordinates preserve each printing's constellation.
+            // Scale glints uniformly even on a narrow hand or bench portrait.
             let mut glints = PathBuilder::fill();
             for (x, y, d) in highlights(seed) {
-                let (x, y, d) = (x as f32, y as f32, d as f32);
-                glints.move_to(pos(x, y - d));
-                glints.line_to(pos(x + d, y));
-                glints.line_to(pos(x, y + d));
-                glints.line_to(pos(x - d, y));
+                let center = pos(x as f32, y as f32);
+                let d = d as f32 * (w / 560.).min(h / 250.);
+                let glint = |x: f32, y: f32| point(center.x + px(x * d), center.y + px(y * d));
+                glints.move_to(glint(0., -1.25));
+                for (x, y) in [
+                    (0.25, -0.25),
+                    (1., 0.),
+                    (0.25, 0.25),
+                    (0., 1.25),
+                    (-0.25, 0.25),
+                    (-1., 0.),
+                    (-0.25, -0.25),
+                ] {
+                    glints.line_to(glint(x, y));
+                }
                 glints.close();
             }
             if let Ok(path) = glints.build() {
-                win.paint_path(path, rgba(0xffffffbf))
+                win.paint_path(path, rgba(0xffffffdb))
             }
         },
     )
@@ -133,14 +172,15 @@ impl Faces for Library {
 
 impl CardFace<'_> {
     pub(super) fn frame(&self, large: bool) -> Div {
-        let p = self.p;
         col()
             .rounded(px(if large { 21. } else { 10. }))
             .p(px(if large { 7. } else { 3. }))
             .border_1()
-            .border_color(rgb(p.ink))
-            .bg(gradient(0xf2f4f7, 0x90a0b3, 152.))
-            .shadow_sm()
+            .border_color(rgb(0xcad9ed))
+            .bg(gradient(0xffffff, 0x819bbd, 140.))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(2.), rgba(0x050c2366).into()).blur_radius(px(5.)),
+            ])
     }
     pub(super) fn paper(&self, large: bool) -> Div {
         col()
@@ -148,8 +188,8 @@ impl CardFace<'_> {
             .overflow_hidden()
             .rounded(px(if large { 14. } else { 6. }))
             .border_1()
-            .border_color(rgba(0xffffffae))
-            .bg(gradient(self.p.paper, 0xfffefb, 147.))
+            .border_color(rgb(self.p.ink).opacity(0.36))
+            .bg(gradient(self.p.paper, 0xfffefb, 160.))
     }
     pub(super) fn art(&self, diameter: f32) -> Div {
         let p = self.p;
@@ -163,25 +203,33 @@ impl CardFace<'_> {
             .flex_shrink_0()
             .justify_center()
             .rounded(px(radius))
-            .border_color(rgba(0xffffffe8))
+            .border_color(rgba(0xfffffff0))
             .border_1()
-            .bg(gradient(p.mid, p.ink, 165.))
-            .shadow_sm()
-            .child(sigils::emblem(self.kind, diameter * 0.70, WHITE));
+            .bg(gradient(p.mid, p.ink, 158.))
+            .shadow(vec![
+                BoxShadow::new(
+                    px(0.),
+                    px(diameter * 0.045),
+                    rgb(p.ink).opacity(0.65).into(),
+                )
+                .blur_radius(px(diameter * 0.105)),
+            ])
+            .child(sigils::emblem(self.kind, diameter * 0.69, WHITE));
         let halo = row()
-            .rounded(px(radius * 1.15))
+            .rounded(px(radius * 1.16))
             .justify_center()
-            .size(px(diameter * 1.15))
+            .size(px(diameter * 1.16))
+            .flex_shrink_0()
             .border_1()
-            .border_color(rgba(0xffffff9e))
-            .bg(rgba(0xffffff33))
+            .border_color(rgba(0xffffffb8))
+            .bg(gradient(WHITE, p.light, 152.).opacity(0.65))
             .child(seal);
         row()
             .relative()
             .justify_center()
             .overflow_hidden()
             .rounded(px(4.))
-            .bg(gradient(p.light, p.mid, 130.))
+            .bg(gradient(p.light, p.mid, 136.))
             .child(foil(self.seed))
             .child(halo)
     }
@@ -193,8 +241,8 @@ impl CardFace<'_> {
             .p(px(2.))
             .rounded(px(4.))
             .border_1()
-            .border_color(rgb(self.p.mid))
-            .bg(rgb(self.p.paper))
+            .border_color(rgb(0xd4dff1))
+            .bg(gradient(self.p.paper, WHITE, 135.))
             .child(div().w(px(10.)).h(px(2.)).bg(rgb(self.p.ink)).mb(px(2.)))
             .child(
                 row()
@@ -222,16 +270,17 @@ impl CardFace<'_> {
             .gap(px(size * 0.13))
             .when_some(self.raw["hp"].as_u64(), |d, hp| {
                 d.child(bold("HP", size * 0.62, self.p.ink).line_height(px(size)))
-                    .child(bold(hp.to_string(), size, INK).line_height(px(size * 1.1)))
+                    .child(bold(hp.to_string(), size, PRINT).line_height(px(size * 1.1)))
             })
             .child(energy_token(self.kind, size * 1.04))
     }
 
     fn small_title(&self, width: f32, held: bool) -> Div {
+        let scale = print_scale(width);
         let size = if held {
             (width * 0.145).clamp(10., 12.)
         } else {
-            (width * 0.093).clamp(12., 15.)
+            (width * 0.093).clamp(12., 15. * scale)
         };
         let mut title = col().flex_shrink_0().gap(px(1.));
         if held && self.group == Group::Pokemon && width < 80. {
@@ -245,8 +294,8 @@ impl CardFace<'_> {
             title = title.child(
                 row()
                     .justify_between()
-                    .child(self.chip(if held { 8. } else { 9.5 }))
-                    .child(self.hp(if held { 9. } else { 13. })),
+                    .child(self.chip(if held { 8. } else { 9.5 * scale }))
+                    .child(self.hp(if held { 9. } else { 13. * scale })),
             );
         } else {
             let mut line = row().justify_between();
@@ -257,14 +306,14 @@ impl CardFace<'_> {
                     } else {
                         "ENERGY"
                     },
-                    10.,
+                    10. * scale,
                     self.p.ink,
                 ));
             }
-            title = title.child(line.child(self.chip(if held { 8. } else { 9.5 })));
+            title = title.child(line.child(self.chip(if held { 8. } else { 9.5 * scale })));
         }
         title.child(
-            bold(self.name, size, INK)
+            bold(self.name, size, PRINT)
                 .line_height(px(size * 1.2))
                 .whitespace_normal()
                 .line_clamp(2),
@@ -277,8 +326,8 @@ impl CardFace<'_> {
             .rounded(px(rim + 3.))
             .p(px(rim))
             .border_1()
-            .border_color(rgb(0x8493a5))
-            .bg(gradient(0xfafbfd, 0xacbbc9, 155.))
+            .border_color(rgb(self.p.ink).opacity(0.45))
+            .bg(gradient(WHITE, 0x9eb2cb, 145.))
             .child(self.art(diameter).size_full())
     }
 
@@ -298,17 +347,22 @@ impl CardFace<'_> {
     }
     // Card-sized summary. The zoomed view shows all moves and rules.
     fn summary(&self, width: f32) -> Div {
+        let scale = print_scale(width);
         let mut text = col()
             .justify_center()
             .flex_shrink_0()
-            .h(px(34.))
+            .h(px(34. * scale))
             .overflow_hidden();
         if self.group != Group::Pokemon {
             let effect = list(&self.raw["rules"])
                 .first()
                 .map(|v| read(v).to_string())
                 .unwrap_or_else(|| self.effect());
-            return text.child(label(effect, 11., INK).line_height(px(15.)).line_clamp(2));
+            return text.child(
+                label(effect, 11. * scale, PRINT)
+                    .line_height(px(15. * scale))
+                    .line_clamp(2),
+            );
         }
         for (ability, part) in list(&self.raw["abilities"])
             .iter()
@@ -316,13 +370,13 @@ impl CardFace<'_> {
             .chain(list(&self.raw["attacks"]).iter().map(|v| (false, v)))
             .take(2)
         {
-            let mut line = row().gap(px(3.)).flex_shrink_0().h(px(16.));
+            let mut line = row().gap(px(3.)).flex_shrink_0().h(px(16. * scale));
             if ability {
                 line = line.child(
-                    bold("特性", 9., WHITE)
+                    bold("特性", 9. * scale, WHITE)
                         .px(px(3.))
                         .rounded_full()
-                        .bg(rgb(DANGER)),
+                        .bg(rgb(ABILITY)),
                 );
             } else {
                 let cost = list(&part["cost"]);
@@ -336,18 +390,18 @@ impl CardFace<'_> {
                     payment = payment.child(bold("0", 10., self.p.ink))
                 }
                 for kind in cost {
-                    payment = payment.child(energy_token(read(kind), diameter));
+                    payment = payment.child(energy_token(read(kind), diameter * scale));
                 }
                 line = line.child(payment);
             }
             text = text.child(
                 line.child(
-                    bold(read(&part["name"]), 11., INK)
+                    bold(read(&part["name"]), 11. * scale, PRINT)
                         .flex_1()
                         .min_w_0()
                         .truncate(),
                 )
-                .child(bold(read(&part["damage"]), 12., INK).whitespace_nowrap()),
+                .child(bold(read(&part["damage"]), 12. * scale, PRINT).whitespace_nowrap()),
             );
         }
         text
@@ -365,9 +419,9 @@ impl CardFace<'_> {
             if let Some(ty) = list(&self.raw[key]).first() {
                 block = block
                     .child(energy_token(read(&ty["type"]), 10.))
-                    .child(bold(read(&ty["value"]), 9., INK));
+                    .child(bold(read(&ty["value"]), 9., PRINT));
             } else {
-                block = block.child(label("—", 9., SLATE));
+                block = block.child(label("—", 9., FINE_PRINT));
             }
             line = line.child(block);
         }
@@ -375,7 +429,7 @@ impl CardFace<'_> {
             row()
                 .gap(px(2.))
                 .child(bold("撤", 9., self.p.ink))
-                .child(bold(num(&self.raw["retreat"]).to_string(), 10., INK)),
+                .child(bold(num(&self.raw["retreat"]).to_string(), 10., PRINT)),
         )
     }
 
@@ -405,9 +459,9 @@ impl CardFace<'_> {
                 hit(cx, Cmd::Prints(Some(side), i))
                     .px(px(4.))
                     .rounded(px(3.))
-                    .bg(rgb(MINT))
-                    .hover(|d| d.bg(rgb(0xb8f2dc)))
-                    .child(bold("换图", 10., TEAL)),
+                    .bg(rgb(p.ink))
+                    .hover(|d| d.bg(rgb(PRINT)))
+                    .child(bold("换图", 10., WHITE)),
             );
         }
         if edit {
@@ -456,6 +510,61 @@ impl CardFace<'_> {
                     .child(footer),
             )
     }
+    /// Non-interactive deck cover. The entire stack shares one click target.
+    pub(super) fn showcase(&self, width: f32) -> Div {
+        let rim = width * 0.022;
+        let scale = print_scale(width);
+        let footer = row()
+            .h(px(19. * scale))
+            .flex_shrink_0()
+            .border_t_1()
+            .border_color(rgba(0x10204023))
+            .child(
+                bold(self.number, 10. * scale, self.p.ink)
+                    .flex_1()
+                    .truncate(),
+            )
+            .when(!self.mark.is_empty(), |line| {
+                line.child(
+                    bold(self.mark, 9. * scale, WHITE)
+                        .px(px(4.))
+                        .rounded(px(3.))
+                        .bg(rgb(self.p.ink)),
+                )
+            });
+        self.frame(false)
+            .w(px(width))
+            .h(px(width / CARD_RATIO))
+            .flex_shrink_0()
+            .p(px(rim))
+            .rounded(px(3.2 * rim))
+            .border_color(rgb(WHITE))
+            .bg(gradient(WHITE, 0x93aace, 154.))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(9.), rgba(0x02091bc0).into()).blur_radius(px(18.)),
+                BoxShadow::new(px(0.), px(0.), rgb(self.p.light).opacity(0.38).into())
+                    .blur_radius(px(20.)),
+            ])
+            .child(
+                self.paper(false)
+                    .rounded(px(2.2 * rim))
+                    .px(px(1.55 * rim))
+                    .pt(px(rim))
+                    .child(self.small_title(width, false))
+                    .child(
+                        self.picture(((width - 70.) * 0.56).max(18.), rim * 0.46)
+                            .flex_1()
+                            .min_h_0()
+                            .my(px(rim * 0.78)),
+                    )
+                    .child(self.summary(width))
+                    .when(self.group == Group::Pokemon, |d| {
+                        d.child(self.small_stats())
+                    })
+                    .child(footer),
+            )
+    }
+
     pub(super) fn held(&self, width: f32) -> Div {
         let height = width / CARD_RATIO;
         self.frame(false)
@@ -525,7 +634,7 @@ impl CardFace<'_> {
                 let cost = list(&part["cost"]);
                 let mut payment = row().gap(px(3.)).flex_shrink_0();
                 if key == "abilities" {
-                    payment = payment.child(tag("特性", WHITE, DANGER).rounded_full());
+                    payment = payment.child(tag("特性", WHITE, ABILITY).rounded_full());
                 } else if cost.is_empty() {
                     payment = payment.child(tag("无需能量", p.ink, WHITE));
                 } else {
@@ -535,7 +644,7 @@ impl CardFace<'_> {
                             col()
                                 .items_center()
                                 .child(energy_token(kind, 22.))
-                                .child(bold(energy(kind), 10., SLATE).whitespace_nowrap()),
+                                .child(bold(energy(kind), 10., FINE_PRINT).whitespace_nowrap()),
                         );
                     }
                 }
@@ -544,12 +653,12 @@ impl CardFace<'_> {
                     .flex_shrink_0()
                     .child(payment)
                     .child(
-                        bold(read(&part["name"]), 18., INK)
+                        bold(read(&part["name"]), 18., PRINT)
                             .flex_1()
                             .min_w_0()
                             .whitespace_normal(),
                     )
-                    .child(bold(read(&part["damage"]), 23., INK).whitespace_nowrap());
+                    .child(bold(read(&part["damage"]), 23., PRINT).whitespace_nowrap());
                 let mut section = col()
                     .gap(px(5.))
                     .flex_shrink_0()
@@ -559,14 +668,14 @@ impl CardFace<'_> {
                     .child(title);
                 if !read(&part["text"]).is_empty() {
                     section =
-                        section.child(label(read(&part["text"]), 14., INK).whitespace_normal());
+                        section.child(label(read(&part["text"]), 14., PRINT).whitespace_normal());
                 }
                 content = content.child(section);
             }
         }
         let rules = list(&self.raw["rules"]);
         if rules.is_empty() && self.group != Group::Pokemon {
-            content = content.child(label(self.effect(), 15., INK).py_2().flex_shrink_0());
+            content = content.child(label(self.effect(), 15., PRINT).py_2().flex_shrink_0());
         }
         for (index, rule) in rules.iter().enumerate() {
             let prominent = self.group != Group::Pokemon && index == 0;
@@ -574,16 +683,12 @@ impl CardFace<'_> {
                 label(
                     read(rule),
                     if prominent { 16. } else { 13. },
-                    if prominent { INK } else { SLATE },
+                    if prominent { PRINT } else { FINE_PRINT },
                 )
                 .whitespace_normal()
                 .py(px(7.))
                 .flex_shrink_0(),
             );
-        }
-        if let Some(day) = self.release {
-            content = content
-                .child(label(format!("{}   ·   发行日期 {day}", self.number), 12., SLATE).py_2());
         }
         content.overflow_y_scrollbar()
     }
@@ -601,14 +706,14 @@ impl CardFace<'_> {
             let mut block = row().gap(px(4.)).child(bold(caption, 13., self.p.ink));
             let types = list(&self.raw[key]);
             if types.is_empty() {
-                block = block.child(label("—", 13., SLATE));
+                block = block.child(label("—", 13., FINE_PRINT));
             }
             for ty in types {
                 let k = read(&ty["type"]);
                 block = block.child(energy_token(k, 18.)).child(bold(
                     format!("{}{}", k, read(&ty["value"])),
                     13.,
-                    INK,
+                    PRINT,
                 ));
             }
             stats = stats.child(block);
@@ -616,7 +721,7 @@ impl CardFace<'_> {
         let retreat = num(&self.raw["retreat"]);
         let mut cost = row().gap(px(2.)).child(bold("撤退", 13., self.p.ink));
         if retreat == 0 {
-            cost = cost.child(label("0", 13., SLATE));
+            cost = cost.child(label("0", 13., FINE_PRINT));
         }
         for _ in 0..retreat {
             cost = cost.child(energy_token("无色", 17.));
@@ -625,7 +730,7 @@ impl CardFace<'_> {
     }
 
     fn title(&self) -> Div {
-        let name = bold(self.name, 23., INK)
+        let name = bold(self.name, 23., PRINT)
             .whitespace_normal()
             .line_height(px(29.));
         let mut header = col().flex_shrink_0().mb(px(7.)).gap(px(4.));
@@ -676,7 +781,11 @@ impl CardFace<'_> {
             .w(px(w))
             .h(px(h))
             .flex_shrink_0()
-            .shadow_xl()
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(18.), rgba(0x000416aa).into()).blur_radius(px(40.)),
+                BoxShadow::new(px(0.), px(0.), rgb(p.light).opacity(0.38).into())
+                    .blur_radius(px(55.)),
+            ])
             .child(
                 self.paper(true)
                     .px(px(14.))
@@ -705,6 +814,10 @@ impl CardFace<'_> {
                                 )
                             })
                             .child(spacer())
+                            .when_some(self.release, |r, day| {
+                                r.child(label(format!("发行日期 {day}"), 12., FINE_PRINT))
+                                    .child(spacer())
+                            })
                             .child(bold(self.group.name(), 12., p.ink)),
                     ),
             );
@@ -718,7 +831,7 @@ impl CardFace<'_> {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgba(0x0a172ac4))
+            .bg(rgba(0x02091adb))
             .flex()
             .items_center()
             .justify_center()
@@ -738,7 +851,7 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn thumbnail_and_hand_keep_the_printed_outer_ratio() {
+    fn thumbnail_hand_and_cover_keep_the_printed_outer_ratio() {
         let raw = serde_json::json!({"hp": 150});
         let face = CardFace {
             name: "Example",
@@ -761,6 +874,9 @@ mod tests {
         check(face.thumbnail(), 25.);
         for width in [62., 63., 80., 105.] {
             check(face.held(width), width);
+        }
+        for width in [146., 186., 244.] {
+            check(face.showcase(width), width);
         }
     }
 

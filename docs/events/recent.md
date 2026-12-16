@@ -1,6 +1,6 @@
 # 2026 福州超级赛公开组正赛 32 强
 
-本次只保留 2026 年 12 月 6 日福州超级赛公开组正赛。按 [官方赛事说明](https://www.pokemon.cn/tcg/event/24745.html)，预赛前 32 名进入单败淘汰赛，每轮一局一胜。下文名次来自 [Cryst's Cards Database](https://tcg.mik.moe/) 的赛事 3859。没有保存选手身份、图片、预赛名单、其他年龄组或其他赛事。
+本文仅介绍 2026 年 12 月 6 日福州超级赛公开组正赛。按 [官方赛事说明](https://www.pokemon.cn/tcg/event/24745.html)，预赛前 32 名进入单败淘汰赛，每轮一局一胜。下文名次来自 [Cryst's Cards Database](https://tcg.mik.moe/) 的赛事 3859。这份正赛快照不含选手身份和图片。另见[预赛与英文赛事牌表](decks.md)。
 
 ## 可用数据
 

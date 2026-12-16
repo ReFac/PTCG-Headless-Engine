@@ -269,7 +269,7 @@ def build(folder, dest):
                   dates={r: {k: sum(bool(p[k]) for p in prints if p["region"] == r)
                              for k in ("release_date", "legal_from")} for r in REGIONS},
                   match_counts=dict(Counter(reasons.values())), review=review)
-    (dest / "manifest.json").write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
+    (dest / "manifest.json").write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n", encoding="utf-8", newline="\n")
     return report
 
 

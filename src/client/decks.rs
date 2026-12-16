@@ -29,11 +29,31 @@ pub struct Library<'a> {
     pub selected: [usize; 2],
     pub lineups: [Deck; 2],
 }
+
+fn initial_pair(c: &Catalog, entries: &[DeckEntry]) -> Result<[usize; 2], String> {
+    // Keep the two example indices stable for clients that select by number.
+    // Alternate prints of the same list do not constitute a second opponent.
+    let mut event = entries
+        .iter()
+        .enumerate()
+        .skip(2)
+        .take_while(|(_, e)| !e.custom);
+    if let Some((first, entry)) = event.next() {
+        let deck = c.normalize_deck(&entry.deck)?;
+        for (other, entry) in event {
+            if c.normalize_deck(&entry.deck)? != deck {
+                return Ok([first, other]);
+            }
+        }
+    }
+    Ok([0, 1])
+}
+
 impl<'a> Library<'a> {
     pub fn open(root: &Path, region: &str, c: &'a Catalog) -> Result<Self, String> {
         let region = checked_region(c, region)?;
         let entries = load(root, region, c)?;
-        let selected = [0, 1];
+        let selected = initial_pair(c, &entries)?;
         let lineups = selected.map(|i| entries[i].deck.clone());
         Ok(Self {
             region,
@@ -64,7 +84,7 @@ impl<'a> Library<'a> {
         if let Some(index) = self
             .entries
             .iter()
-            .position(|e| e.custom && e.name == entry.name)
+            .position(|e| e.custom && name_matches(&e.name, &entry.name))
         {
             for (lineup, selected) in self.lineups.iter_mut().zip(self.selected) {
                 if selected == index {
@@ -244,20 +264,33 @@ pub fn load(root: &Path, region: &str, c: &Catalog) -> Result<Vec<DeckEntry>, St
             folder.join(format!("{region}-{key}.json")),
         )?;
     }
-    if region == "zh-CN" {
+    let (label, registrations, directory) = if region == "zh-CN" {
+        ("福州", "data/recent/decks.jsonl", "fuzhou")
+    } else {
+        ("Las Vegas", "data/recent/en/decks.jsonl", "en-event")
+    };
+    if root
+        .join(registrations)
+        .try_exists()
+        .map_err(|e| e.to_string())?
+        && folder
+            .join(directory)
+            .try_exists()
+            .map_err(|e| e.to_string())?
+    {
         #[derive(serde::Deserialize)]
         struct Placement {
             rank: usize,
             archetype: String,
         }
-        let event = fs::read_to_string(root.join("data/recent/decks.jsonl"))
+        let event = fs::read_to_string(root.join(registrations))
             .map_err(|e| format!("无法读取赛事牌表 · {e}"))?;
         for line in event.lines() {
             let Placement { rank, archetype } =
                 serde_json::from_str(line).map_err(|e| format!("赛事牌表格式错误 · {e}"))?;
             builtin(
-                format!("福州 {rank:02} · {archetype}"),
-                folder.join(format!("fuzhou/{rank:02}.json")),
+                format!("{label} {rank:02} · {archetype}"),
+                folder.join(directory).join(format!("{rank:02}.json")),
             )?;
         }
     }
@@ -290,6 +323,12 @@ pub fn load(root: &Path, region: &str, c: &Catalog) -> Result<Vec<DeckEntry>, St
     Ok(decks)
 }
 
+/// Use the same comparison in the overwrite dialog and the live library.
+/// A Windows save with a different spelling must not add a duplicate row.
+pub fn name_matches(existing: &str, requested: &str) -> bool {
+    existing == requested || (cfg!(windows) && existing.to_uppercase() == requested.to_uppercase())
+}
+
 pub fn save(
     root: &Path,
     region: &str,
@@ -309,6 +348,12 @@ pub fn save(
     {
         return Err("套牌名称不能以点开头或包含路径分隔符、冒号或控制字符".into());
     }
+    if cfg!(windows)
+        && (name.contains(['<', '>', '"', '|', '?', '*'])
+            || crate::library::reserved_windows_name(name))
+    {
+        return Err("请避开 Windows 保留的设备名称和文件名字符".into());
+    }
     let deck = c.printed_deck(deck).map_err(deck_error)?;
     validate(c, &deck)?;
     let dir = custom_dir(root, region, true)?;
@@ -323,6 +368,7 @@ pub fn save(
         serde::Serializer::collect_map(&mut serde_json::Serializer::pretty(&mut file), entries)?;
         file.write_all(b"\n")?;
         file.sync_all()?;
+        drop(file);
         // Only publish a fully written file. A new name must never replace a
         // file created concurrently or accidentally overwrite an existing deck.
         if overwrite {
@@ -678,18 +724,31 @@ mod tests {
 
     #[test]
     fn bundled_decks_come_first_and_play_in_their_own_region() {
-        for (region, n) in [("en", 2), ("zh-CN", 34)] {
+        for region in ["en", "zh-CN"] {
             let lib = library(region);
             let c = lib.c;
             let decks = &lib.entries;
-            assert_eq!(decks.iter().take_while(|d| !d.custom).count(), n);
+            assert_eq!(decks.iter().take_while(|d| !d.custom).count(), 34);
             assert_eq!(decks[0].name, "火系示例");
             assert_eq!(decks[1].name, "水系示例");
+            assert_eq!(lib.selected, [2, 3]);
+            assert_eq!(lib.lineups, [decks[2].deck.clone(), decks[3].deck.clone()]);
+            assert_ne!(lib.lineups[0], lib.lineups[1]);
             for entry in decks {
                 assert!(entry.deck.keys().all(|k| c.lookup(k).unwrap().id == *k));
                 validate(c, &entry.deck).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn initial_pair_skips_duplicate_registrations_and_custom_entries() {
+        let lib = library("en");
+        let mut entries = lib.entries[..4].to_vec();
+        entries.insert(3, entries[2].clone());
+        assert_eq!(initial_pair(lib.c, &entries).unwrap(), [2, 4]);
+        entries[4].custom = true;
+        assert_eq!(initial_pair(lib.c, &entries).unwrap(), [0, 1]);
     }
 
     #[test]
@@ -763,6 +822,25 @@ mod tests {
     }
 
     #[test]
+    fn deck_names_distinguish_devices_from_ordinary_words() {
+        for name in [
+            "cOn",
+            "Prn.v1",
+            "LPT1",
+            "nUl .test",
+            "com²",
+            "Aux",
+            "CONOUT$",
+        ] {
+            assert!(crate::library::reserved_windows_name(name), "{name}");
+        }
+        for name in ["Console", "LPT10", "COMBO.9", "火系 · 1", "Deck.CON"] {
+            assert!(!crate::library::reserved_windows_name(name), "{name}");
+        }
+        assert_eq!(name_matches("My Deck", "my deck"), cfg!(windows));
+    }
+
+    #[test]
     fn safe_custom_save_reload_and_explicit_overwrite() {
         let c = library("en").c;
         let dir = std::env::temp_dir().join(format!("ptcg-deck-{:016x}", rand::random::<u64>()));
@@ -792,6 +870,7 @@ mod tests {
         assert_eq!(restored.len(), 3);
         assert_eq!(restored[2].deck, *b);
         assert_eq!(restored[0].deck, *a);
+        assert_eq!(Library::open(&dir, "en", c).unwrap().selected, [0, 1]);
         fs::remove_dir_all(dir).unwrap();
     }
 }

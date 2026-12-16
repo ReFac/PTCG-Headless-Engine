@@ -36,6 +36,9 @@ fn trainer_choices_identify_the_print_in_the_hand_log_and_replay() {
         .with_printings()
         .unwrap();
     let mut lib = decks::Library::open(Path::new(env!("CARGO_MANIFEST_DIR")), "en", &c).unwrap();
+    // The recorded hand slots below are from the fire/water fixture.
+    lib.choose(0, 0).unwrap();
+    lib.choose(1, 1).unwrap();
     let original = c.deck_index("en:ASC-198").unwrap();
     let other = c.deck_index("en:30C-126").unwrap();
     decks::replace_print(&c, &mut lib.lineups[0], original, other, 1).unwrap();

@@ -214,9 +214,12 @@ fn legacy_presets_keep_their_rules_and_prints_are_local_to_each_seat() {
             format!("{region}-fire.json"),
             format!("{region}-water.json"),
         ];
-        if region == "zh-CN" {
-            paths.extend((1..=32).map(|n| format!("fuzhou/{n:02}.json")));
-        }
+        let folder = if region == "zh-CN" {
+            "fuzhou"
+        } else {
+            "en-event"
+        };
+        paths.extend((1..=32).map(|n| format!("{folder}/{n:02}.json")));
         assert_eq!(
             lib.entries.iter().filter(|e| !e.custom).count(),
             paths.len()
@@ -232,6 +235,8 @@ fn legacy_presets_keep_their_rules_and_prints_are_local_to_each_seat() {
             Game::new(c, [&raw, &entry.deck], 1, 100).unwrap();
         }
 
+        // Both seats start with the same fire fixture to test independent edits.
+        lib.choose(0, 0).unwrap();
         lib.choose(1, 0).unwrap();
         let base = &lib.entries[0].deck;
         let deck = &mut lib.lineups[1];

@@ -72,10 +72,13 @@ fn number_kind(region: &str, code: &str, number: &str) -> &'static str {
     "collector"
 }
 
-fn valid_code(code: &str) -> bool {
-    code.as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_alphanumeric)
+pub(crate) fn valid_code(code: &str) -> bool {
+    !code.ends_with('.')
+        && !super::reserved_windows_name(code)
+        && code
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
         && code
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))

@@ -1,15 +1,35 @@
 //! One mirrored tabletop. Every zone reads the current *observation*, including
 //! in replay. Face-down cards are drawn from counts, never from hidden IDs.
+mod geometry;
 use super::*;
 use crate::card_face::energy_token;
-use gpui::{Background, linear_color_stop, linear_gradient, rgba};
+use gpui::{
+    Background, BoxShadow, PathBuilder, canvas, linear_color_stop, linear_gradient, point,
+    relative, rgba,
+};
 
-const SUBTLE: u32 = 0xb5c6db;
-const RIM: u32 = 0xffffff36;
+const SUBTLE: u32 = 0xc1d3ef;
+const NIGHT: u32 = 0x09162c;
+const CARD_TEXT: u32 = 0x14263e;
 const DIVIDER: f32 = 24.;
 const ROW_GAP: f32 = 8.;
 const MAT_INSET: f32 = 11.;
 const BENCH_GAP: f32 = 7.;
+const PILE_GAP: f32 = 11.;
+const STADIUM_INSET: f32 = 6.;
+const STADIUM_CAPTION: f32 = 22.;
+const BACK_INSET: f32 = 8.;
+const BACK_MIN_ROOM: f32 = 89.;
+const BACK_CAPTION: f32 = 16.;
+const BACK_GAP: f32 = 3.;
+const BACK_DROP: f32 = 6.;
+pub(super) const HAND_PADDING: f32 = 12.;
+pub(super) const HAND_HEADER: f32 = 24.;
+
+pub(super) fn hand_lift(j: usize, count: usize) -> f32 {
+    let distance = (2. * j as f32 + 1. - count as f32) / count as f32;
+    (4. + 8. * distance * distance).round()
+}
 
 pub(super) struct Layout {
     pub(super) hand: f32,
@@ -23,9 +43,17 @@ pub(super) struct Layout {
 }
 impl Layout {
     /// Available bounds exclude the navigation, toolbar and outer margins.
-    pub(super) fn fit(width: f32, height: f32) -> Self {
-        let sidebar = (width * 0.3).clamp(306., 444.);
-        let board = width - sidebar - INSPECTOR_GAP;
+    pub(super) fn fit(width: f32, height: f32, inspector: bool) -> Self {
+        let sidebar = if inspector {
+            (width * 0.25).clamp(292., 370.)
+        } else {
+            0.
+        };
+        let board = if inspector {
+            width - sidebar - INSPECTOR_GAP
+        } else {
+            width
+        };
         let hand = ((height - 550.) * 0.10 + 70.)
             .clamp(68., 110.)
             .min((board - 72.) / 7.)
@@ -50,8 +78,14 @@ impl Layout {
             bench,
         }
     }
+    pub(super) fn board_width(&self) -> f32 {
+        self.middle + 2. * self.rail + 2.
+    }
     fn flank(&self) -> f32 {
         (self.middle - self.active) * 0.5
+    }
+    fn label_width(&self) -> f32 {
+        (self.flank() - self.stadium_width() - 25.).min(196.)
     }
     fn bench_width(&self, n: usize) -> f32 {
         self.bench
@@ -78,8 +112,106 @@ fn shade(a: u32, b: u32, angle: f32) -> Background {
     )
 }
 fn accent(seat: usize) -> u32 {
-    if seat == 0 { 0x86f2d4 } else { 0xc8bcff }
+    if seat == 0 { 0x41dffa } else { 0xff697e }
 }
+
+fn tint(seat: usize, alpha: u32) -> gpui::Rgba {
+    rgba(accent(seat) << 8 | alpha)
+}
+
+fn paint(win: &mut Window, path: PathBuilder, color: impl Into<Background>) {
+    if let Ok(path) = path.build() {
+        win.paint_path(path, color);
+    }
+}
+
+// The court markings follow the two live card rows, including on a resized
+// board. This canvas sits behind the interactive zones and carries no hitboxes.
+fn court(m: &Layout) -> impl IntoElement + use<> {
+    let rail = m.rail;
+    let radius = m.active * 1.33;
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, win, _| {
+            let w = f32::from(bounds.size.width);
+            let h = f32::from(bounds.size.height);
+            let pos = |x: f32, y: f32| point(bounds.origin.x + px(x), bounds.origin.y + px(y));
+            let (cx, cy) = (w * 0.5, h * 0.5);
+
+            // A low-contrast hexagonal floor. Each edge is drawn just once.
+            let size = (h / 15.).clamp(25., 48.);
+            let pitch = size * 3_f32.sqrt();
+            let mut grid = PathBuilder::stroke(px(0.9));
+            for y in 0..=(h / (1.5 * size)).ceil() as usize {
+                for x in 0..=(w / pitch).ceil() as usize {
+                    let x = (x as f32 + (y % 2) as f32 * 0.5) * pitch;
+                    let y = y as f32 * 1.5 * size;
+                    grid.move_to(pos(x - pitch * 0.5, y - size * 0.5));
+                    grid.line_to(pos(x - pitch * 0.5, y + size * 0.5));
+                    grid.line_to(pos(x, y + size));
+                    grid.line_to(pos(x + pitch * 0.5, y + size * 0.5));
+                }
+            }
+            paint(win, grid, rgba(0x99c8ff12));
+
+            for (seat, side) in [(0, 1.), (1, -1.)] {
+                let mut tracks = PathBuilder::stroke(px(1.2));
+                let mut markers = PathBuilder::stroke(px(3.));
+                let mut lights = PathBuilder::fill();
+                for dir in [-1., 1.] {
+                    let at = |x: f32, y: f32| pos(cx + x * dir, cy + y * side);
+                    let edge = cx - rail;
+                    tracks.move_to(at(23., 1.5));
+                    tracks.line_to(at(edge - 24., 1.5));
+                    tracks.line_to(at(edge, 25.5));
+                    tracks.line_to(at(edge, cy - 12.));
+                    tracks.line_to(at(cx - 16., cy - 12.));
+                    for i in 0..3 {
+                        let x = 30. + i as f32 * 8.;
+                        lights.move_to(at(x, 4.));
+                        lights.line_to(at(x + 5., 4.));
+                        lights.line_to(at(x + 1., 9.));
+                        lights.line_to(at(x - 4., 9.));
+                        lights.close();
+                    }
+                    // Luminous rails frame the prize and deck columns.
+                    markers.move_to(at(cx - 2., cy * 0.25));
+                    markers.line_to(at(cx - 2., cy * 0.75));
+                }
+                let polar = |r: f32, angle: f32| {
+                    let (sin, cos) = angle.to_radians().sin_cos();
+                    pos(cx + cos * r, cy + side * sin * r)
+                };
+                for r in [radius, radius + 8.] {
+                    tracks.move_to(polar(r, 3.));
+                    tracks.arc_to(
+                        point(px(r), px(r)),
+                        px(0.),
+                        false,
+                        seat == 0,
+                        polar(r, 177.),
+                    );
+                }
+                for deg in [8., 58., 102., 152.] {
+                    markers.move_to(polar(radius, deg));
+                    markers.arc_to(
+                        point(px(radius), px(radius)),
+                        px(0.),
+                        false,
+                        seat == 0,
+                        polar(radius, deg + 20.),
+                    );
+                }
+                paint(win, tracks, tint(seat, 0x58));
+                paint(win, markers, tint(seat, 0x9c));
+                paint(win, lights, tint(seat, 0xdd));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 fn card_box(width: f32) -> Div {
     col()
         .w(px(width))
@@ -90,43 +222,46 @@ fn card_box(width: f32) -> Div {
 fn empty(width: f32) -> Div {
     card_box(width)
         .border_1()
-        .border_color(rgba(RIM))
-        .bg(rgba(0x04132332))
+        .border_color(rgba(0xb2d6ff4f))
+        .bg(rgba(0x070f2382))
         .items_center()
         .justify_center()
 }
-// A plain geometric back, common to both seats and all face-down cards.
-fn facets() -> impl IntoElement {
-    gpui::canvas(
+
+// The same compass rose for every hidden card. Only the seat affects its colour.
+fn facets(seat: usize) -> impl IntoElement {
+    canvas(
         |_, _, _| (),
-        |bounds, _, win, _| {
+        move |bounds, _, win, _| {
             let w = f32::from(bounds.size.width);
             let h = f32::from(bounds.size.height);
-            let at = |x: f32, y: f32| {
-                gpui::point(bounds.origin.x + px(w * x), bounds.origin.y + px(h * y))
-            };
-            for (sign, color) in [(-1., 0xffffff96), (1., 0xffffff49)] {
-                let mut path = gpui::PathBuilder::fill();
-                for dir in [-1., 1.] {
-                    let point = |x: f32, y: f32| at(0.5 + sign * x, 0.5 + dir * y);
-                    path.move_to(point(0.018, 0.01));
-                    path.line_to(point(0.19, 0.01));
-                    path.line_to(point(0.018, 0.168));
-                    path.close();
-                    path.move_to(point(0.016, 0.222));
-                    path.line_to(point(0.248, 0.013));
-                    path.line_to(point(0.281, 0.013));
-                    path.line_to(point(0.016, 0.255));
-                    path.close();
-                    path.move_to(point(0.49, 0.485));
-                    path.line_to(point(0.305, 0.485));
-                    path.line_to(point(0.49, 0.345));
-                    path.close();
-                }
-                if let Ok(path) = path.build() {
-                    win.paint_path(path, rgba(color))
+            let at =
+                |x: f32, y: f32| point(bounds.origin.x + px(w * x), bounds.origin.y + px(h * y));
+            let mut rims = PathBuilder::stroke(px(1.));
+            let mut bright = PathBuilder::fill();
+            let mut dark = PathBuilder::fill();
+            for dx in [-1., 1.] {
+                for dy in [-1., 1.] {
+                    let p = |x: f32, y: f32| at(0.5 + dx * x, 0.5 + dy * y);
+                    rims.move_to(p(0., 0.33));
+                    rims.line_to(p(0.4, 0.12));
+                    rims.line_to(p(0.4, 0.));
+                    rims.move_to(p(0.2, 0.46));
+                    rims.line_to(p(0.46, 0.46));
+                    rims.line_to(p(0.46, 0.29));
+                    let (left, right) = if dx == dy {
+                        (&mut bright, &mut dark)
+                    } else {
+                        (&mut dark, &mut bright)
+                    };
+                    left.add_polygon(&[p(0., 0.), p(0., 0.27), p(0.09, 0.065)], true);
+                    right.add_polygon(&[p(0., 0.), p(0.09, 0.065), p(0.30, 0.)], true);
+                    right.add_polygon(&[p(0.42, 0.43), p(0.42, 0.35), p(0.3, 0.43)], true);
                 }
             }
+            paint(win, rims, tint(seat, 0xac));
+            paint(win, bright, shade(0xffffff, 0xc3dafa, 137.));
+            paint(win, dark, rgb(accent(seat)));
         },
     )
     .size_full()
@@ -134,24 +269,23 @@ fn facets() -> impl IntoElement {
 
 pub(super) fn back(width: f32, seat: usize) -> Div {
     let (light, shadow) = if seat == 0 {
-        (0x237d78, 0x10464c)
+        (0x126299, 0x0d244c)
     } else {
-        (0x695caa, 0x353268)
+        (0x993757, 0x361840)
     };
     card_box(width)
         .border_1()
-        .border_color(rgb(if seat == 0 { 0x68bcb2 } else { 0xa297db }))
-        .bg(shade(light, shadow, 154.))
-        .p(px((width * 0.068).clamp(2., 5.)))
+        .border_color(tint(seat, 0xd0))
+        .bg(shade(light, shadow, 155.))
+        .p(px((width * 0.055).clamp(1., 5.)))
         .child(
             col()
                 .size_full()
                 .rounded(px(3.))
                 .border_1()
-                .border_color(rgba(0xffffff4a))
-                .items_center()
-                .justify_center()
-                .child(facets()),
+                .border_color(rgba(0xffffff50))
+                .bg(shade(shadow, light, 158.))
+                .child(facets(seat)),
         )
 }
 
@@ -202,22 +336,19 @@ impl<'a> InPlay<'a> {
     }
     fn health(&self) -> Div {
         let portion = (self.remaining as f32 / self.hp.max(1) as f32).min(1.);
+        let fill = if portion <= 0.25 {
+            shade(0xff5435, 0xff9267, 90.)
+        } else if portion <= 0.5 {
+            shade(0xff982d, GOLD, 90.)
+        } else {
+            shade(0x2ce0a8, 0xa3f9a6, 90.)
+        };
         div()
-            .h(px(4.))
+            .h(px(6.))
             .flex_shrink_0()
             .rounded_full()
-            .bg(rgba(0xffffff35))
-            .child(
-                div()
-                    .w(relative(portion))
-                    .h_full()
-                    .rounded_full()
-                    .bg(rgb(if portion <= 0.33 {
-                        0xff9876
-                    } else {
-                        accent(self.seat)
-                    })),
-            )
+            .bg(rgba(0xb3c6e63b))
+            .child(div().w(relative(portion)).h_full().rounded_full().bg(fill))
     }
 }
 
@@ -287,7 +418,7 @@ impl Desktop {
                         .bg(rgb(WHITE))
                         .p(px(2.))
                         .child(face.art((w * 0.46).min(24.)).flex_1())
-                        .child(bold(format!("#{}", slot + 1), 10., INK).text_center())
+                        .child(bold(format!("#{}", slot + 1), 10., CARD_TEXT).text_center())
                 } else {
                     back(w, seat)
                 };
@@ -327,7 +458,7 @@ impl Desktop {
         let header = row()
             .gap(px(5.))
             .child(bold("奖赏区", 12., SUBTLE))
-            .child(bold(n.to_string(), 14., WHITE));
+            .child(bold(n.to_string(), 14., accent(seat)).line_height(px(18.)));
         col()
             .w(px(m.rail))
             .h_full()
@@ -368,10 +499,12 @@ impl Desktop {
                 .justify_center()
                 .bg(rgba(0x0c1b31e8))
                 .rounded(px(3.))
+                .gap(px(4.))
+                .child(bold(name, if w < 64. { 10. } else { 12. }, WHITE))
                 .child(bold(
-                    format!("{name} {count}"),
-                    if w < 64. { 10. } else { 12. },
-                    WHITE,
+                    count.to_string(),
+                    if w < 64. { 11. } else { 13. },
+                    accent(seat),
                 ))
         };
         let deck = stack.child(caption("牌库", deck_count));
@@ -381,7 +514,7 @@ impl Desktop {
                 .relative()
                 .bg(rgb(WHITE))
                 .p(px(3.))
-                .child(bold(face.name, 11., INK).truncate().flex_shrink_0())
+                .child(bold(face.name, 11., CARD_TEXT).truncate().flex_shrink_0())
                 .child(face.art(w * 0.40).flex_1().mb(px(23.)))
         } else {
             empty(w).relative().child(bold("—", 15., SUBTLE))
@@ -404,7 +537,7 @@ impl Desktop {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .gap(px(11.));
+            .gap(px(PILE_GAP));
         if seat == 0 {
             area.child(deck).child(discard)
         } else {
@@ -416,18 +549,22 @@ impl Desktop {
         let v = &s.frame().view;
         let b = &v["boards"][seat];
         let acting = num(&v["actor"]) == seat && v["outcome"].is_null();
-        let who = if self.human && seat == 0 {
-            "玩家"
-        } else {
-            POLICIES[self.policy[seat]].1
+        let who = match (self.mode, seat) {
+            (Mode::Pair, 0) => "我方",
+            (Mode::Pair, _) => "好友",
+            (Mode::Human, 0) => "玩家",
+            _ => POLICIES[self.policy[seat]].1,
         };
-        let name = &self.lib.entries[self.lib.selected[seat]].name;
+        let name = if self.mode == Mode::Pair && seat == 1 {
+            "联机对手"
+        } else {
+            &self.lib.entries[self.lib.selected[seat]].name
+        };
         let tone = accent(seat);
-        let mut hand = row().gap(px(8.)).child(label(
-            format!("手牌 {} 张", num(&b["hand_count"])),
-            12.,
-            SUBTLE,
-        ));
+        let mut hand = row()
+            .gap(px(6.))
+            .child(label("手牌", 12., SUBTLE))
+            .child(bold(num(&b["hand_count"]).to_string(), 13., WHITE));
         if Zone::has_public(b) {
             hand = hand.child(
                 hit(cx, Cmd::Zone(Zone::Public(seat)))
@@ -435,40 +572,54 @@ impl Desktop {
                     .child(bold("公开 ›", 12., tone)),
             );
         }
+        let title = row()
+            .gap(px(5.))
+            .child(
+                bold(format!("0{}", seat + 1), 12., NIGHT)
+                    .rounded(px(4.))
+                    .bg(rgb(tone))
+                    .px(px(5.))
+                    .line_height(px(20.))
+                    .flex_shrink_0(),
+            )
+            .child(bold(who, 14., WHITE).truncate())
+            .when(acting, |d| {
+                if m.flank() - m.stadium_width() >= 190. {
+                    d.child(
+                        bold("行动中", 10., GOLD)
+                            .px(px(4.))
+                            .rounded(px(4.))
+                            .bg(rgba(0xffc74720))
+                            .whitespace_nowrap(),
+                    )
+                } else {
+                    d.child(div().size(px(7.)).rounded_full().bg(rgb(GOLD)))
+                }
+            });
         col()
             .w(px(m.flank()))
             .flex_shrink_0()
             .pl(px(m.stadium_width() + 15.))
-            .pr(px(12.))
+            .pr(px(10.))
+            .items_end()
             .justify_center()
-            .gap(px(4.))
             .child(
-                row()
-                    .gap(px(6.))
-                    .child(
-                        bold(format!("0{}", seat + 1), 11., NAV)
-                            .rounded(px(4.))
-                            .bg(rgb(tone))
-                            .px(px(5.))
-                            .py(px(2.)),
-                    )
-                    .child(bold(who, 14., WHITE).truncate())
-                    .when(acting, |d| {
-                        if m.flank() - m.stadium_width() >= 170. {
-                            d.child(
-                                bold("行动中", 10., NAV)
-                                    .px(px(4.))
-                                    .rounded(px(4.))
-                                    .bg(rgb(tone))
-                                    .whitespace_nowrap(),
-                            )
-                        } else {
-                            d.child(div().size(px(7.)).rounded_full().bg(rgb(tone)))
-                        }
-                    }),
+                col()
+                    .w(px(m.label_width()))
+                    .gap(px(3.))
+                    .px(px(9.))
+                    .py(px(6.))
+                    .border_l_2()
+                    .border_color(if acting { rgb(GOLD) } else { rgb(tone) })
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(rgba(0x071633eb), 0.),
+                        linear_color_stop(rgba(0x071633b0), 1.),
+                    ))
+                    .child(title)
+                    .child(label(name, 12., SUBTLE).truncate())
+                    .child(hand),
             )
-            .child(label(name, 12., SUBTLE).truncate())
-            .child(hand)
     }
 
     fn active_info(&self, unit: Option<&InPlay>, m: &Layout, cx: &mut Cx) -> Div {
@@ -481,6 +632,11 @@ impl Desktop {
         let Some(u) = unit else { return box_ };
         let tone = accent(u.seat);
         let condition = u.condition();
+        let caption = if condition.is_empty() {
+            bold("战斗位", 11., tone)
+        } else {
+            bold(condition, 11., 0xffc77f)
+        };
         let energy = ids(&u.unit["energy"]);
         let mut attachments = hit(cx, u.attached())
             .flex()
@@ -508,30 +664,26 @@ impl Desktop {
         }
         attachments = attachments
             .child(label(format!("  道具 {}  ›", u.tools()), 11., WHITE).whitespace_nowrap());
-        let max_info_width = (m.flank() - 28.).min(222.);
+        let max_info_width = (m.flank() - 24.).min(242.);
         let info = col()
             .w(px(max_info_width))
-            .gap(px(if m.active < 80. { 3. } else { 5. }))
+            .gap(px(if m.active < 80. { 2. } else { 4. }))
+            .rounded(px(8.))
+            .px(px(9.))
+            .py(px(if m.active < 80. { 3. } else { 7. }))
+            .bg(rgba(0x071633d4))
             .child(
                 row()
-                    .gap(px(6.))
-                    .child(bold("战斗位", 12., tone))
-                    .when(!condition.is_empty(), |d| {
-                        d.child(bold(condition, 11., 0xffc77f))
-                    }),
-            )
-            .child(
-                row()
+                    .justify_between()
                     .gap(px(4.))
+                    .child(caption.truncate())
                     .child(
-                        bold(&self.lib.c.cards[u.id].name, 14., WHITE)
-                            .truncate()
-                            .flex_1(),
-                    )
-                    .child(
-                        bold(format!("HP {}/{}", u.remaining, u.hp), 12., tone).whitespace_nowrap(),
+                        bold(format!("HP {}/{}", u.remaining, u.hp), 12., WHITE)
+                            .whitespace_nowrap()
+                            .flex_shrink_0(),
                     ),
             )
+            .child(bold(&self.lib.c.cards[u.id].name, 14., WHITE).truncate())
             .child(u.health())
             .child(row().child(attachments));
         box_.child(info)
@@ -542,6 +694,12 @@ impl Desktop {
         let active = field.active.and_then(|slot| InPlay::at(v, seat, slot));
         let mut slot = col()
             .relative()
+            .rounded(px(9.))
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(0.), tint(seat, 0x65).into())
+                    .blur_radius(px(24.))
+                    .spread_radius(px(1.)),
+            ])
             .flex_shrink_0()
             .w(px(m.active))
             .h(px(m.active / CARD_RATIO))
@@ -551,7 +709,11 @@ impl Desktop {
             let card = hit(cx, Cmd::Detail(u.id))
                 .id(("active", seat))
                 .hover(|s| s.opacity(0.82))
-                .child(self.lib.face(u.id).held(m.active));
+                .child(s.pose(
+                    motion::Zone::Active(seat),
+                    self.lib.face(u.id).held(m.active),
+                    m.active,
+                ));
             slot = slot.child(if seat == 0 {
                 s.draggable(card, Source::Unit(u.slot), Some(u.id), m.active, cx)
             } else {
@@ -561,6 +723,8 @@ impl Desktop {
         } else {
             slot = slot.child(
                 empty(m.active)
+                    .border_color(tint(seat, 0xc0))
+                    .bg(rgba(0x0b1531ce))
                     .gap(px(4.))
                     .child(bold("战斗位", 13., accent(seat)))
                     .when(
@@ -582,7 +746,11 @@ impl Desktop {
         let face = self.lib.face(u.id);
         let energy = list(&u.unit["energy"]).len();
         let tools = u.tools();
-        let ink = if u.remaining < u.hp { DANGER } else { INK };
+        let ink = if u.remaining < u.hp {
+            0xc44035
+        } else {
+            CARD_TEXT
+        };
         let narrow = width < 63.;
         let font = if narrow { 10. } else { 11. };
         let hp = if width < 54. {
@@ -597,7 +765,7 @@ impl Desktop {
             .flex_1()
             .hover(|h| h.opacity(0.78))
             .child(
-                bold(face.name, font, INK)
+                bold(face.name, font, CARD_TEXT)
                     .truncate()
                     .line_height(px(15.))
                     .flex_shrink_0(),
@@ -635,16 +803,16 @@ impl Desktop {
                     format!("能{energy}")
                 },
                 10.,
-                SLATE,
+                0x304266,
             ))
             .when(tools > 0, |d| {
-                d.child(sigils::emblem("道具", 10., PURPLE)).child(bold(
+                d.child(sigils::emblem("道具", 10., 0x6656bc)).child(bold(
                     tools.to_string(),
                     10.,
-                    PURPLE,
+                    0x6656bc,
                 ))
             })
-            .when(!narrow, |d| d.child(label("›", 11., SLATE)));
+            .when(!narrow, |d| d.child(label("›", 11., 0x304266)));
         face.frame(false)
             .w(px(width))
             .h(px(width / CARD_RATIO))
@@ -664,11 +832,15 @@ impl Desktop {
         for i in 0..field.places {
             let mut place = col().id(("bench", i)).relative().flex_shrink_0();
             if let Some(unit) = InPlay::at(v, seat, field.start + i) {
-                let card = self.reserve(s, &unit, width, cx).relative();
+                let card = s.pose(
+                    motion::Zone::Bench(seat, i),
+                    self.reserve(s, &unit, width, cx).relative(),
+                    width,
+                );
                 place = place
                     .child(s.target(card, Target::Unit(seat, unit.slot), cx))
                     .child(
-                        bold((i + 1).to_string(), 10., NAV)
+                        bold((i + 1).to_string(), 10., NIGHT)
                             .absolute()
                             .top(px(-3.))
                             .right(px(-3.))
@@ -679,7 +851,12 @@ impl Desktop {
             } else {
                 let card = empty(width)
                     .relative()
-                    .child(bold(format!("{:02}", i + 1), 14., 0x91a6bf))
+                    .border_color(tint(seat, 0x61))
+                    .child(bold(
+                        format!("{:02}", i + 1),
+                        (width * 0.2).clamp(12., 17.),
+                        0xa8bad3,
+                    ))
                     .child(label("备战", 10., 0x9aaec2));
                 place = place.child(if seat == 0 {
                     s.target(card, Target::Bench, cx)
@@ -688,6 +865,41 @@ impl Desktop {
                 });
             }
             row_ = row_.child(place);
+        }
+        // Only the seat whose hand is not in the tray needs a second indicator.
+        // Reserve the exact width of every bench slot before placing any backs.
+        let n = num(&v["boards"][seat]["hand_count"]);
+        let room = m.back_room(field.places);
+        if seat != num(&v["viewer"]) && room >= BACK_MIN_ROOM && n != 0 {
+            let w = m.back_width(field.places);
+            let shown = s.settled_backs(seat, n).min(10);
+            let pitch = ((room - w) / shown.saturating_sub(1).max(1) as f32).min(w * 0.42);
+            let mut backs = row()
+                .relative()
+                .h(px(w / CARD_RATIO + BACK_DROP))
+                .w(px(w + pitch * shown.saturating_sub(1) as f32));
+            for j in 0..shown {
+                let dy = (j as f32 - (shown - 1) as f32 * 0.5).abs() * 1.15;
+                backs = backs.child(
+                    back(w, seat)
+                        .absolute()
+                        .left(px(j as f32 * pitch))
+                        .top(px(dy)),
+                );
+            }
+            row_ = row_.relative().child(
+                col()
+                    .absolute()
+                    .left(px(BACK_INSET))
+                    .w(px(room))
+                    .items_center()
+                    .gap(px(BACK_GAP))
+                    .child(backs)
+                    .child(
+                        label(format!("0{} 手牌  × {n}", seat + 1), 11., SUBTLE)
+                            .line_height(px(BACK_CAPTION)),
+                    ),
+            );
         }
         row_
     }
@@ -706,7 +918,7 @@ impl Desktop {
             .gap(px(ROW_GAP));
         let prizes = self.prizes(s, seat, m, cx);
         let piles = self.piles(s, seat, m, cx);
-        let rail = || div().h_full().w(px(1.)).bg(rgba(0xffffff1c));
+        let rail = || div().h_full().w(px(1.));
         let row_ = row()
             .id(("half", seat))
             .w_full()
@@ -733,13 +945,13 @@ impl Desktop {
         let cards = stadium_cards(v);
         let paired = cards.len() == 2;
         let card_width = if paired { (w - 3.) * 0.5 } else { w };
-        let height = card_width / CARD_RATIO + if paired { 22. } else { 0. };
+        let height = card_width / CARD_RATIO + if paired { STADIUM_CAPTION } else { 0. };
         let dock = col()
             .absolute()
-            .left(px(m.rail + 6.))
+            .left(px(m.rail + STADIUM_INSET))
             .top(px((m.height - height) * 0.5))
             .w(px(w))
-            .bg(rgb(0x18354a))
+            .bg(rgb(0x15233e))
             .rounded(px(6.));
         if cards.is_empty() {
             let empty_dock = dock.child(empty(w).border_color(rgba(0x89adc683)).child(bold(
@@ -755,21 +967,27 @@ impl Desktop {
             let mut card = card_box(card_width).p(px(2.)).bg(rgb(0xd2f3e3));
             if paired {
                 card = card.child(face.art(card_width * 0.38).flex_1()).child(
-                    bold(if slot == 0 { "左" } else { "右" }, 10., TEAL)
+                    bold(if slot == 0 { "左" } else { "右" }, 10., 0x0c6b68)
                         .line_height(px(12.))
                         .text_center(),
                 );
             } else {
                 card = card
-                    .child(bold("竞技场", 10., TEAL).text_center())
+                    .child(bold("竞技场", 10., 0x0c6b68).text_center())
                     .child(face.art((w * 0.43).min(32.)).flex_1())
                     .child(
-                        bold(face.name, 11., INK)
+                        bold(face.name, 11., CARD_TEXT)
                             .line_clamp(2)
                             .line_height(px(13.))
                             .text_center(),
                     );
             }
+            let zone = if slot == 0 {
+                motion::Zone::Stadium
+            } else {
+                motion::Zone::StadiumPartner
+            };
+            let card = s.pose(zone, card, card_width);
             let card = hit(cx, Cmd::Detail(id))
                 .id(("venue", slot))
                 .hover(|d| d.opacity(0.85))
@@ -780,21 +998,23 @@ impl Desktop {
             d.child(
                 bold("竞技场", 11., SUBTLE)
                     .text_center()
-                    .line_height(px(22.)),
+                    .line_height(px(STADIUM_CAPTION)),
             )
         });
         s.target(dock, Target::Stadium, cx)
     }
 
     pub(super) fn mat(&self, s: &Session, m: &Layout, cx: &mut Cx) -> Div {
-        let line = || div().h(px(1.)).flex_1().bg(rgba(RIM));
-        let center = row()
-            .flex_shrink_0()
-            .gap(px(8.))
-            .h(px(DIVIDER))
-            .child(line())
-            .child(bold("VS", 11., 0xd0d9e8).text_center())
-            .child(line());
+        let center = row().flex_shrink_0().justify_center().h(px(DIVIDER)).child(
+            bold("VS", 12., GOLD)
+                .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                .text_center()
+                .rounded(px(5.))
+                .w(px(42.))
+                .bg(rgb(NIGHT))
+                .border_1()
+                .border_color(rgba(0xc5d9ff78)),
+        );
         col()
             .relative()
             .rounded(px(14.))
@@ -803,7 +1023,8 @@ impl Desktop {
             .flex_shrink_0()
             .h(px(m.height))
             .py(px(MAT_INSET))
-            .bg(shade(0x2e3256, 0x114744, 173.))
+            .bg(shade(0x3e203c, 0x093c66, 180.))
+            .child(court(m))
             .child(self.half(s, 1, m, cx))
             .child(center)
             .child(self.half(s, 0, m, cx))
@@ -841,19 +1062,27 @@ mod tests {
             (2560., 1440.),
         ] {
             for notice in [0., 45.] {
-                let available = height - 127. - notice;
-                let m = Layout::fit(width - 24., available);
-                let total = m.height + HAND_GAP + HAND_TRIM + m.hand / CARD_RATIO;
-                assert!((total - available).abs() < 0.01);
-                assert!((m.flank() * 2. + m.active - m.middle).abs() < 0.01);
-                assert!(m.flank() - m.stadium_width() > 100.);
-                assert!(3. * m.prize_width() / CARD_RATIO + 33. <= m.side);
-                assert!(2. * m.pile_width() / CARD_RATIO + 11. <= m.side);
-                for slots in [3, 5, 8] {
-                    let bench = m.bench_width(slots);
-                    let row = bench * slots as f32 + BENCH_GAP * (slots - 1) as f32;
-                    assert!(bench > 0. && row <= m.middle);
-                    assert!((m.active + bench) / CARD_RATIO + ROW_GAP <= m.side + 0.01);
+                let available = height - 118. - notice;
+                for inspector in [true, false] {
+                    let m = Layout::fit(width - 24., available, inspector);
+                    let extras = if inspector {
+                        m.sidebar + INSPECTOR_GAP
+                    } else {
+                        0.
+                    };
+                    assert!((m.board_width() + extras + 24. - width).abs() < 0.01);
+                    let total = m.height + HAND_GAP + HAND_TRIM + m.hand / CARD_RATIO;
+                    assert!((total - available).abs() < 0.01);
+                    assert!((m.flank() * 2. + m.active - m.middle).abs() < 0.01);
+                    assert!(m.flank() - m.stadium_width() > 100.);
+                    assert!(3. * m.prize_width() / CARD_RATIO + 33. <= m.side);
+                    assert!(2. * m.pile_width() / CARD_RATIO + 11. <= m.side);
+                    for slots in [3, 5, 8] {
+                        let bench = m.bench_width(slots);
+                        let row = bench * slots as f32 + BENCH_GAP * (slots - 1) as f32;
+                        assert!(bench > 0. && row <= m.middle);
+                        assert!((m.active + bench) / CARD_RATIO + ROW_GAP <= m.side + 0.01);
+                    }
                 }
             }
         }

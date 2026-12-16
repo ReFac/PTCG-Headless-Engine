@@ -10,9 +10,9 @@
 
 ### 无界面运行 100 局
 
-引擎用 Rust 编写，支持 Linux 和 macOS。只需编译命令行程序，无需安装桌面端、启动显示服务或生成卡图。首次构建需要下载依赖，之后可使用仓库自带的卡库离线对战。
+引擎用 Rust 编写，支持 Linux、macOS 和 [Windows x64](docs/windows.md)。只需编译命令行程序，无需安装桌面端、启动显示服务或生成卡图。首次构建需要下载依赖，之后可使用仓库自带的卡库离线对战。
 
-安装 [稳定版 Rust](https://rustup.rs/)，在仓库根目录运行以下命令，让简中火系和水系示例牌组对战 100 局。
+在 Linux 或 macOS 上安装 [稳定版 Rust](https://rustup.rs/)，在仓库根目录运行以下命令，让简中火系和水系示例牌组对战 100 局。
 
 ```sh
 cargo build --release --locked --bin ptcg-headless
@@ -45,6 +45,12 @@ cargo build --release --locked --bin ptcg-headless
 
 如果要用脚本连续比较多组牌表，可启动 `./target/release/ptcg-headless serve zh-CN`。同一进程只需加载一次卡库。每行发送一条 [`batch` 请求](docs/engine/api.md)，即可逐行读取各组结果。
 
+### 赛事牌表与双人联机
+
+- **换一组牌表**。仓库附带[福州公开组](decks/fuzhou/)和[拉斯维加斯大师组](decks/en-event/)各 32 份牌表。将上面的两条牌组路径换为 `decks/fuzhou/01.json` 和 `decks/fuzhou/02.json` 就能模拟福州前两名的对局。另有 [611 份赛事登记牌表](docs/events/decks.md)可供比较。
+- **无界面联机**。在 Linux 或 macOS 运行 `./scripts/server.sh --help`，即可查看如何从终端创建或加入对局。Windows 使用 `.\scripts\server.cmd --help`。双方需要能直接建立 TCP 连接。房主会保存双方牌表和操作，配对码与录像请勿公开。详见[联机与回放](docs/engine/pair.md)。
+- **可选桌面端**。支持配对、拖放、逐步回看和可关闭的对战动画。批量对战和独立联机服务均可单独编译。
+
 [安装说明](docs/getting-started.md) · [示例牌组](decks/) · [赛制配置](docs/engine/environment.md) · [录制与回放](docs/engine/trace.md) · [可选桌面端](docs/engine/desktop.md) · [完整导航](docs/README.md)
 
 本项目为非官方作品。卡库使用随仓库发布的快照，规则覆盖范围见[效果说明](docs/cards/effects.md)和[回归测试记录](reports/engine/rules-validation.md)。
@@ -53,9 +59,9 @@ cargo build --release --locked --bin ptcg-headless
 
 ### Run 100 games without a GUI
 
-This Rust engine runs on Linux and macOS. Build only the command-line binary. It needs no desktop client, display server or card images. The first build downloads dependencies. After that, matches run offline using the bundled card data.
+This Rust engine runs on Linux, macOS and [Windows x64](docs/windows.md). Build only the command-line binary. It needs no desktop client, display server or card images. The first build downloads dependencies. After that, matches run offline using the bundled card data.
 
-Install [stable Rust](https://rustup.rs/) and run these commands from the repository root to play 100 games between the English Fire and Water decks.
+On Linux or macOS, install [stable Rust](https://rustup.rs/) and run these commands from the repository root to play 100 games between the English Fire and Water decks.
 
 ```sh
 cargo build --release --locked --bin ptcg-headless
@@ -87,6 +93,12 @@ Run 1,000 games with a greedy Fire player and a random Water player, then save t
 ```
 
 To compare several matchups from a script, start `./target/release/ptcg-headless serve en`. The process loads the card pool once. Send one [`batch` request](docs/engine/api.md) per line and read one summary per matchup.
+
+### Tournament decks and two-player matches
+
+- **Tournament decks.** The [Las Vegas Masters](decks/en-event/) and [Fuzhou Open](decks/fuzhou/) folders each contain 32 lists. Replace the English deck paths above with `decks/en-event/01.json` and `decks/en-event/02.json` to simulate a matchup between the top two Las Vegas lists. The [event archive](docs/events/decks.md) contains 611 additional registrations.
+- **Headless multiplayer.** Run `./scripts/server.sh --help` on Linux or macOS, or `.\scripts\server.cmd --help` on Windows, to host or join a match from the terminal. Both players need a direct TCP connection. The host records both decks and all moves. Keep invitations and recordings private. See the [pairing guide](docs/engine/pair.md).
+- **Optional desktop.** Pair with another player, drag cards onto the board and replay each turn with animations on or off. The batch engine and multiplayer server build independently of the desktop.
 
 [Setup](docs/getting-started.md) · [Sample decks](decks/) · [Rules configuration](docs/engine/environment.md) · [Record and replay](docs/engine/trace.md) · [Optional desktop](docs/engine/desktop.md) · [All guides](docs/README.md)
 

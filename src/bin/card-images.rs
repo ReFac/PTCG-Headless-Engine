@@ -73,7 +73,9 @@ fn publish(path: &Path, content: &[u8], check: bool) -> Result<bool> {
     }
     let tmp = path.with_extension(format!("{}.tmp", rand::random::<u64>()));
     let mut file = fs::File::create_new(&tmp)?;
-    let result = file.write_all(content).and_then(|_| fs::rename(&tmp, path));
+    let written = file.write_all(content);
+    drop(file);
+    let result = written.and_then(|_| fs::rename(&tmp, path));
     if result.is_err() {
         let _ = fs::remove_file(tmp);
     }
@@ -250,6 +252,9 @@ mod tests {
         assert!(publish(&file, svg, false)?);
         assert!(!publish(&file, svg, true)?);
         assert!(!publish(&file, svg, false)?);
+        let updated = b"<!-- PTCG-headless generated card -->\n<svg>new</svg>";
+        assert!(publish(&file, updated, false)?);
+        assert!(!publish(&file, updated, true)?);
         assert!(check_files(&folder, &HashSet::new()).is_err());
         check_files(&folder, &HashSet::from([file.clone()]))?;
         fs::write(&file, "custom")?;

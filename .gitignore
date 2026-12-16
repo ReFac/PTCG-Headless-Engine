@@ -10,6 +10,8 @@ __pycache__/
 .env.*
 
 /gui/target/
+/net/target/
+/recordings/
 /decks/custom/
 
 /data/art/

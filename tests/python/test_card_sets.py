@@ -9,9 +9,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 
 from tools import card_sets as store
+from tools.rust_bins import release_binary
 
 
-BINARY = store.ROOT.parent / "target/release/ptcg-headless"
+BINARY = release_binary("ptcg-headless")
 
 
 class CardSetTests(TestCase):
@@ -41,6 +42,7 @@ class CardSetTests(TestCase):
 
     def test_set_is_independent_and_merge_is_lossless(self):
         self.assertFalse(self.alias.exists())
+        self.assertNotIn(b"\r", (self.folder / "index.json").read_bytes())
         main = (self.folder / "x.jsonl").read_bytes()
         items = list(map(json.loads, main.splitlines()))
         self.assertEqual([c["printing_id"] for c in items], ["x-2", "x-10", "x-19"])
@@ -57,6 +59,15 @@ class CardSetTests(TestCase):
         store.write_sets(self.root, "en", [self.rows[1]])
         self.assertFalse((self.folder / "A-P.jsonl").exists())
         self.assertEqual(self.read(), store.encode_rows(self.rows[1:]))
+
+    def test_reserved_windows_names_rejected_before_opening_set_files(self):
+        for code in ("con", "Aux.Print", "PRN", "NUL", "Com1", "LPT9", "sv."):
+            with self.subTest(code=code):
+                with self.assertRaises(ValueError):
+                    store.printing_fields("zh-CN", f"{code}-001", {})
+                with self.assertRaises(ValueError):
+                    store.printing_fields("en", "x-001", {"x": code})
+        self.assertEqual(store.printing_fields("en", "x-001", {"x": "COM10"})["set_code"], "COM10")
 
     def test_invalid_refresh_does_not_replace_good_snapshot(self):
         expected = self.read()
@@ -184,7 +195,7 @@ class CardSetTests(TestCase):
         folder = data / "sets/en"
         def query():
             return subprocess.run([BINARY, "card", "zh-CN", "cn-001381e4696d1629"],
-                                  capture_output=True, text=True,
+                                  capture_output=True, encoding="utf-8",
                                   env=dict(os.environ, PTCG_HEADLESS_ROOT=str(self.root)))
         good = query()
         self.assertEqual(good.returncode, 0, good.stderr)

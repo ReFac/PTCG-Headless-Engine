@@ -183,14 +183,65 @@ impl Game<'_> {
         }
     }
 
+    // In a mainland duel, each side orders effects on its own Pokémon.
+    // Commit both orders before changing any counters, and execute the shared
+    // status check once so the two players never roll different status coins.
+    fn order_own_checkup(&mut self, a: usize) {
+        let effects = self.checkup_queue(Some(a));
+        let p = self.player.as_mut().unwrap();
+        if effects.len() > 1 {
+            p.effects = effects;
+            self.actor = a;
+            return self.defer(Pending::CheckOrder);
+        }
+        p.orders[a] = effects;
+        self.complete_own_checkup(a);
+    }
+
+    fn complete_own_checkup(&mut self, a: usize) {
+        let first = self.current();
+        if a == first {
+            return self.order_own_checkup(1 - first);
+        }
+        let mut orders = std::mem::take(&mut self.player.as_mut().unwrap().orders);
+        let mut status = false;
+        for seat in [first, 1 - first] {
+            let order = &mut orders[seat];
+            let before = order
+                .iter()
+                .position(|e| *e == Conditions)
+                .unwrap_or(order.len());
+            for effect in order.drain(..before) {
+                self.check_effect(effect);
+            }
+            status |= !order.is_empty();
+        }
+        if status {
+            self.conditions();
+        }
+        for seat in [first, 1 - first] {
+            for effect in orders[seat].iter().skip(1) {
+                self.check_effect(*effect);
+            }
+        }
+        self.finish_checkup();
+    }
+
     pub(super) fn start_checkup(&mut self) {
+        if self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.both && !p.international)
+        {
+            return self.order_own_checkup(self.current());
+        }
         let chooser = self
             .player
             .as_ref()
-            .filter(|p| !p.international || p.seat != self.current());
+            .filter(|p| p.both || !p.international || p.seat != self.current());
         let only = chooser.filter(|p| !p.international).map(|p| p.seat);
         let effects = self.checkup_queue(only);
-        let interactive = chooser.map(|p| p.seat);
+        let interactive = chooser.map(|p| if p.both { 1 - self.current() } else { p.seat });
         if let Some(seat) = only {
             let other = self.checkup_queue(Some(1 - seat));
             for effect in other {
@@ -223,7 +274,17 @@ impl Game<'_> {
         }
     }
     pub(super) fn choose_check_effect(&mut self, index: usize) {
-        let effect = self.player.as_mut().unwrap().effects.remove(index);
+        let player = self.player.as_mut().unwrap();
+        let effect = player.effects.remove(index);
+        if player.both && !player.international {
+            let a = self.actor;
+            player.orders[a].push(effect);
+            if player.effects.len() > 1 {
+                return self.defer(Pending::CheckOrder);
+            }
+            player.orders[a].append(&mut player.effects);
+            return self.complete_own_checkup(a);
+        }
         self.check_effect(effect);
         if self.player.as_ref().unwrap().effects.len() > 1 {
             return self.defer(Pending::CheckOrder);

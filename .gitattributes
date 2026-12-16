@@ -4,3 +4,4 @@
 *.tsv text eol=lf
 reports/**/*.csv text eol=crlf
 reports/fuzhou/openings.csv text eol=lf
+*.cmd text eol=crlf

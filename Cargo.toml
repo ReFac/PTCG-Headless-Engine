@@ -4,7 +4,7 @@ default-run = "ptcg-headless"
 publish = false
 version = "0.1.0"
 edition = "2021"
-description = "Headless Pokémon Trading Card Game engine for Linux and macOS"
+description = "Headless Pokémon Trading Card Game engine for Linux, macOS and Windows x64"
 
 [lib]
 name = "cardlab"

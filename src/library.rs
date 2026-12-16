@@ -4,7 +4,7 @@ mod editions;
 pub use editions::Printing;
 mod sets;
 pub use sets::{compare_numbers, read_snapshot};
-pub(crate) use sets::{regional_rows, unpack};
+pub(crate) use sets::{regional_rows, unpack, valid_code};
 
 use crate::{Catalog, Deck, Environment};
 use serde::Deserialize;
@@ -14,6 +14,23 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+
+/// Windows treats these as devices even when followed by a file extension.
+pub(crate) fn reserved_windows_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"))
+        .is_some_and(|n| n.chars().count() == 1 && "123456789¹²³".contains(n))
+}
 
 /// Resolve only the engine's data files. Caller-supplied paths
 /// (decks, custom snapshots, configuration) always use the caller's cwd.
@@ -27,12 +44,13 @@ pub fn project_root() -> PathBuf {
         return local;
     }
     // Standard Cargo layouts include target/{debug,release} and
-    // target/<triple>/{debug,release}/examples.
+    // target/<triple>/{debug,release}/examples. Nested desktop and server
+    // test executables can also live in <crate>/target/debug/build/<pkg>/out/
     if let Ok(exe) = std::env::current_exe() {
         if let Some(root) = exe
             .ancestors()
             .skip(1)
-            .take(5)
+            .take(8)
             .find(|p| p.join(manifest).is_file())
         {
             return root.to_owned();

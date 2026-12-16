@@ -18,7 +18,7 @@ class EventTests(unittest.TestCase):
         )}
         cls.ranked = list(load_decks(cls.catalog))
 
-    def test_training_jsons_match_the_submitted_printings_and_csv(self):
+    def test_deck_jsons_match_the_submitted_printings_and_csv(self):
         entries = [e for e, _ in self.ranked]
         self.assertEqual(list(range(1, 33)), [e["rank"] for e in entries])
         self.assertEqual({3859}, {e["tournament_id"] for e in entries})

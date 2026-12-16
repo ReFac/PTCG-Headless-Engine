@@ -85,7 +85,7 @@ def from_cache(cache, codes):
     for key, code in codes.items():
         if key == "sve":
             continue
-        for item in (cache / code).read_text().split('class="card-text-name"')[1:]:
+        for item in (cache / code).read_text(encoding="utf-8").split('class="card-text-name"')[1:]:
             n = re.search(r'href="/cards/[^/]+/([^"]+)"', item)
             mark = re.search(r'class="regulation-mark">\s*([A-Z])', item)
             if n and mark:
@@ -183,11 +183,11 @@ def main():
     result = build(folder, args.cache)
     text = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
     if args.check:
-        if output.read_text() != text:
+        if output.read_text(encoding="utf-8") != text:
             raise SystemExit("English release index differs")
     else:
         output.parent.mkdir(exist_ok=True)
-        output.write_text(text)
+        output.write_text(text, encoding="utf-8", newline="\n")
     print({f: sum(bool(v[f]) for v in result["printings"].values())
            for f in ("release_date", "legal_from", "regulation_mark")})
 

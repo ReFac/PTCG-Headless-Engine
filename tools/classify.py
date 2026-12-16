@@ -10,8 +10,10 @@ import tempfile
 import unicodedata
 
 if __package__:
+    from .rust_bins import executable
     from . import card_sets
 else:
+    from rust_bins import executable
     import card_sets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -431,7 +433,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--pool", type=Path, help="local cardlab executable for optional ID comparison")
+    parser.add_argument("--pool", type=executable, help="local cardlab executable for optional ID comparison")
     args = parser.parse_args()
     summary = {}
     for region in REGIONS:
