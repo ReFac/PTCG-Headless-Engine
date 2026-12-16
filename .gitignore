@@ -1,0 +1,24 @@
+/target/
+__pycache__/
+*.pyc
+.cache/
+.ruff_cache/
+.DS_Store
+._*
+.venv/
+.env
+.env.*
+
+/gui/target/
+/decks/custom/
+
+/data/art/
+
+# Local experiments and generated parameters
+/models/
+/reports/training/
+*.safetensors
+*.ckpt
+*.onnx
+*.pt
+*.pth

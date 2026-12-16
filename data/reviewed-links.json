@@ -1,0 +1,171 @@
+{
+  "cn-09591a25f2ba4930": {
+    "en": "me3-82",
+    "en_hash": "24f8801c7ae7ee0a403913d450ee840962a250390322cf4777d9070501334b1c",
+    "reason": "reviewed_reprint",
+    "zh_hash": "d92aab25d2977aa54b86f7e9d6911cdafb5618faabb02d1ffa4eaa722b31bbf4"
+  },
+  "cn-11afa9d979692ac3": {
+    "en": "sv6-148",
+    "en_hash": "274fc7b5cca149dc375a0e1cbe3e1cdff543121f16aa61fbd821ad81e5c278fc",
+    "reason": "reviewed_reprint",
+    "zh_hash": "c65405b5ab9c6a61266dd7952bf993334f992fe137e440868d1ddbd25f367f29"
+  },
+  "cn-1ceade123d3e25e9": {
+    "en": "me3-80",
+    "en_hash": "29299261c8db4fe70d3ae55a707b81ba2475cb23fe61f94f3ace0c5f28d94b27",
+    "reason": "reviewed_reprint",
+    "zh_hash": "376fa967865bff1b69ad8babb8fd80e0243fb694ddbf8d1f3630cc017b1c3234"
+  },
+  "cn-2890c0c492881f75": {
+    "en": "sv8-169",
+    "en_hash": "32fdeb53858c08d26741232b97069dc54eca6c850e086659632fdbd364f7021b",
+    "reason": "reviewed_reprint",
+    "zh_hash": "992748d224a00fb7e3e9b9c08f5365567825744a71cc98416b6fd0eb7af0f2ac"
+  },
+  "cn-2b6b01e4fffbac60": {
+    "en": "zsv10pt5-79",
+    "en_hash": "e83c7959e52609223ecf891c53bf4ef745025ba8aab3e826443fa9d2eaab0610",
+    "reason": "reviewed_reprint",
+    "zh_hash": "99922aec047551354b5a4cfd6538fc78a3d8c45bd8a6251a60a7f106f2ef493a"
+  },
+  "cn-35bda650ce2b4316": {
+    "en": "me3-71",
+    "en_hash": "d7333eda48533be2c262917497cc88385ed9517a631c0dc6280c1d4bfdb6f1cf",
+    "reason": "reviewed_reprint",
+    "zh_hash": "0d4c94dc158b4376b1b217c2514321788400b81349db1e1156fd9ed7ad9d7d5a"
+  },
+  "cn-48ccbb87fac6142d": {
+    "en": "me1-125",
+    "en_hash": "aba2b9ae868026b0e33acec24942a2f9835e56d664fa1f2b065fc5bfc6c55963",
+    "reason": "reviewed_reprint",
+    "zh_hash": "488cd2e9d17d2077d444dad79e7e13c084a695ba8dd1eefbf5daea8ba4d0a643"
+  },
+  "cn-4afac6ec9a6797ef": {
+    "en": "rsv10pt5-85",
+    "en_hash": "bfa9dc2cb4a05eb7edaf90086d1b89da303e489d50c670fe20752ab7221ff8d1",
+    "reason": "reviewed_reprint",
+    "zh_hash": "a02df0b99a2def103effd561ed11826c83451dba1f07473323b41c6450cee941"
+  },
+  "cn-69910460cca5890a": {
+    "en": "me1-123",
+    "en_hash": "7704ac3af3bd9eee43cf9ba2eb7b13801f77ce5e56ff20a9bc56b9a64c04be8d",
+    "reason": "reviewed_reprint",
+    "zh_hash": "53ace1fb6d155d716a553fef2b2ab0d7ce48303bce79cb41d900419f456ee673"
+  },
+  "cn-6b5043ed4b9b0139": {
+    "en": "sv6-147",
+    "en_hash": "62f0a7bc41d22203502b0c5bf38359d4e8dd2cf8c6fd64931d3db3abab34402d",
+    "reason": "reviewed_reprint",
+    "zh_hash": "f18a0bc44fc801c49f8e760d5d7ca5eabff73da76124420b0660ab3750db3bcb"
+  },
+  "cn-7599fb689a0f76a2": {
+    "en": "sv5-62",
+    "en_hash": "bbc8d00d8e691dbcc7060b38a54a83116768998ad87d3a1c05cfa9463c547a8d",
+    "reason": "reviewed_spelling",
+    "same_region_as": "cn-2b25cfb749abd2eb",
+    "zh_hash": "b41c462305b844b0b79fb6fdf1ed890a63cfe831c37900ad531311314eb50fca"
+  },
+  "cn-83de3bf0c54b3765": {
+    "en": "sv7-129",
+    "en_hash": "e9cabe131499d93172128303eae1e4fb317e3e3b1d8bd03d56215c46bd4ac177",
+    "reason": "fossil_inline_text",
+    "zh_hash": "ea4d16b5e85f58fd92f8435a4c6f95092ef58ca2cca45042fe4e097a39cfe772"
+  },
+  "cn-8b39d635e23ea501": {
+    "en": "sv7-130",
+    "en_hash": "78c134092fafa5dd99d50f8d97b802758c4f166f2b5b44b39c9047edab68bbf9",
+    "reason": "fossil_inline_text",
+    "zh_hash": "9c861c1679023f94cc93404a525d6d71f5d815581fcf68f13d720a699892c4ef"
+  },
+  "cn-8eabc9c3009e1e1b": {
+    "en": "me1-130",
+    "en_hash": "5f890347dfa992f282cb5bd7a6094ef72ffe99865dd822b6e0f2aa464bb9980d",
+    "reason": "reviewed_reprint",
+    "zh_hash": "f3490805e6c01bdbd2e09ccd34cda84af96720042ba5058e761713ba1800b4ec"
+  },
+  "cn-92d9dcddd7db6063": {
+    "en": "me3-83",
+    "en_hash": "0a0ff888ef57ee6c322c03288d19026b0476c5dad9b16c9cebfa83b1586cbf24",
+    "reason": "reviewed_reprint",
+    "zh_hash": "62c2ab18c7e8fe762742c320233e20b04ea708e7b7ad14cd38349702af5ebb46"
+  },
+  "cn-9dc86b9572e878e9": {
+    "en": "me1-114",
+    "en_hash": "58a7d867f59fce2d782bbe5bca36fe3277ef96a36b6ae969d0355ffb2a5269f6",
+    "reason": "reviewed_reprint",
+    "zh_hash": "8451f75a6aaedad3746fcf05193f321ef2eed74aeb0a0b717f4da30558c5fe8e"
+  },
+  "cn-9ed11765361e5757": {
+    "en": "me1-115",
+    "en_hash": "4789c06066da3ffc5431866e6cc818da3da552afc8c49ac0cbcda0b2643d8bd3",
+    "reason": "reviewed_reprint",
+    "zh_hash": "4e35fa3a7c362617361fbf29c6ba9001b4ffb522bdd16edf69364c1f9afe2596"
+  },
+  "cn-a1aec2111e815077": {
+    "en": "rsv10pt5-82",
+    "en_hash": "07bc5dafc7da4ed5c69dab09fc2a455fd276af4c482696d504847b64708ff46e",
+    "reason": "reviewed_reprint",
+    "zh_hash": "6320ba49e487f058c2084360bb75bce2b8ce5ee29f8416b754bbb4e4a3b073dc"
+  },
+  "cn-a1daff3aaf29379a": {
+    "en": "sv10-164",
+    "en_hash": "0a9592a92ea6a1ce34a2620484d1582540a5a1c75a730f684cc394e7281a7dfc",
+    "reason": "reviewed_reprint",
+    "zh_hash": "80cc1ba44e017166474605dff5c11e1dbfd92f371558f4f1eac3e887442ebd61"
+  },
+  "cn-a7b18f586ef3a371": {
+    "en": "me3-76",
+    "en_hash": "da60eee0ca072961325b8121df51a64c7759c18d95d5049fb93cd9b08cc30e70",
+    "reason": "reviewed_reprint",
+    "zh_hash": "90ac953022a1b025147563a0cc15fde66b834635468b90116c8284ff20658a02"
+  },
+  "cn-b2b252a9742f5a9f": {
+    "en": "rsv10pt5-79",
+    "en_hash": "4e7cebc48eeaf66586894cddf9c146896f963f4009fe5371c9c5c9130360a16f",
+    "reason": "fossil_inline_text",
+    "zh_hash": "bbe33fb703089383ea5a9ad7ef7ddf3ed94b788c7c8bc649467711f269e15b5e"
+  },
+  "cn-c6f9c6148096134b": {
+    "en": "svp-190",
+    "en_hash": "1aab2088860dd49e0a2b919108435996d2709cf364d5a201162f310280da9f56",
+    "reason": "reviewed_reprint",
+    "zh_hash": "8c44072c032f21e1fdf3bf0c2f59ac1abc6b0955c2c46a18168803f381c4cac9"
+  },
+  "cn-d2ebce89d20c668a": {
+    "reason": "reviewed_spelling",
+    "same_region_as": "cn-1e6d1fbcda9e67b8",
+    "target_hash": "7939ef74a13912a64e609f26722ce127d619d88f48891fd2ffb2a215aff3bd1b",
+    "zh_hash": "ce02e1f58dab59af7a3d0c5770a4967f1e2eb0bd12cdcf8da488b64b98070a02"
+  },
+  "cn-d6319fc03c1a458c": {
+    "en": "me1-131",
+    "en_hash": "23fda58b2ee8daad592183aeba8a05d0b6078fd023d859b227741a91a0876cc4",
+    "reason": "reviewed_reprint",
+    "zh_hash": "e473f4c5cbf532d548379e7a9f38237b318f429c61246ee005c9e7d7559f9049"
+  },
+  "cn-d7d40fe93b039159": {
+    "en": "mep-28",
+    "en_hash": "5f98db928d67971bb26e7c12f0974a3da5dd513c7399c897140b0cac0f01f79c",
+    "reason": "reviewed_stadium",
+    "zh_hash": "3f8181b02ad05bf8de8344118500e0e4c65b8b1b062c5af2b47d9e64e8c39571"
+  },
+  "cn-e0aa7747c05004af": {
+    "en": "me3-72",
+    "en_hash": "a78cf514931331286043a3d8b21e4c682375fd4926e8ff81e4adbb14f159c441",
+    "reason": "reviewed_reprint",
+    "zh_hash": "a10d5c135230fbebd813189fa790150dc01a7b6d1d62719543afc31a4c68b766"
+  },
+  "cn-ec45fb3da2454b62": {
+    "en": "svp-150",
+    "en_hash": "4b378a427971b3bc6630b67405398f710876cd9238604dd776d8b657b9cb4296",
+    "reason": "reviewed_stadium",
+    "zh_hash": "4f187d4ae8598f8ca37a773ec1bb8c3618a2b953b06bf24bd75d1b566cafdef2"
+  },
+  "cn-ec83166b47a8e503": {
+    "en": "zsv10pt5-84",
+    "en_hash": "92c22ba52ec6ad057efd0af9b28358cc7a727fd52486743102f3fb6416e3dba0",
+    "reason": "reviewed_reprint",
+    "zh_hash": "92a889241ff6b67e4dc9dafae641d7494d334f602c920c4f7b7dd6219da9492a"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "complete": true,
+  "regions": {
+    "zh-CN": {
+      "categories": {
+        "energy": {
+          "eligible": 22,
+          "playable": 22
+        },
+        "pokemon": {
+          "eligible": 2189,
+          "playable": 2189
+        },
+        "trainer": {
+          "eligible": 261,
+          "playable": 261
+        }
+      },
+      "complete": true,
+      "eligible": 2472,
+      "missing": {},
+      "outside_environment": 1,
+      "playable": 2472,
+      "reasons": {},
+      "records": 2473,
+      "scope": {
+        "as_of": "2026-12-14",
+        "mode": "standard",
+        "region": "zh-CN"
+      }
+    },
+    "en": {
+      "categories": {
+        "energy": {
+          "eligible": 25,
+          "playable": 25
+        },
+        "pokemon": {
+          "eligible": 1919,
+          "playable": 1919
+        },
+        "trainer": {
+          "eligible": 243,
+          "playable": 243
+        }
+      },
+      "complete": true,
+      "eligible": 2187,
+      "missing": {},
+      "outside_environment": 0,
+      "playable": 2187,
+      "reasons": {},
+      "records": 2187,
+      "scope": {
+        "as_of": "2026-12-14",
+        "mode": "standard",
+        "region": "en"
+      }
+    }
+  },
+  "unique": {
+    "eligible": 3170,
+    "playable_in_any_eligible_region": 3170,
+    "playable_in_every_eligible_region": 3170
+  },
+  "shared": {
+    "eligible_in_both": 1489,
+    "playable_in_both": 1489,
+    "only_playable_in_zh": [],
+    "only_playable_in_en": []
+  }
+}

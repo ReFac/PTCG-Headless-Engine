@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "region": "zh-CN",
+  "label": "Experimental multi-unit activation gate",
+  "ability_gates": {
+    "cn-483294932e2f25ed": [
+      {"count": {"zone": "field", "filter": {"element": "Lightning"}}, "min": 2},
+      {"count": {"zone": "field", "measure": "distinct_names"}, "min": 2}
+    ]
+  }
+}

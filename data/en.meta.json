@@ -1,0 +1,72 @@
+{
+  "as_of": "2026-12-14",
+  "format": "Play! Pokémon Standard",
+  "language": "en",
+  "regulation_marks": [
+    "H",
+    "I",
+    "J"
+  ],
+  "promo_max_numbers": {
+    "svp": 225,
+    "mep": 118
+  },
+  "expansions": {
+    "sv5": "Temporal Forces",
+    "sv6": "Twilight Masquerade",
+    "sv6pt5": "Shrouded Fable",
+    "sv7": "Stellar Crown",
+    "sv8": "Surging Sparks",
+    "sv8pt5": "Prismatic Evolutions",
+    "sv9": "Journey Together",
+    "sv10": "Destined Rivals",
+    "zsv10pt5": "Black Bolt",
+    "rsv10pt5": "White Flare",
+    "me1": "Mega Evolution",
+    "me2": "Phantasmal Flames",
+    "me2pt5": "Ascended Heroes",
+    "me3": "Perfect Order",
+    "me4": "Chaos Rising",
+    "me5": "Pitch Black",
+    "me55": "30th Celebration",
+    "me6": "Delta Reign"
+  },
+  "set_codes": {
+    "sv5": "TEF",
+    "sv6": "TWM",
+    "sv6pt5": "SFA",
+    "sv7": "SCR",
+    "sv8": "SSP",
+    "sv8pt5": "PRE",
+    "sv9": "JTG",
+    "sv10": "DRI",
+    "zsv10pt5": "BLK",
+    "rsv10pt5": "WHT",
+    "me1": "MEG",
+    "me2": "PFL",
+    "me2pt5": "ASC",
+    "me3": "POR",
+    "me4": "CRI",
+    "me5": "PBL",
+    "me55": "30C",
+    "me6": "DLR",
+    "sve": "SVE",
+    "svp": "SVP",
+    "mep": "MEP"
+  },
+  "cards": 2187,
+  "categories": {
+    "energy": 25,
+    "pokemon": 1919,
+    "trainer": 243
+  },
+  "printings": 3400,
+  "sha256": "8587878f98c7c2886b5260689051bc364e30318038a0c953410105f3ea0fc72d",
+  "sources": [
+    "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/sets/en.json",
+    "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/cards/en/",
+    "https://limitlesstcg.com/cards",
+    "https://api.tcgdex.net/v2/en/cards",
+    "https://codeload.github.com/tcgdex/cards-database/tar.gz/refs/heads/master"
+  ]
+}

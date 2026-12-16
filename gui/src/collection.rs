@@ -1,0 +1,870 @@
+use super::*;
+use card_face::Tiles;
+use gpui::{Div, Stateful, div, relative, rgba};
+
+const PAGE_SIZE: usize = 18;
+
+#[derive(Clone, Copy)]
+pub(super) enum EditorPane {
+    Catalog,
+    Draft,
+}
+
+struct EditorCard {
+    from: EditorPane,
+    id: usize,
+}
+
+impl EditorPane {
+    // Use the same element for click and drag so a cancelled drag does not open
+    // the card inspector. The quantity buttons stay outside this hitbox.
+    pub(super) fn details(self, id: usize, width: f32, cx: &mut Cx) -> Stateful<Div> {
+        let desktop = cx.entity();
+        hit(cx, Cmd::Detail(id))
+            .cursor_grab()
+            .on_drag(EditorCard { from: self, id }, move |card, offset, _, cx| {
+                drag_preview(cx, &desktop, Some(card.id), width, offset)
+            })
+    }
+
+    fn command(self, card: &EditorCard) -> Option<Cmd> {
+        match (card.from, self) {
+            (Self::Catalog, Self::Draft) => Some(Cmd::Add(card.id)),
+            (Self::Draft, Self::Catalog) => Some(Cmd::Remove(card.id)),
+            _ => None,
+        }
+    }
+
+    fn panel(self, cx: &Cx) -> Div {
+        let desktop = cx.entity();
+        panel()
+            .drag_over::<EditorCard>(move |style, card, _, cx| {
+                let Some(cmd) = self.command(card) else {
+                    return style;
+                };
+                if let Cmd::Add(i) = cmd {
+                    let app = desktop.read(cx);
+                    // Preview the same copy and deck limits as the + button.
+                    if decks::add(app.lib.c, &mut app.draft.clone(), i).is_err() {
+                        return style.border_color(rgb(DANGER)).bg(rgb(0xffede6));
+                    }
+                }
+                style.border_color(rgb(TEAL)).bg(rgb(MINT))
+            })
+            .on_drop(cx.listener(move |app, card: &EditorCard, win, cx| {
+                if let Some(cmd) = self.command(card) {
+                    app.dispatch(cmd, win, cx)
+                }
+            }))
+    }
+}
+
+fn side_name(human: bool, side: usize) -> &'static str {
+    match (human, side) {
+        (true, 0) => "玩家",
+        (true, _) => "AI 对手",
+        (_, 0) => "AI 一",
+        _ => "AI 二",
+    }
+}
+
+impl Desktop {
+    fn composition(&self, deck: &Deck) -> Div {
+        let counts = self.lib.index.totals(deck);
+        let total: usize = counts.iter().sum();
+        let mut bar = row()
+            .w_full()
+            .h(px(6.))
+            .rounded_full()
+            .overflow_hidden()
+            .bg(rgb(EDGE));
+        let mut legend = row().gap(px(13.));
+        for (g, count) in GROUPS.into_iter().zip(counts) {
+            let color = group_color(g);
+            if count > 0 {
+                bar = bar.child(
+                    div()
+                        .h_full()
+                        .w(relative(count as f32 / 60.))
+                        .bg(rgb(color)),
+                )
+            }
+            legend = legend.child(
+                row()
+                    .gap(px(5.))
+                    .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
+                    .child(label(format!("{}  {count}", g.name()), 12., SLATE)),
+            );
+        }
+        col()
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(bar)
+            .child(legend.child(spacer()).child(bold(
+                format!("{total} / 60"),
+                13.,
+                if total == 60 { TEAL } else { MUTED },
+            )))
+    }
+
+    fn layout_choice(&self, cx: &mut Cx) -> Div {
+        row()
+            .p(px(3.))
+            .bg(rgb(BG))
+            .rounded(px(9.))
+            .flex_shrink_0()
+            .child(option(cx, "卡面", Cmd::Grid(true), self.grid))
+            .child(option(cx, "列表", Cmd::Grid(false), !self.grid))
+    }
+    fn card_grid(&self, cards: &[(usize, usize)], area: f32, mode: Tiles, cx: &mut Cx) -> Div {
+        let gap = 10.;
+        let columns = ((area + gap) / 140.).floor().max(1.) as usize;
+        let width = ((area + gap) / columns as f32 - gap).floor().min(186.);
+        let mut grid = col().gap(px(gap)).flex_shrink_0().py(px(5.));
+        for (row_idx, chunk) in cards.chunks(columns).enumerate() {
+            let mut line = row().gap(px(gap)).flex_shrink_0();
+            for (col_idx, &(i, count)) in chunk.iter().enumerate() {
+                line = line.child(
+                    div()
+                        .id(("tile", row_idx * columns + col_idx))
+                        .child(self.lib.face(i).tile(i, width, count, mode, cx)),
+                );
+            }
+            grid = grid.child(line);
+        }
+        grid
+    }
+    fn card_line(
+        &self,
+        i: usize,
+        n: usize,
+        editor: Option<EditorPane>,
+        seat: Option<usize>,
+        cx: &mut Cx,
+    ) -> impl IntoElement {
+        let edit = editor.is_some();
+        let library = matches!(editor, Some(EditorPane::Catalog));
+        let card = &self.lib.c.cards[i];
+        let ix = &self.lib.index;
+        let mut line = row()
+            .id(("card-line", i))
+            .w_full()
+            .h(px(45.))
+            .flex_shrink_0()
+            .gap(px(6.))
+            .border_b_1()
+            .border_color(rgb(0xeff3f7))
+            .hover(|s| s.bg(rgb(0xf8fafc)));
+        let details = match editor {
+            Some(pane) => pane.details(i, 90., cx),
+            None => hit(cx, Cmd::Detail(i)),
+        }
+        .flex()
+        .items_center()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .gap(px(10.))
+        .child(self.lib.face(i).thumbnail())
+        .child(
+            col()
+                .flex_1()
+                .child(bold(&card.name, 14., INK).truncate())
+                .when(edit && !library, |d| {
+                    d.child(label(ix.printing(i), 11., MUTED).truncate())
+                }),
+        )
+        .when(library || !edit, |d| {
+            d.child(label(ix.printing(i), 11., MUTED).whitespace_nowrap())
+        })
+        .child(
+            label(ix.subtype(i), 12., MUTED)
+                .whitespace_nowrap()
+                .min_w(px(32.))
+                .text_right(),
+        );
+        line = line.child(details);
+        if !library && self.lib.c.versions(i).len() > 1 {
+            line = line.child(
+                button(cx, "换图", Cmd::Prints(seat, i), Tone::Selected)
+                    .h(px(24.))
+                    .px(px(5.)),
+            );
+        }
+        if edit && !library {
+            line = line.child(
+                button(cx, "−", Cmd::Remove(i), Tone::Plain)
+                    .size(px(27.))
+                    .px_0(),
+            );
+        }
+        if n > 0 || !library {
+            line = line.child(
+                bold(
+                    if edit {
+                        n.to_string()
+                    } else {
+                        format!("× {n}")
+                    },
+                    14.,
+                    INK,
+                )
+                .w(px(if edit { 22. } else { 44. }))
+                .text_center(),
+            );
+        }
+        if edit {
+            line = line.child(
+                button(cx, "＋", Cmd::Add(i), Tone::Selected)
+                    .size(px(27.))
+                    .px_0(),
+            );
+        }
+        line
+    }
+    fn deck_list(
+        &self,
+        deck: &Deck,
+        key: String,
+        area: Option<(usize, f32)>,
+        cx: &mut Cx,
+    ) -> impl IntoElement {
+        let edit = area.is_none();
+        let mut body = scroll(key).px(px(15.)).pb(px(14.));
+        if deck.is_empty() {
+            return body.child(
+                col()
+                    .py(px(46.))
+                    .items_center()
+                    .gap_2()
+                    .child(bold("还没有卡牌", 16., SLATE))
+                    .child(label("从卡牌库拖入卡牌，或点击 ＋ 添加", 13., MUTED)),
+            );
+        }
+        let ix = &self.lib.index;
+        let order = if edit {
+            self.arrangement
+        } else {
+            Arrangement::Category
+        };
+        for decks::DeckGroup { name, cards } in ix.groups(deck, order) {
+            let Some(&(first, _)) = cards.first() else {
+                continue;
+            };
+            let accent = match order {
+                Arrangement::Set => TEAL,
+                Arrangement::Element if !ix.element(first).is_empty() => element_color(name),
+                _ => group_color(ix.group(first)),
+            };
+            let total: usize = cards.iter().map(|(_, n)| n).sum();
+            body = body.child(
+                row()
+                    .flex_shrink_0()
+                    .mt(px(11.))
+                    .mb(px(3.))
+                    .gap(px(8.))
+                    .child(div().w(px(3.)).h(px(14.)).rounded_full().bg(rgb(accent)))
+                    .child(bold(name, 13., SLATE))
+                    .child(label(format!("{total} 张"), 12., MUTED)),
+            );
+            if let Some((seat, space)) = area.filter(|_| self.grid) {
+                body = body.child(self.card_grid(&cards, space, Tiles::Deck(seat), cx));
+            } else {
+                for (i, n) in cards {
+                    body = body.child(self.card_line(
+                        i,
+                        n,
+                        edit.then_some(EditorPane::Draft),
+                        area.map(|(seat, _)| seat),
+                        cx,
+                    ));
+                }
+            }
+        }
+        body
+    }
+
+    fn side_panel(&self, side: usize, area: f32, cx: &mut Cx) -> impl IntoElement {
+        let id = self.lib.selected[side];
+        let d = &self.lib.entries[id];
+        let (accent, soft) = colors(side);
+        let is_player = self.human && side == 0;
+        let mut controls = row().gap(px(6.));
+        if is_player {
+            controls = controls.child(tag("手动操作", accent, WHITE));
+        } else {
+            for (i, (_, name)) in POLICIES.iter().enumerate() {
+                let selected = self.policy[side] == i;
+                controls = controls.child(
+                    hit(cx, Cmd::SelectPolicy(side, i))
+                        .rounded(px(7.))
+                        .px(px(11.))
+                        .py(px(6.))
+                        .bg(rgb(if selected { WHITE } else { soft }))
+                        .hover(|s| s.bg(rgb(WHITE)))
+                        .child(bold(name, 13., if selected { accent } else { MUTED })),
+                );
+            }
+        }
+        let head = row()
+            .px(px(20.))
+            .h(px(66.))
+            .flex_shrink_0()
+            .gap(px(12.))
+            .bg(rgb(soft))
+            .child(marker(if side == 0 { "01" } else { "02" }, accent).size(px(33.)))
+            .child(bold(side_name(self.human, side), 17., INK))
+            .child(spacer())
+            .child(controls);
+        let summary = col()
+            .px(px(20.))
+            .py(px(16.))
+            .gap(px(14.))
+            .flex_shrink_0()
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(bold(&d.name, 20., INK).truncate().flex_1())
+                    .child(button(
+                        cx,
+                        "编辑",
+                        Cmd::Switch(Switch::Lineup(side)),
+                        Tone::Plain,
+                    ))
+                    .child(button(cx, "更换卡组", Cmd::Pick(side), Tone::Outline)),
+            )
+            .child(self.composition(&self.lib.lineups[side]))
+            .border_b_1()
+            .border_color(rgb(EDGE));
+        panel()
+            .id(("side", side))
+            .flex_1()
+            .h_full()
+            .child(head)
+            .child(summary)
+            .child(self.deck_list(
+                &self.lib.lineups[side],
+                format!("lineup-{side}-{id}-{}", self.grid),
+                Some((side, area)),
+                cx,
+            ))
+    }
+
+    pub(super) fn setup(&self, width: f32, cx: &mut Cx) -> impl IntoElement {
+        let area = (width - 72.) * 0.5 - 34.;
+        let toolbar = row()
+            .flex_shrink_0()
+            .gap(px(11.))
+            .child(bold("对战准备", 25., INK))
+            .child(
+                row()
+                    .ml(px(12.))
+                    .border_1()
+                    .border_color(rgb(EDGE))
+                    .bg(rgb(WHITE))
+                    .rounded(px(10.))
+                    .p(px(4.))
+                    .child(option(cx, "人机对战", Cmd::Mode(true), self.human))
+                    .child(option(cx, "AI 观战", Cmd::Mode(false), !self.human)),
+            )
+            .child(spacer())
+            .child(self.layout_choice(cx))
+            .child(label("随机种子", 13., SLATE))
+            .child(
+                div()
+                    .w(px(123.))
+                    .child(input(&self.seed).disabled(self.modal.is_some())),
+            )
+            .child(button(cx, "换一个", Cmd::Seed, Tone::Outline))
+            .child(
+                button(
+                    cx,
+                    if self.human {
+                        "开始对战  →"
+                    } else {
+                        "开始观战  →"
+                    },
+                    Cmd::Start,
+                    Tone::Primary,
+                )
+                .px(px(24.))
+                .ml(px(6.))
+                .h(px(42.)),
+            );
+        col()
+            .flex_1()
+            .p(px(26.))
+            .gap(px(21.))
+            .child(toolbar)
+            .child(
+                row()
+                    .flex_1()
+                    .min_h_0()
+                    .gap(px(20.))
+                    .child(self.side_panel(0, area, cx))
+                    .child(self.side_panel(1, area, cx)),
+            )
+            .child(
+                row()
+                    .flex_shrink_0()
+                    .gap(px(10.))
+                    .child(div().size(px(8.)).bg(rgb(TEAL)).rounded_full())
+                    .child(label(
+                        format!(
+                            "本地卡库   {} 个印刷版本   /   {} 副卡组",
+                            self.lib.c.cards.len(),
+                            self.lib.entries.len()
+                        ),
+                        13.,
+                        MUTED,
+                    ))
+                    .child(spacer())
+                    .child(label("点击卡牌查看详情", 13., MUTED)),
+            )
+    }
+
+    fn chooser(&self, side: Option<usize>, cx: &mut Cx) -> impl IntoElement {
+        let filter = if side.is_some() {
+            &self.picker_filter
+        } else {
+            &self.filter
+        };
+        let q = filter.read(cx).value().trim().to_lowercase();
+        let selected = side.map(|s| self.lib.selected[s]).or(self.draft_base);
+        let mut rows = scroll(format!("picker-{side:?}-{q}"))
+            .px(px(9.))
+            .pb(px(12.));
+        let mut any = false;
+        for custom in [true, false] {
+            let mut heading = false;
+            for (i, d) in self
+                .lib
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.custom == custom && d.name.to_lowercase().contains(&q))
+            {
+                if !heading {
+                    rows = rows.child(
+                        bold(
+                            if custom {
+                                "自定义"
+                            } else {
+                                "预设与赛事"
+                            },
+                            12.,
+                            MUTED,
+                        )
+                        .flex_shrink_0()
+                        .px(px(9.))
+                        .py(px(9.)),
+                    );
+                    heading = true;
+                }
+                any = true;
+                let cmd = side.map_or(Cmd::Switch(Switch::Draft(Some(i))), |s| Cmd::Choose(s, i));
+                let active = Some(i) == selected;
+                rows = rows.child(
+                    hit(cx, cmd)
+                        .flex()
+                        .items_center()
+                        .flex_shrink_0()
+                        .gap(px(8.))
+                        .p(px(10.))
+                        .rounded(px(7.))
+                        .when(active, |d| d.bg(rgb(MINT)))
+                        .hover(|s| s.bg(rgb(0xe9f3f7)))
+                        .child(
+                            bold(d.name.as_str(), 13., if active { TEAL } else { INK })
+                                .truncate()
+                                .flex_1(),
+                        )
+                        .when(side.is_some(), |r| {
+                            let [a, b, c] = self.lib.index.totals(&d.deck);
+                            r.child(label(
+                                format!("宝可梦 {a}   训练家 {b}   能量 {c}"),
+                                12.,
+                                MUTED,
+                            ))
+                        })
+                        .when(active, |r| r.child(bold("✓", 14., TEAL))),
+                );
+            }
+        }
+        rows.when(!any, |r| r.child(label("没有匹配的卡组", 13., MUTED).p_3()))
+    }
+
+    fn browse_cards(&self, area: f32, cx: &mut Cx) -> impl IntoElement {
+        let input_text = self.query.read(cx).value();
+        let ids =
+            self.lib
+                .index
+                .search_filtered(&input_text, self.group, self.element, self.subtype);
+        let pages = ids.len().div_ceil(PAGE_SIZE).max(1);
+        let n = self.page_no.min(pages - 1);
+        let mut body = scroll(format!(
+            "catalog-{n}-{:?}-{:?}-{:?}-{input_text}-{}",
+            self.group, self.subtype, self.element, self.grid
+        ));
+        let cards = ids
+            .iter()
+            .skip(n * PAGE_SIZE)
+            .take(PAGE_SIZE)
+            .map(|&i| {
+                let count = self
+                    .draft
+                    .get(self.lib.c.deck_key(i))
+                    .copied()
+                    .unwrap_or_default();
+                (i, count)
+            })
+            .collect::<Vec<_>>();
+        if self.grid {
+            body = body.child(self.card_grid(&cards, area, Tiles::Catalog, cx));
+        } else {
+            for (i, count) in cards {
+                body = body.child(self.card_line(i, count, Some(EditorPane::Catalog), None, cx));
+            }
+        }
+        if ids.is_empty() {
+            body = body.child(label("没有匹配的卡牌，请更换关键词或分类", 14., MUTED).py_5())
+        }
+        let mut groups = row().gap(px(5.)).flex_shrink_0().child(option(
+            cx,
+            "全部",
+            Cmd::Group(None),
+            self.group.is_none(),
+        ));
+        for g in GROUPS {
+            groups = groups.child(option(
+                cx,
+                g.name(),
+                Cmd::Group(Some(g)),
+                self.group == Some(g),
+            ));
+        }
+        let mut types = row().flex_shrink_0().gap(px(4.)).flex_wrap();
+        if self.group == Some(Group::Trainer) || self.group == Some(Group::Energy) {
+            let fields: &[&str] = if self.group == Some(Group::Trainer) {
+                &["物品", "支援者", "道具", "竞技场"]
+            } else {
+                &["基本能量", "特殊能量"]
+            };
+            for &s in fields {
+                let active = self.subtype == Some(s);
+                types = types.child(option(cx, s, Cmd::Type((!active).then_some(s)), active));
+            }
+        } else {
+            types = types
+                .child(option(cx, "属性", Cmd::Element(None), self.element.is_none()).px(px(7.)));
+            for e in SYMBOLS {
+                let active = self.element == Some(e);
+                let color = element_color(e);
+                types = types.child(
+                    hit(cx, Cmd::Element((!active).then_some(e)))
+                        // An active element and the reset button both clear the filter.
+                        .id(e)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(7.))
+                        .w(px(if e == "无色" { 39. } else { 29. }))
+                        .h(px(29.))
+                        .bg(rgb(if active { color } else { BG }))
+                        .hover(|s| s.bg(rgb(0xdce6f1)))
+                        .child(bold(e, 12., if active { WHITE } else { color })),
+                );
+            }
+        }
+        let footer = row()
+            .flex_shrink_0()
+            .gap(px(8.))
+            .child(label(format!("{} 个印刷版本", ids.len()), 12., MUTED))
+            .child(spacer())
+            .child(button(cx, "上一页", Cmd::Browse(n.saturating_sub(1)), Tone::Plain).id("prev"))
+            .child(label(format!("{} / {pages}", n + 1), 12., SLATE))
+            .child(
+                button(
+                    cx,
+                    "下一页",
+                    Cmd::Browse((n + 1).min(pages - 1)),
+                    Tone::Plain,
+                )
+                .id("next"),
+            );
+        EditorPane::Catalog
+            .panel(cx)
+            .flex_1()
+            .h_full()
+            .gap(px(11.))
+            .p(px(15.))
+            .child(
+                row()
+                    .flex_shrink_0()
+                    .child(bold("卡牌库", 17., INK))
+                    .child(label("拖到右侧添加", 12., MUTED).ml(px(10.)))
+                    .child(spacer())
+                    .child(self.layout_choice(cx)),
+            )
+            .child(input(&self.query).disabled(self.modal.is_some()))
+            .child(groups)
+            .child(types)
+            .child(body)
+            .child(footer)
+    }
+    pub(super) fn editor(&self, width: f32, cx: &mut Cx) -> impl IntoElement {
+        let draft_width = ((width - 40.) * 0.315).clamp(351., 470.);
+        let area = width - 40. - 30. - 206. - draft_width - 34.;
+        let left = panel()
+            .h_full()
+            .w(px(206.))
+            .flex_shrink_0()
+            .child(
+                col()
+                    .p(px(14.))
+                    .gap(px(12.))
+                    .flex_shrink_0()
+                    .child(bold("我的卡组", 17., INK))
+                    .child(button(
+                        cx,
+                        "＋  新建卡组",
+                        Cmd::Switch(Switch::Draft(None)),
+                        Tone::Primary,
+                    ))
+                    .child(input(&self.filter).disabled(self.modal.is_some())),
+            )
+            .child(self.chooser(None, cx));
+        let valid = decks::validate(self.lib.c, &self.draft);
+        let dirty = self.dirty(cx);
+        let mut footer = col()
+            .px(px(16.))
+            .py(px(12.))
+            .gap(px(8.))
+            .flex_shrink_0()
+            .border_t_1()
+            .border_color(rgb(EDGE));
+        if !dirty && self.draft_base.is_some() {
+            footer = footer.child(
+                row()
+                    .gap(px(9.))
+                    .child(button(cx, "设为左侧卡组", Cmd::UseDraft(0), Tone::Selected).flex_1())
+                    .child(button(cx, "设为右侧卡组", Cmd::UseDraft(1), Tone::Selected).flex_1()),
+            );
+        } else {
+            footer = footer.child(label(
+                valid.as_ref().err().map_or("符合标准赛制", String::as_str),
+                13.,
+                if valid.is_ok() { TEAL } else { MUTED },
+            ));
+        }
+        let mut arrangement = row().gap(px(6.)).child(label("分组", 12., MUTED));
+        for (key, title) in [
+            (Arrangement::Category, "类别"),
+            (Arrangement::Element, "属性"),
+            (Arrangement::Set, "系列"),
+        ] {
+            arrangement = arrangement
+                .child(option(cx, title, Cmd::Arrange(key), self.arrangement == key).h(px(27.)));
+        }
+        let draft = EditorPane::Draft
+            .panel(cx)
+            .h_full()
+            .w(px(draft_width))
+            .flex_shrink_0()
+            .child(
+                col()
+                    .p(px(15.))
+                    .gap(px(11.))
+                    .border_b_1()
+                    .border_color(rgb(EDGE))
+                    .flex_shrink_0()
+                    .child(
+                        row()
+                            .child(bold("当前卡组", 17., INK))
+                            .child(label("拖回卡牌库移除", 12., MUTED).ml(px(10.)))
+                            .child(spacer())
+                            .when(dirty, |d| d.child(label("未保存", 12., MUTED).mr_2()))
+                            .child(button(cx, "保存", Cmd::Save, Tone::Primary)),
+                    )
+                    .child(input(&self.name).disabled(self.modal.is_some()))
+                    .child(self.composition(&self.draft))
+                    .child(arrangement),
+            )
+            .child(self.deck_list(
+                &self.draft,
+                format!("draft-{:?}-{:?}", self.draft_base, self.arrangement),
+                None,
+                cx,
+            ))
+            .child(footer);
+        row()
+            .flex_1()
+            .min_h_0()
+            .gap(px(15.))
+            .p(px(20.))
+            .child(left)
+            .child(self.browse_cards(area, cx))
+            .child(draft)
+    }
+
+    pub(super) fn overlay(&self, modal: &Modal, win: &Window, cx: &mut Cx) -> impl IntoElement {
+        let is_zone = matches!(modal, Modal::Cards(..) | Modal::Prints(..));
+        let versions = match modal {
+            Modal::Prints(_, id) => self.lib.c.versions(*id).len(),
+            _ => 0,
+        };
+        let zone_width = if versions == 2 { 456. } else { 660. };
+        let height = if (1..=3).contains(&versions) {
+            434.
+        } else {
+            640.
+        };
+        let (title, body, large) = match modal {
+            Modal::Prints(side, from) => (
+                format!("选择卡图  ·  {}", self.lib.c.cards[*from].name),
+                self.print_picker(*side, *from, cx).into_any_element(),
+                true,
+            ),
+            Modal::Pick(side) => (
+                format!("选择卡组  ·  {}", side_name(self.human, *side)),
+                col()
+                    .flex_1()
+                    .child(div().px_5().pb_2().child(input(&self.picker_filter)))
+                    .child(self.chooser(Some(*side), cx))
+                    .into_any_element(),
+                true,
+            ),
+            Modal::Detail(i, parent) => {
+                return self.lib.face(*i).zoom(
+                    f32::from(win.viewport_size().height),
+                    parent.is_some(),
+                    cx,
+                );
+            }
+            Modal::Cards(name, groups) => {
+                let mut items = scroll("visible-cards").px_5().pb_4();
+                if groups.is_empty() {
+                    items = items.child(label("这里还没有卡牌", 14., MUTED));
+                }
+                for (index, (heading, cards)) in groups.iter().enumerate() {
+                    let mut section = col().id(("section", index)).flex_shrink_0();
+                    if !heading.is_empty() {
+                        section = section.child(bold(heading, 13., TEAL).py_2());
+                    }
+                    let numbered = cards
+                        .iter()
+                        .enumerate()
+                        .map(|(n, &i)| (i, n + 1))
+                        .collect::<Vec<_>>();
+                    section =
+                        section.child(self.card_grid(&numbered, zone_width - 46., Tiles::Zone, cx));
+                    items = items.child(section);
+                }
+                (name.clone(), items.into_any_element(), true)
+            }
+            Modal::Drop { frame, actions } => (
+                "选择操作".to_string(),
+                self.drop_actions(*frame, actions, cx).into_any_element(),
+                false,
+            ),
+            Modal::Confirm(what) => {
+                let target;
+                let (title, detail, yes) = match what {
+                    Confirmation::Discard(_) => (
+                        "放弃未保存的更改？",
+                        "切换后，当前卡组的草稿将被替换。",
+                        "放弃更改",
+                    ),
+                    Confirmation::Leave => (
+                        "离开对局？",
+                        "本局的对战进度与逐步回看记录会被清除。",
+                        "离开",
+                    ),
+                    Confirmation::Concede => (
+                        "确认认输？",
+                        "认输后将结束本局，仍可回看已发生的动作。",
+                        "确认认输",
+                    ),
+                    Confirmation::Replace(index) => {
+                        target = format!(
+                            "保存后将替换自定义卡组「{}」。",
+                            self.lib.entries[*index].name
+                        );
+                        ("覆盖同名卡组？", target.as_str(), "确认覆盖")
+                    }
+                };
+                (
+                    title.to_owned(),
+                    col()
+                        .px_6()
+                        .pb_5()
+                        .gap_5()
+                        .child(label(detail, 14., SLATE).whitespace_normal())
+                        .child(
+                            row()
+                                .justify_end()
+                                .gap_2()
+                                .child(button(cx, "取消", Cmd::Close, Tone::Outline).id("cancel"))
+                                .child(button(cx, yes, Cmd::Confirm(*what), Tone::Red)),
+                        )
+                        .into_any_element(),
+                    false,
+                )
+            }
+        };
+        div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(rgba(0x0e1b3075))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                panel()
+                    .id("modal")
+                    .shadow_lg()
+                    .w(px(if is_zone {
+                        zone_width
+                    } else if large {
+                        555.
+                    } else {
+                        418.
+                    }))
+                    .when(large, |d| {
+                        d.h(px((f32::from(win.viewport_size().height) - 90.).min(height)))
+                    })
+                    .child(
+                        row()
+                            .px_5()
+                            .py_4()
+                            .gap_2()
+                            .flex_shrink_0()
+                            .child(bold(title, 18., INK).truncate().flex_1())
+                            .child(button(cx, "关闭", Cmd::Close, Tone::Plain)),
+                    )
+                    .child(body),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cmd, EditorCard, EditorPane::*};
+
+    #[test]
+    fn dragging_between_editor_panes_uses_the_exact_card_and_ignores_same_pane_drops() {
+        let catalog = EditorCard {
+            from: Catalog,
+            id: 23,
+        };
+        let draft = EditorCard {
+            from: Draft,
+            id: 47,
+        };
+        assert!(matches!(Draft.command(&catalog), Some(Cmd::Add(23))));
+        assert!(matches!(Catalog.command(&draft), Some(Cmd::Remove(47))));
+        assert!(Catalog.command(&catalog).is_none());
+        assert!(Draft.command(&draft).is_none());
+    }
+}

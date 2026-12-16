@@ -1,0 +1,323 @@
+id	canonical_id	name	category	previous_reason	previous_fields	as_of	state
+me1-10	card:me1-10	Meganium	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-101	card:me1-101	Latios	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-104	card:me1-104	Mega Kangaskhan ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-105	card:me1-105	Delibird	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-106	card:me1-106	Miltank	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-112	card:me1-112	Bewear	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-113	card:me1-113	Acerola's Mischief	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-116	card:me1-116	Fighting Gong	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-117	card:me1-117	Forest of Vitality	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-118	card:me1-118	Iron Defender	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-12	card:me1-12	Celebi	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-120	card:me1-120	Lt. Surge's Bargain	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-121	card:me1-121	Mega Signal	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-122	card:me1-122	Mystery Garden	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-124	card:me1-124	Premium Power Pro	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-126	card:me1-126	Repel	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-127	card:me1-127	Risky Ruins	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-128	card:me1-128	Strange Timepiece	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-129	card:me1-129	Surfing Beach	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-132	card:me1-132	Wally's Compassion	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me1-15	card:me1-15	Shiftry	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-17	card:me1-17	Ninjask	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-20	card:me1-20	Ninetales	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-24	card:me1-24	Pyroar	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-25	card:me1-25	Volcanion	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-28	card:me1-28	Cinderace	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me1-3	card:me1-3	Mega Venusaur ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-31	card:me1-31	Chi-Yu	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-34	card:me1-34	Kyogre	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-36	card:me1-36	Mega Abomasnow ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-38	card:me1-38	Clawitzer	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-41	card:me1-41	Inteleon	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-43	card:me1-43	Frosmoth	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-47	card:me1-47	Magnezone	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-50	card:me1-50	Mega Manectric ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-51	card:me1-51	Pachirisu	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-55	card:me1-55	Kadabra	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-56	card:me1-56	Alakazam	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me1-60	card:me1-60	Mega Gardevoir ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-61	card:me1-61	Shedinja	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-63	card:me1-63	Grumpig	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-64	card:me1-64	Xerneas	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-66	card:me1-66	Houndstone	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-7	card:me1-7	Tangrowth	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-73	card:me1-73	Hariyama	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-77	card:me1-77	Mega Lucario ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-80	card:me1-80	Marshadow	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-85	card:me1-85	Crawdaunt	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-86	card:me1-86	Mega Absol ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me1-87	card:me1-87	Spiritomb	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-92	card:me1-92	Grafaiai	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-94	card:me1-94	Mega Mawile ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-95	card:me1-95	Dialga	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me1-97	card:me1-97	Tinkatuff	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me1-98	card:me1-98	Tinkaton	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me1-99	card:me1-99	Gholdengo	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-10	card:me2-10	Lokix	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2-13	card:me2-13	Mega Charizard X ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-18	card:me2-18	Oricorio ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-2	card:me2-2	Gloom	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-20	card:me2-20	Ceruledge	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-22	card:me2-22	Dewgong	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-25	card:me2-25	Mamoswine	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-29	card:me2-29	Rotom ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-3	card:me2-3	Vileplume	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2-34	card:me2-34	Pawmot	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-36	card:me2-36	Mismagius ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2-4	card:me2-4	Mega Heracross ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-40	card:me2-40	Meloetta	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-41	card:me2-41	Mega Diancie ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-46	card:me2-46	Bramblin	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-48	card:me2-48	Paldean Tauros	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-53	card:me2-53	Flygon	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-56	card:me2-56	Mega Gengar ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2-58	card:me2-58	Honchkrow	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2-59	card:me2-59	Sableye	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-62	card:me2-62	Seviper	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-68	card:me2-68	Toxtricity	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-69	card:me2-69	Eternatus	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2-7	card:me2-7	Ludicolo	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-70	card:me2-70	Empoleon ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-72	card:me2-72	Bronzong	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2-78	card:me2-78	Aipom	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-79	card:me2-79	Ambipom	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2-8	card:me2-8	Genesect	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-80	card:me2-80	Smeargle	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2-82	card:me2-82	Linoone	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2-85	card:me2-85	Battle Cage	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-86	card:me2-86	Blowtorch	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-87	card:me2-87	Dawn	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-88	card:me2-88	Dizzying Valley	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-89	card:me2-89	Firebreather	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-90	card:me2-90	Grimsley's Move	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-91	card:me2-91	Jumbo Ice Cream	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2-94	card:me2-94	Wondrous Patch	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2pt5-100	card:me2pt5-100	Team Rocket's Diglett	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-101	card:me2pt5-101	Team Rocket's Dugtrio	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-104	card:me2pt5-104	Medicham	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-116	card:me2pt5-116	Mega Hawlucha ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2pt5-117	card:me2pt5-117	Carbink	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-12	card:me2pt5-12	Silcoon	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-120	card:me2pt5-120	Coalossal	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-122	card:me2pt5-122	Okidogi	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2pt5-127	card:me2pt5-127	Team Rocket's Honchkrow	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-13	card:me2pt5-13	Beautifly	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2pt5-135	card:me2pt5-135	Mega Scrafty ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-143	card:me2pt5-143	Pecharunt	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2pt5-145	card:me2pt5-145	Registeel ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-148	card:me2pt5-148	Kingambit	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-149	card:me2pt5-149	Togedemaru ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2pt5-15	card:me2pt5-15	Dustox	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-152	card:me2pt5-152	Mega Dragonite ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-164	card:me2pt5-164	Larry's Dudunsparce ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-170	card:me2pt5-170	Larry's Staraptor	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me2pt5-172	card:me2pt5-172	Mega Audino ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-175	card:me2pt5-175	Larry's Komala	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2pt5-182	card:me2pt5-182	Anthea & Concordia	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2pt5-185	card:me2pt5-185	Canari	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2pt5-197	card:me2pt5-197	Nighttime Mine	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me2pt5-22	card:me2pt5-22	Mega Charizard Y ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-28	card:me2pt5-28	Camerupt	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-3	card:me2pt5-3	Erika's Vileplume ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-48	card:me2pt5-48	Regice ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me2pt5-50	card:me2pt5-50	N's Vanillish	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2pt5-51	card:me2pt5-51	N's Vanilluxe	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-53	card:me2pt5-53	Frosmoth	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2pt5-56	card:me2pt5-56	Raichu	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me2pt5-61	card:me2pt5-61	Mega Eelektross ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me2pt5-62	card:me2pt5-62	Stunfisk	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-64	card:me2pt5-64	Heliolisk	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me2pt5-67	card:me2pt5-67	Tapu Koko	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-7	card:me2pt5-7	Erika's Tangela	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-78	card:me2pt5-78	Team Rocket's Exeggutor	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-84	card:me2pt5-84	Azumarill ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me2pt5-86	card:me2pt5-86	Mismagius	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-92	card:me2pt5-92	Rotom	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-96	card:me2pt5-96	Hop's Trevenant	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me2pt5-98	card:me2pt5-98	Spectrier	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-11	card:me3-11	Dartrix	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-12	card:me3-12	Decidueye ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me3-14	card:me3-14	Talonflame	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me3-16	card:me3-16	Salazzle ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me3-17	card:me3-17	Turtonator	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me3-19	card:me3-19	Dewgong	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me3-21	card:me3-21	Mega Starmie ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-22	card:me3-22	Lapras ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-23	card:me3-23	Amaura	pokemon	unreachable_evolution	evolves_from/Antique Sail Fossil	2026-12-14	playable
+me3-24	card:me3-24	Aurorus	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me3-25	card:me3-25	Volcanion	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-29	card:me3-29	Dedenne	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-3	card:me3-3	Shaymin	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-31	card:me3-31	Mega Clefable ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me3-32	card:me3-32	Mawile	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-36	card:me3-36	Aromatisse	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me3-40	card:me3-40	Hippowdon	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-44	card:me3-44	Tyrunt	pokemon	unreachable_evolution	evolves_from/Antique Jaw Fossil	2026-12-14	playable
+me3-45	card:me3-45	Tyrantrum	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me3-47	card:me3-47	Mega Zygarde ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-49	card:me3-49	Haunter	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-50	card:me3-50	Gengar	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me3-52	card:me3-52	Drapion	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-53	card:me3-53	Yveltal ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-55	card:me3-55	Mega Skarmory ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-57	card:me3-57	Doublade	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-58	card:me3-58	Aegislash	pokemon	unreachable_evolution	evolves_from/Doublade	2026-12-14	playable
+me3-6	card:me3-6	Serperior	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me3-61	card:me3-61	Raticate	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me3-62	card:me3-62	Meowth ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me3-63	card:me3-63	Snorlax	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-66	card:me3-66	Fletchling	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-67	card:me3-67	Furfrou	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me3-68	card:me3-68	Antique Jaw Fossil	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-69	card:me3-69	Antique Sail Fossil	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-70	card:me3-70	Core Memory	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-73	card:me3-73	Energy Swatter	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-74	card:me3-74	Hole-Digging Shovel	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-75	card:me3-75	Jacinthe	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-77	card:me3-77	Lumiose City	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-78	card:me3-78	Lumiose Galette	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-79	card:me3-79	Naveen	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-84	card:me3-84	Rosa's Encouragement	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-85	card:me3-85	Tarragon	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me3-9	card:me3-9	Vivillon	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-10	card:me4-10	Ho-Oh	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me4-13	card:me4-13	Delphox	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-17	card:me4-17	Octillery	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-18	card:me4-18	Delibird	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-19	card:me4-19	Keldeo	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me4-22	card:me4-22	Mega Greninja ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me4-24	card:me4-24	Avalugg	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-26	card:me4-26	Golisopod	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-29	card:me4-29	Ampharos	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-30	card:me4-30	Emolga	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me4-32	card:me4-32	Deoxys	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-33	card:me4-33	Deoxys	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-35	card:me4-35	Mega Floette ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me4-36	card:me4-36	Espurr	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-37	card:me4-37	Meowstic	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-38	card:me4-38	Phantump	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-39	card:me4-39	Trevenant	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-43	card:me4-43	Sudowoodo	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-45	card:me4-45	Donphan	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-47	card:me4-47	Claydol	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-51	card:me4-51	Crobat	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-52	card:me4-52	Qwilfish	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-61	card:me4-61	Metagross	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me4-63	card:me4-63	Ferrothorn	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-64	card:me4-64	Cobalion ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-65	card:me4-65	Mega Dragalge ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me4-68	card:me4-68	Goodra	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-69	card:me4-69	Tauros	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-7	card:me4-7	Chesnaught	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-71	card:me4-71	Watchog	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me4-73	card:me4-73	Cinccino ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me4-74	card:me4-74	Adversity Policy	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-75	card:me4-75	Ange Floette	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-76	card:me4-76	AZ's Tranquility	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-77	card:me4-77	Emma	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-78	card:me4-78	Great Haul Net	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-79	card:me4-79	Philippe	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-80	card:me4-80	Prism Tower	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-81	card:me4-81	Roxie's Performance	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-82	card:me4-82	Special Red Card	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-83	card:me4-83	Transformation Tome	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me4-9	card:me4-9	Ninetales	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-1	card:me5-1	Tropius	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-12	card:me5-12	Armarouge	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-14	card:me5-14	Seaking	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-17	card:me5-17	Relicanth	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-20	card:me5-20	Primarina	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me5-24	card:me5-24	Manectric	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-26	card:me5-26	Vikavolt	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-28	card:me5-28	Miraidon	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me5-29	card:me5-29	Slowpoke	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-31	card:me5-31	Mega Slowbro ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-32	card:me5-32	Jynx	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-33	card:me5-33	Shuppet	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me5-34	card:me5-34	Banette	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me5-35	card:me5-35	Spiritomb	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-37	card:me5-37	Lampent	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-38	card:me5-38	Mega Chandelure ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me5-39	card:me5-39	Dhelmise	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-4	card:me5-4	Lurantis ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-41	card:me5-41	Annihilape	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me5-44	card:me5-44	Cranidos	pokemon	unreachable_evolution	evolves_from/Antique Skull Fossil	2026-12-14	playable
+me5-45	card:me5-45	Rampardos ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me5-48	card:me5-48	Mega Darkrai ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-5	card:me5-5	Poltchageist	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me5-50	card:me5-50	Mandibuzz	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-52	card:me5-52	Malamar	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-54	card:me5-54	Thievul	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-56	card:me5-56	Zarude	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-58	card:me5-58	Mabosstiff	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-59	card:me5-59	Chi-Yu	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-6	card:me5-6	Sinistcha	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me5-60	card:me5-60	Skarmory	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-61	card:me5-61	Shieldon	pokemon	unreachable_evolution	evolves_from/Antique Armor Fossil	2026-12-14	playable
+me5-62	card:me5-62	Bastiodon	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me5-64	card:me5-64	Bronzong	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-65	card:me5-65	Mega Excadrill ex	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-67	card:me5-67	Trumbeak	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-68	card:me5-68	Toucannon	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me5-7	card:me5-7	Heatran	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me5-70	card:me5-70	Silvally	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me5-71	card:me5-71	Bombirdier	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-72	card:me5-72	Antique Armor Fossil	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-73	card:me5-73	Antique Skull Fossil	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-74	card:me5-74	Backtrack Badge	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-75	card:me5-75	Dark Bell	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-76	card:me5-76	Fossil Quarry	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-77	card:me5-77	Gladion's Final Battle	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-78	card:me5-78	Gwynn	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-79	card:me5-79	Jett	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-8	card:me5-8	Mega Delphox ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me5-80	card:me5-80	Misty's Vitality	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-81	card:me5-81	Rust Syndicate Grunt	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-82	card:me5-82	Tremendous Bomb	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me5-9	card:me5-9	Sizzlipede	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me6-100	card:me6-100	Mega Rayquaza Cap	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-101	card:me6-101	Tasty Rice Ball	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-102	card:me6-102	Tate & Liza's Training	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-103	card:me6-103	Zinnia's Trust	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-14	card:me6-14	Meowscarada ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-17	card:me6-17	Arboliva	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-2	card:me6-2	Surskit	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-21	card:me6-21	Magmortar	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-23	card:me6-23	Heat Rotom ex	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-25	card:me6-25	Mantine	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-26	card:me6-26	Kyogre	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me6-28	card:me6-28	Jellicent	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-3	card:me6-3	Masquerain	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me6-31	card:me6-31	Electivire	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me6-33	card:me6-33	Raikou ex	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me6-35	card:me6-35	Thundurus	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-41	card:me6-41	Kilowattrel	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-45	card:me6-45	Giratina	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-47	card:me6-47	Mega Golurk ex	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-48	card:me6-48	Enamorus	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-52	card:me6-52	Steelix	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-53	card:me6-53	Groudon	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me6-54	card:me6-54	Landorus	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-57	card:me6-57	Nidoqueen	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-58	card:me6-58	Spinarak	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me6-59	card:me6-59	Ariados	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-6	card:me6-6	Combee	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me6-60	card:me6-60	Sableye	pokemon	unsupported_effect_or_shape	attacks/0,attacks/1	2026-12-14	playable
+me6-7	card:me6-7	Vespiquen	pokemon	unreachable_evolution	evolves_from/Combee	2026-12-14	playable
+me6-71	card:me6-71	Zarude	pokemon	unsupported_effect_or_shape	attacks/1	2026-12-14	playable
+me6-79	card:me6-79	Delibird	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-80	card:me6-80	Azurill	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-82	card:me6-82	Altaria	pokemon	unsupported_effect_or_shape	abilities	2026-12-14	playable
+me6-83	card:me6-83	Kecleon	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable
+me6-84	card:me6-84	Mega Rayquaza ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me6-85	card:me6-85	Tornadus	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me6-88	card:me6-88	Talonflame ex	pokemon	unsupported_effect_or_shape	abilities,attacks/0	2026-12-14	playable
+me6-89	card:me6-89	Aarune	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-90	card:me6-90	Adventure Lantern	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-93	card:me6-93	Grisham	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-94	card:me6-94	Legendary Pyroduct	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-96	card:me6-96	Legendary Summit	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+me6-98	card:me6-98	Legendary Trench	trainer	unsupported_effect_or_shape	rules	2026-12-14	playable
+mep-19	card:mep-19	Whimsicott	pokemon	unsupported_effect_or_shape	attacks/0	2026-12-14	playable

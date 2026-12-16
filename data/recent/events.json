@@ -1,0 +1,14 @@
+{
+  "as_of": "2026-12-14",
+  "source": "https://tcg.mik.moe/api/v3/",
+  "tournament_id": 3859,
+  "event": "2026福州超级赛 - 公开组正赛",
+  "date": "2026-12-06",
+  "announcement": "https://www.pokemon.cn/tcg/event/24745.html",
+  "regulation_marks": "GHIJ",
+  "deck_count": 32,
+  "distinct_deck_ids": 29,
+  "archetypes": 10,
+  "distinct_printings": 159,
+  "sha256": "197a784b2e476b5c7af8d4077de0aba16bbb65226516fb48a46afa924a32bd24"
+}

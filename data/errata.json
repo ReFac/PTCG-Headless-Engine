@@ -1,0 +1,70 @@
+{
+  "cn-30366f9727843189": {
+    "before": "4660050a477d7e97ce775a2130877b13e6a16044f17ff213d0b7f12f24600762",
+    "fields": {
+      "attacks": [
+        {
+          "cost": [
+            "火"
+          ],
+          "damage": "30",
+          "name": "火花",
+          "text": "选择这只宝可梦身上附着的1个能量，放于弃牌区。"
+        }
+      ],
+      "text": "【火】 火花 30 选择这只宝可梦身上附着的1个能量，放于弃牌区。"
+    },
+    "source": "https://pennysleeve.app/sets/zh-hans/30th-anniversary-chinese-promos/002"
+  },
+  "me55-56": {
+    "before": "7add23d560649c02f5ebf6f9240fe859a314cc729d4663ba91e6009db26ce332",
+    "fields": {
+      "attacks": [
+        {
+          "cost": [
+            "Lightning",
+            "Colorless"
+          ],
+          "damage": "50",
+          "name": "Slash",
+          "text": ""
+        },
+        {
+          "cost": [
+            "Lightning",
+            "Colorless",
+            "Colorless"
+          ],
+          "damage": "80+",
+          "name": "Nitro Thunder",
+          "text": "If this Pokémon has any Fire Energy attached, this attack does 80 more damage."
+        }
+      ],
+      "text": "[Lightning][Colorless] Slash 50\n[Lightning][Colorless][Colorless] Nitro Thunder 80+ If this Pokémon has any Fire Energy attached, this attack does 80 more damage."
+    },
+    "source": "https://tcg.directory/card/716456/zekrom"
+  },
+  "me6-90": {
+    "before": "b4a47643912e7d941959dafbcb4bac86132bc3904eea8ed4554e89b343382471",
+    "fields": {
+      "subtypes": [
+        "Item"
+      ]
+    },
+    "source": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/me06/126/"
+  },
+  "sv8pt5-28": {
+    "before": "698c72be97dada8e003582d5366e0e14ef62a896e2a8a6850c920c8835fdf1a6",
+    "fields": {
+      "rules": [
+        "When your Pokémon ex is Knocked Out, your opponent takes 2 Prize cards."
+      ],
+      "subtypes": [
+        "Basic",
+        "ex"
+      ],
+      "text": "When your Pokémon ex is Knocked Out, your opponent takes 2 Prize cards.\n[Colorless] Tail Whap 30\n[Lightning][Lightning][Colorless] Thunder 220 This Pokémon also does 30 damage to itself."
+    },
+    "source": "https://limitlesstcg.com/cards/PRE/28"
+  }
+}

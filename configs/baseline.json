@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "label": "Mainland GHIJ lab baseline",
+  "region": "zh-CN",
+  "marks": ["G", "H", "I", "J"],
+  "banned_ids": [],
+  "limits": {},
+  "modifiers": []
+}

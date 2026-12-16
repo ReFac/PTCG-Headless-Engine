@@ -1,0 +1,32 @@
+{
+  "as_of": "2026-12-14",
+  "format": "中国大陆标准赛制",
+  "language": "zh-CN",
+  "regulation_marks": [
+    "G",
+    "H",
+    "I",
+    "J"
+  ],
+  "cards": 2475,
+  "categories": {
+    "pokemon": 2191,
+    "trainer": 262,
+    "energy": 22
+  },
+  "printings": 5986,
+  "english_links": 2470,
+  "review": [
+    "cn-297fdf265acad143",
+    "cn-b11299cd91ac13c2",
+    "cn-c1a976cb977ff100"
+  ],
+  "sha256": "6c689d9a1cc6a6f81d32d143c46d34514c94a61c96960f26f804cb1a7aec8988",
+  "upstream_sha256": "d411c84e3fe6ca37a10bbedebc92e63494b8f7f6ce22ff3794d00b5aa80480e4",
+  "sources": [
+    "https://www.pokemon.cn/tcg-rules-regulation",
+    "https://raw.githubusercontent.com/duanxr/PTCG-CHS-Datasets/main/ptcg_chs_infos.json",
+    "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/",
+    "https://tcg.mik.moe/api/v3/card/"
+  ]
+}

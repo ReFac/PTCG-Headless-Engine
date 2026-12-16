@@ -1,0 +1,332 @@
+//! Each frame contains only the observation available to its viewer.
+use super::{Battle, Route, Source, Target};
+use serde_json::Value;
+
+#[derive(serde::Serialize)]
+pub struct Frame {
+    pub view: Value,
+    pub labels: Vec<String>,
+    pub selected: Option<usize>,
+}
+pub struct Timeline<'a> {
+    game: Battle<'a>,
+    routes: Vec<Route>,
+    frames: Vec<Frame>,
+    cursor: usize,
+}
+
+impl<'a> Timeline<'a> {
+    pub fn open(game: Battle<'a>) -> Self {
+        let mut s = Self {
+            game,
+            routes: vec![],
+            frames: vec![],
+            cursor: 0,
+        };
+        s.record();
+        s
+    }
+    fn record(&mut self) {
+        self.cursor = self.frames.len();
+        let (labels, routes) = self.game.decisions();
+        self.routes = routes;
+        self.frames.push(Frame {
+            view: self.game.view(),
+            labels,
+            selected: None,
+        });
+    }
+    pub fn battle(&self) -> &Battle<'a> {
+        &self.game
+    }
+    pub fn live(&self) -> bool {
+        self.cursor == self.latest()
+    }
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+    pub fn latest(&self) -> usize {
+        self.frames.len() - 1
+    }
+    pub fn seek(&mut self, index: usize) {
+        self.cursor = index.min(self.latest());
+    }
+    pub fn frame(&self) -> &Frame {
+        &self.frames[self.cursor]
+    }
+    pub fn can_advance(&self) -> bool {
+        !self.live() || (!self.game.human_turn() && !self.game.ended())
+    }
+    pub fn step(&mut self, choice: Option<usize>) -> Result<(), String> {
+        if !self.live() {
+            if choice.is_some() {
+                return Err("回看时无法提交动作".into());
+            }
+            self.cursor += 1;
+        } else {
+            self.frames[self.cursor].selected = self.game.step(choice)?;
+            self.record();
+        }
+        Ok(())
+    }
+    pub fn concede(&mut self) -> Result<(), String> {
+        if !self.live() {
+            return Err("请先回到实时对局".into());
+        }
+        self.game.concede()?;
+        self.record();
+        Ok(())
+    }
+    pub fn routes(&self) -> &[Route] {
+        if self.live() && self.game.human_turn() {
+            &self.routes
+        } else {
+            &[]
+        }
+    }
+    pub fn can_drag(&self, source: Source) -> bool {
+        self.routes().iter().any(|r| r.source == source)
+    }
+    pub fn choices(
+        &self,
+        frame: usize,
+        source: Source,
+        target: Target,
+    ) -> impl Iterator<Item = usize> + '_ {
+        self.routes().iter().filter_map(move |r| {
+            (frame == self.cursor && r.source == source && r.target == target).then_some(r.action)
+        })
+    }
+}
+
+pub type Inspection = (String, Vec<(String, Vec<usize>)>);
+fn num(v: &Value) -> usize {
+    v.as_u64().unwrap_or(0) as usize
+}
+fn list(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+fn ids(v: &Value) -> Vec<usize> {
+    list(v)
+        .iter()
+        .filter_map(|i| i.as_u64().map(|i| i as usize))
+        .collect()
+}
+/// The inspector always receives the visible frame, including during review.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Zone {
+    Discard(usize),
+    Public(usize),
+    Prizes(usize),
+    Unit(usize, usize),
+    Hand,
+    Visible,
+    Inspect,
+    Search,
+}
+
+const PUBLIC_FIELDS: [(&str, &str); 4] = [
+    ("revealed_top", "公开的牌库顶"),
+    ("public_picks", "公开检索记录"),
+    ("revealed_returns", "公开返回记录"),
+    ("judge_reveal", "裁判公开的卡牌"),
+];
+
+impl Zone {
+    pub fn has_public(board: &Value) -> bool {
+        !list(&board["reveals"]).is_empty()
+            || PUBLIC_FIELDS
+                .iter()
+                .any(|(key, _)| !list(&board[*key]).is_empty())
+    }
+
+    pub fn open(self, v: &Value) -> Inspection {
+        let mut groups = Vec::new();
+        let mut add = |title: &str, cards: Vec<usize>| {
+            if !cards.is_empty() {
+                groups.push((title.to_owned(), cards))
+            }
+        };
+        let title = match self {
+            Self::Discard(seat) => {
+                add("", ids(&v["boards"][seat]["discard"]));
+                format!("0{}  ·  弃牌区", seat + 1)
+            }
+            Self::Public(seat) => {
+                let board = &v["boards"][seat];
+                for (key, title) in PUBLIC_FIELDS {
+                    add(title, ids(&board[key]));
+                }
+                for (index, hand) in list(&board["reveals"]).iter().enumerate() {
+                    add(&format!("第 {} 次重抽前的手牌", index + 1), ids(hand));
+                }
+                format!("0{}  ·  公开记录", seat + 1)
+            }
+            Self::Prizes(seat) => {
+                for card in list(&v["boards"][seat]["face_up_prizes"]) {
+                    add(
+                        &format!("第 {} 张奖赏卡", num(&card[0]) + 1),
+                        vec![num(&card[1])],
+                    );
+                }
+                "明置奖赏卡".into()
+            }
+            Self::Unit(seat, slot) => {
+                let unit = &v["boards"][seat]["field"][slot];
+                add("宝可梦与进化叠牌", ids(&unit["stack"]));
+                add("附着能量", ids(&unit["energy"]));
+                let mut tools = ids(&unit["extra_tools"]);
+                if let Some(t) = unit["tool"].as_u64() {
+                    tools.insert(0, t as usize)
+                }
+                add("宝可梦道具", tools);
+                "进化叠牌与附着卡".into()
+            }
+            Self::Hand => {
+                add("", ids(&v["hand"]));
+                format!("0{}  ·  手牌", num(&v["viewer"]) + 1)
+            }
+            Self::Visible => {
+                add("", ids(&v["visible_top"]));
+                "可查看的卡牌".into()
+            }
+            Self::Inspect => {
+                add("", ids(&v["inspected_hand"]));
+                "检视的手牌".into()
+            }
+            Self::Search => {
+                add("", ids(&v["searchable"]));
+                "正在检索".into()
+            }
+        };
+        (title, groups)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{client::fixtures::fixture, policy::Policy};
+
+    fn session(player: bool) -> Timeline<'static> {
+        let (c, decks) = fixture("zh-CN");
+        let game = Battle::new(
+            c,
+            decks,
+            [(!player).then_some(Policy::Greedy), Some(Policy::Random)],
+            42,
+        )
+        .unwrap();
+        Timeline::open(game)
+    }
+
+    #[test]
+    fn hand_gallery_keeps_the_viewers_card_order_and_duplicates() {
+        let view = serde_json::json!({"viewer":0,"actor":1,"hand":[2,8,2],"searchable":[10]});
+        let (name, groups) = Zone::Hand.open(&view);
+        assert!(name.contains("01"));
+        assert_eq!(groups, vec![(String::new(), vec![2, 8, 2])]);
+    }
+
+    #[test]
+    fn public_inspector_lists_only_revealed_cards_and_prize_slots() {
+        let view = serde_json::json!({"boards":[{},{
+            "hand_count":7,"prize_count":6,"reveals":[[2,3],[4]],
+            "public_picks":[7],"face_up_prizes":[[4,9]]
+        }],"hand":[8],"searchable":[10]});
+        assert!(!Zone::has_public(&view["boards"][0]));
+        assert!(Zone::has_public(&view["boards"][1]));
+        let (_, groups) = Zone::Public(1).open(&view);
+        assert_eq!(groups.len(), 3);
+        assert_eq!(
+            groups
+                .into_iter()
+                .flat_map(|(_, ids)| ids)
+                .collect::<Vec<_>>(),
+            [7, 2, 3, 4]
+        );
+        let (_, prizes) = Zone::Prizes(1).open(&view);
+        assert_eq!(prizes, vec![("第 5 张奖赏卡".to_string(), vec![9])]);
+    }
+
+    #[test]
+    fn review_reuses_observations_and_does_not_resubmit_moves() {
+        let mut s = session(false);
+        for _ in 0..12 {
+            s.step(None).unwrap();
+        }
+        let latest = s.game.view();
+        let log = s.game.log().to_owned();
+        s.cursor = 0;
+        assert!(s.step(Some(0)).is_err());
+        for index in 0..12 {
+            assert_eq!(s.cursor, index);
+            let frame = s.frame();
+            assert!(frame.selected.is_some_and(|i| i < frame.labels.len()));
+            s.step(None).unwrap();
+        }
+        assert!(s.live());
+        assert_eq!(s.game.log(), log);
+        assert_eq!(s.frame().view, latest);
+        assert_eq!(s.game.view(), latest);
+        s.step(None).unwrap();
+        assert_eq!(s.frames.len(), 14);
+    }
+
+    #[test]
+    fn review_never_exposes_private_bot_action_ids_or_plays_for_a_human() {
+        let mut s = session(true);
+        while s.can_advance() {
+            let i = s.cursor;
+            s.step(None).unwrap();
+            assert_eq!(s.frames[i].selected, None);
+            assert!(s.frames[i].labels.is_empty());
+        }
+        assert!(s.game.human_turn());
+        assert!(s.step(None).is_err());
+        let i = s.cursor;
+        s.step(Some(0)).unwrap();
+        assert_eq!(s.frames[i].selected, Some(0));
+        s.cursor = i;
+        assert!(s.step(Some(0)).is_err());
+        s.step(None).unwrap();
+        assert_eq!(s.cursor, i + 1);
+    }
+
+    #[test]
+    fn only_the_live_player_can_drop_and_only_on_the_current_frame() {
+        let mut s = session(true);
+        while s.can_advance() {
+            s.step(None).unwrap();
+        }
+        let frame = s.cursor();
+        let first = s.routes()[0];
+        assert_eq!(first.target, Target::Active(0));
+        assert_eq!(
+            s.choices(frame, first.source, first.target)
+                .collect::<Vec<_>>(),
+            [first.action]
+        );
+        assert!(s
+            .choices(frame, first.source, Target::Bench)
+            .next()
+            .is_none());
+        s.step(Some(first.action)).unwrap();
+        let next = s.routes()[0];
+        assert!(s.choices(frame, next.source, next.target).next().is_none());
+        assert!(s.can_drag(next.source));
+        s.seek(frame);
+        assert!(s.routes().is_empty());
+        assert!(!s.can_drag(first.source));
+        assert!(s
+            .choices(frame, first.source, first.target)
+            .next()
+            .is_none());
+        let mut spectator = session(false);
+        for _ in 0..12 {
+            assert!(spectator.routes().is_empty());
+            spectator.step(None).unwrap();
+        }
+    }
+}

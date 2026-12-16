@@ -1,0 +1,40 @@
+{
+  "cn-297fdf265acad143": {
+    "fingerprint": "063b7118c4ccb27d",
+    "fields": [
+      "attacks[0].cost"
+    ],
+    "printings": [
+      "30thP-017"
+    ],
+    "sources": [
+      "https://pennysleeve.app/sets/zh-hans/30th-anniversary-chinese-promos/017"
+    ]
+  },
+  "cn-b11299cd91ac13c2": {
+    "fingerprint": "208cf7cf71bd1c61",
+    "fields": [
+      "weaknesses"
+    ],
+    "printings": [
+      "SVP-120"
+    ],
+    "sources": [
+      "https://pennysleeve.app/sets/zh-hans/sv-chinese-promos/120"
+    ]
+  },
+  "cn-c1a976cb977ff100": {
+    "fingerprint": "19ea0a490e0767f5",
+    "fields": [
+      "resistances"
+    ],
+    "printings": [
+      "SVP-046",
+      "SVP-049"
+    ],
+    "sources": [
+      "https://pennysleeve.app/sets/zh-hans/sv-chinese-promos/046",
+      "https://pennysleeve.app/sets/zh-hans/sv-chinese-promos/049"
+    ]
+  }
+}

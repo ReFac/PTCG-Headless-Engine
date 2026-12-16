@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "label": "Experimental scenario, custom synergies",
+  "region": "zh-CN",
+  "marks": ["G", "H", "I", "J"],
+  "modifiers": [
+    {
+      "key": "mixed_bench",
+      "op": "colorless_discount",
+      "amount": 1,
+      "when": [
+        {"count": {"zone": "bench", "measure": "distinct_types"}, "min": 2},
+        {"count": {"zone": "field", "filter": {"has_power": true}}, "min": 2}
+      ]
+    },
+    {
+      "key": "draw_and_play",
+      "op": "attack_bonus",
+      "amount": 10,
+      "cap": 30,
+      "when": [
+        {"count": {"zone": "drawn", "filter": {"category": "pokemon"}}},
+        {"count": {"zone": "played", "filter": {"category": "item"}}}
+      ],
+      "per": {"zone": "bench", "filter": {"category": "basic"}}
+    },
+    {
+      "key": "pressure",
+      "op": "attack_bonus",
+      "amount": 10,
+      "cap": 40,
+      "per": {"zone": "active", "measure": "damage_counters", "side": "opponent"}
+    },
+    {
+      "key": "endurance",
+      "op": "checkup_heal",
+      "amount": 10,
+      "when": [
+        {"count": {"zone": "active", "measure": "damage_counters"}, "min": 4},
+        {"count": {"zone": "bench", "filter": {"category": "evolution"}}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+[package]
+name = "ptcg-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Local GPUI desktop client for PrizeSix"
+
+[dependencies]
+cardlab = { package = "ptcg-headless", path = ".." }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui-component = "1.0.0"
+rand = "0.8.5"
+serde_json = "1"
+
+[profile.dev]
+debug = 0

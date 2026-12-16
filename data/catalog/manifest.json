@@ -1,0 +1,128 @@
+{
+  "version": 2,
+  "sources": {
+    "zh-CN": {
+      "as_of": "2026-12-14",
+      "records": 2475,
+      "printings": 5986,
+      "marks": [
+        "G",
+        "H",
+        "I",
+        "J"
+      ],
+      "checksum": "c29defb78f723043",
+      "sha256": "6c689d9a1cc6a6f81d32d143c46d34514c94a61c96960f26f804cb1a7aec8988"
+    },
+    "en": {
+      "as_of": "2026-12-14",
+      "records": 2187,
+      "printings": 3400,
+      "marks": [
+        "H",
+        "I",
+        "J"
+      ],
+      "checksum": "c6c849a3c1d8ce33",
+      "sha256": "8587878f98c7c2886b5260689051bc364e30318038a0c953410105f3ea0fc72d"
+    }
+  },
+  "checksums": {
+    "cards": "b7f75062a5b73d5f",
+    "printings": "e2295356323b0894"
+  },
+  "identities": 3170,
+  "inputs": {
+    "reviewed-links.json": "ced92b23ad7748a8",
+    "errata.json": "c6027049e44792af",
+    "zh-CN.meta.json": "53a75a601b49adfe",
+    "en.meta.json": "77e45e83f1b7537e",
+    "releases/zh-CN.json": "1d7575264d56fd95",
+    "releases/en.json": "5f547aea7f475f71",
+    "sets/zh-CN/index.json": "164c609ee0265288",
+    "sets/en/index.json": "cdb79607520b0cba"
+  },
+  "bilingual": 1490,
+  "records": 4662,
+  "printings": 9386,
+  "dates": {
+    "zh-CN": {
+      "release_date": 5982,
+      "legal_from": 5982
+    },
+    "en": {
+      "release_date": 3394,
+      "legal_from": 3163
+    }
+  },
+  "match_counts": {
+    "printing_and_structure": 1456,
+    "reviewed_reprint": 21,
+    "basic_energy_type": 8,
+    "fossil_inline_text": 3,
+    "reviewed_stadium": 2,
+    "reviewed_spelling": 2
+  },
+  "review": [
+    {
+      "id": "cn-297fdf265acad143",
+      "reason": "review_fields",
+      "candidate": "mep-59",
+      "fields": [
+        "attacks[0].cost"
+      ]
+    },
+    {
+      "id": "cn-4f6bd6a305065228",
+      "candidates": [
+        "me55-116",
+        "me6-78"
+      ],
+      "reason": "similar_stats_only"
+    },
+    {
+      "id": "cn-5806e49128596e03",
+      "candidates": [
+        "me6-81"
+      ],
+      "reason": "similar_stats_only"
+    },
+    {
+      "id": "cn-b11299cd91ac13c2",
+      "reason": "review_fields",
+      "candidate": null,
+      "fields": [
+        "weaknesses"
+      ]
+    },
+    {
+      "id": "cn-b24f6d5a45b0025a",
+      "candidates": [
+        "me55-37"
+      ],
+      "reason": "similar_stats_only"
+    },
+    {
+      "id": "cn-c1a976cb977ff100",
+      "reason": "review_fields",
+      "candidate": null,
+      "fields": [
+        "resistances"
+      ]
+    },
+    {
+      "id": "cn-ce21aa7d0c097284",
+      "candidates": [
+        "sv6pt5-50"
+      ],
+      "reason": "similar_stats_only"
+    },
+    {
+      "id": "cn-fdb871f2d06ea3cd",
+      "candidates": [
+        "me6-86"
+      ],
+      "reason": "similar_stats_only"
+    }
+  ]
+}
