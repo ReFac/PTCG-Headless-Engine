@@ -133,7 +133,7 @@ pub(super) struct ArtMods {
     packs: Vec<Pack>,
     active: Option<usize>,
     backs: Vec<Back>,
-    active_back: Option<usize>,
+    active_back: [Option<usize>; 2],
     cache: Rc<RefCell<Cache>>,
 }
 
@@ -175,7 +175,24 @@ impl ArtMods {
                 })
             })
             .collect();
-        let active_back = backs.iter().position(|back| back.name == saved.trim());
+        let sleeve_dir = personal.join(BACKS);
+        // Treat an old single choice (including an explicit blank) as applying
+        // to both seats. New installations start with contrasting sleeves.
+        let saved = saved.trim().to_owned();
+        let choices = fs::read(sleeve_dir.join("seats.json"))
+            .ok()
+            .and_then(|v| serde_json::from_slice::<[String; 2]>(&v).ok())
+            .unwrap_or_else(|| {
+                let second = if !sleeve_dir.join(ACTIVE).exists()
+                    && backs.iter().any(|b| b.name == "Polar Tide")
+                {
+                    "Polar Tide".to_owned()
+                } else {
+                    saved.clone()
+                };
+                [saved, second]
+            });
+        let active_back = choices.map(|name| backs.iter().position(|back| back.name == name));
         Self {
             styles: Styles::load(bundled, personal),
             packs,
@@ -195,7 +212,9 @@ impl ArtMods {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.active.is_some() || self.active_back.is_some() || self.styles.enabled()
+        self.active.is_some()
+            || self.active_back.iter().any(Option::is_some)
+            || self.styles.enabled()
     }
 
     pub(super) fn choose(&mut self, root: &Path, choice: Option<usize>) -> Result<(), String> {
@@ -208,13 +227,28 @@ impl ArtMods {
         Ok(())
     }
 
-    pub(super) fn choose_back(&mut self, root: &Path, choice: Option<usize>) -> Result<(), String> {
+    fn back_name(&self, seat: usize) -> &str {
+        self.active_back[seat].map_or(tr("原版卡背"), |n| &self.backs[n].name)
+    }
+    pub(super) fn choose_back(
+        &mut self,
+        root: &Path,
+        seat: usize,
+        choice: Option<usize>,
+    ) -> Result<(), String> {
         let name = match choice {
             Some(i) => &self.backs.get(i).ok_or("卡背包已变更，请刷新")?.name,
             None => "",
         };
-        ArtTab::Backs.save(root, name)?;
-        self.active_back = choice;
+        let mut names = self
+            .active_back
+            .map(|n| n.map_or("", |i| self.backs[i].name.as_str()));
+        *names.get_mut(seat).ok_or("Invalid seat")? = name;
+        let dir = user_root(root).join(BACKS);
+        fs::create_dir_all(&dir)
+            .and_then(|_| fs::write(dir.join("seats.json"), serde_json::to_vec(&names)?))
+            .map_err(|e| e.to_string())?;
+        self.active_back[seat] = choice;
         Ok(())
     }
 
@@ -371,7 +405,7 @@ impl Desktop {
         table::card_back(
             width,
             seat,
-            self.art.back_photo(self.art.active_back, width),
+            self.art.back_photo(self.art.active_back[seat], width),
         )
     }
 
@@ -422,22 +456,55 @@ impl Desktop {
     }
 
     fn back_list(&self, cx: &mut Cx) -> impl IntoElement {
-        let mut list = scroll("back-packs").gap_3().px_5().pb_2();
+        let side = self.back_side;
+        let roles = match self.mode {
+            Mode::Human => [self.player(), "Computer"],
+            Mode::Watch => ["Computer I", "Computer II"],
+            Mode::Pair => [self.player(), tr("联机对手")],
+        };
+        let mut seats = row().gap_2().px_5();
+        for (i, role) in roles.iter().enumerate() {
+            let (fg, bg) = colors(i);
+            let on = side == i;
+            seats = seats.child(
+                hit(cx, Cmd::BackSide(i))
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .flex_1()
+                    .min_w_0()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgb(if on { fg } else { skin().edge }))
+                    .px_3()
+                    .py_1()
+                    .bg(rgb(if on { bg } else { skin().raised }))
+                    .hover(move |s| s.border_color(rgb(fg)))
+                    .child(self.back(28., i))
+                    .child(
+                        col()
+                            .flex_1()
+                            .child(bold(format!("P{}   ·   {role}", i + 1), 14., fg).truncate())
+                            .child(label(self.art.back_name(i), 12., skin().ink).truncate()),
+                    ),
+            );
+        }
+        let mut list = scroll(format!("back-packs-{side}")).gap_2().px_5().pb_2();
         for start in (0..=self.art.backs.len()).step_by(3) {
             let mut line = row().gap_3().flex_shrink_0();
             for n in start..(start + 3).min(self.art.backs.len() + 1) {
                 let choice = n.checked_sub(1);
                 let name = choice.map_or("原版卡背", |i| &*self.art.backs[i].name);
-                let selected = choice == self.art.active_back;
-                let preview = table::card_back(124., 0, self.art.back_photo(choice, 124.));
+                let selected = choice == self.art.active_back[side];
+                let preview = table::card_back(93., side, self.art.back_photo(choice, 93.));
                 line = line.child(
-                    hit(cx, Cmd::ChooseBack(choice))
+                    hit(cx, Cmd::ChooseBack(side, choice))
                         .flex()
                         .flex_col()
                         .items_center()
-                        .w(px(162.))
-                        .py_3()
-                        .gap_2()
+                        .w(px(191.))
+                        .py_2()
+                        .gap_1()
                         .rounded(px(10.))
                         .border_1()
                         .bg(rgb(if selected { skin().mint } else { skin().bg }))
@@ -454,7 +521,7 @@ impl Desktop {
             }
             list = list.child(line)
         }
-        list
+        col().flex_1().gap_2().child(seats).child(list)
     }
 
     pub(super) fn art_picker(&self, tab: ArtTab, cx: &mut Cx) -> Div {
@@ -471,7 +538,7 @@ impl Desktop {
             )
         } else if backs {
             (
-                "牌库、暗手牌和背面朝上的奖赏卡共用一个卡背。",
+                "先选上方席位，再选卡背。双方的卡背只在本机生效。",
                 "My Sleeve/back.png",
             )
         } else if self.lib.region == "en" {
@@ -604,21 +671,24 @@ mod tests {
         base.put("Faces/en/JTG/JTG-30.png");
         let mut art = load(&en);
         assert_eq!(art.backs.len(), 2);
-        assert_eq!(art.active_back, Some(1));
+        assert_eq!(art.active_back, [Some(1), Some(1)]);
         assert_eq!(&*art.backs[1].path, personal.join("Nova/Back.JPG"));
         assert_eq!(&*art.backs[0].path, personal.join("Blue/back.png"));
-        art.choose_back(&user.0, Some(0)).unwrap();
-        assert!(art.choose_back(&user.0, Some(99)).is_err());
+        art.choose_back(&user.0, 0, Some(0)).unwrap();
+        assert!(art.choose_back(&user.0, 0, Some(99)).is_err());
         let mut other = load(&zh);
-        assert_eq!(other.active_back, Some(0));
+        assert_eq!(other.active_back, [Some(0), Some(1)]);
         assert_eq!(other.active, Some(0));
         other.choose(&user.0, None).unwrap();
-        assert_eq!(load(&en).active_back, Some(0));
-        other.choose_back(&user.0, None).unwrap();
-        assert_eq!(load(&en).active_back, None);
+        assert_eq!(load(&en).active_back, [Some(0), Some(1)]);
+        other.choose_back(&user.0, 1, None).unwrap();
+        assert_eq!(load(&en).active_back, [Some(0), None]);
+        fs::remove_file(personal.join("seats.json")).unwrap();
+        fs::write(personal.join(ACTIVE), "Blue").unwrap();
+        assert_eq!(load(&en).active_back, [Some(0), Some(0)]);
         for invalid in ["../Nova", "unknown"] {
             fs::write(personal.join(ACTIVE), invalid).unwrap();
-            assert_eq!(load(&en).active_back, None);
+            assert_eq!(load(&en).active_back, [None, None]);
         }
         assert_eq!(
             fs::read_to_string(bundled.join("default.txt")).unwrap(),
