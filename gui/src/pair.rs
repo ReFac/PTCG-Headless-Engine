@@ -11,9 +11,22 @@ pub(super) enum Command {
     Join,
     Paste,
     Copy,
+    Search,
+    Next,
+    Limit,
 }
 
+#[derive(Default)]
+pub(super) struct Lobby {
+    rooms: Vec<ptcg_pair::FoundRoom>,
+    selected: usize,
+    searching: bool,
+    limit: u32,
+}
 pub(super) struct Connection {
+    received: std::time::Instant,
+    pub(super) seconds: u32,
+    tick: std::time::Instant,
     pub(super) peer: Peer,
     // Dropping a waiting room also cancels its UI task. A stale timer cannot
     // deliver frames to the next connection.
@@ -24,6 +37,12 @@ pub(super) struct Connection {
     pub(super) host: bool,
 }
 
+impl Connection {
+    pub(super) fn remaining(&self) -> u32 {
+        self.seconds
+            .saturating_sub(self.received.elapsed().as_secs() as u32)
+    }
+}
 impl Desktop {
     pub(super) fn pair_command(
         &mut self,
@@ -50,22 +69,89 @@ impl Desktop {
             self.change_setting(Setting::SaveName, win, cx)?;
             self.notice = None;
         }
-        let deck = &self.lib.lineups[0];
+        match command {
+            Command::Limit => {
+                self.lan.limit = match self.lan.limit {
+                    0 => 30,
+                    30 => 60,
+                    60 => 120,
+                    120 => 300,
+                    _ => 0,
+                };
+                return Ok(());
+            }
+            Command::Search => {
+                if self.lan.searching {
+                    return Ok(());
+                }
+                let region = self.lib.region;
+                self.lan.searching = true;
+                self.lan.rooms.clear();
+                self.lan.selected = 0;
+                cx.spawn_in(win, async move |this, cx| {
+                    let result = cx
+                        .background_executor()
+                        .spawn(async move { ptcg_pair::discover(region) })
+                        .await;
+                    let _ = this.update_in(cx, |app, win, cx| {
+                        if app.lib.region != region || !app.lan.searching {
+                            return;
+                        }
+                        app.lan.searching = false;
+                        if app.connection.is_some() || app.mode != Mode::Pair {
+                            return;
+                        }
+                        match result {
+                            Ok(rooms) if !rooms.is_empty() => {
+                                set_text(&app.pair_address, rooms[0].addr.to_string(), win, cx);
+                                app.lan.rooms = rooms;
+                            }
+                            Ok(_) => {
+                                app.notice =
+                                    Some((false, tr("未找到同环境房间，可手动输入房主地址").into()))
+                            }
+                            Err(e) => app.notice = Some((false, e)),
+                        }
+                        cx.notify()
+                    });
+                })
+                .detach();
+                return Ok(());
+            }
+            Command::Next => {
+                if !self.lan.rooms.is_empty() {
+                    self.lan.selected = (self.lan.selected + 1) % self.lan.rooms.len();
+                    set_text(
+                        &self.pair_address,
+                        self.lan.rooms[self.lan.selected].addr.to_string(),
+                        win,
+                        cx,
+                    );
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+        let deck = self.deal(0)?;
         let peer = match command {
-            Command::Host(heads) => Peer::host_named(
+            Command::Host(heads) => Peer::host_lan(
                 self.lib.region,
                 deck,
                 &cardlab::library::user_root(&self.root).join("recordings"),
                 heads,
-                &self.prefs.nickname,
+                self.player(),
+                self.lan.limit,
             )?,
             Command::Join => {
                 let code = self.pair_code.read(cx).value();
-                if code.trim().is_empty() {
-                    return Err("请先粘贴好友发来的配对码".into());
-                }
-                let peer =
-                    Peer::join_named(code.trim(), self.lib.region, deck, &self.prefs.nickname)?;
+                let addr = self
+                    .pair_address
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .parse()
+                    .map_err(|_| tr("请搜索房间或输入房主地址"))?;
+                let peer = Peer::join_pin(addr, code.trim(), self.lib.region, deck, self.player())?;
                 set_text(&self.pair_code, "", win, cx);
                 peer
             }
@@ -75,13 +161,13 @@ impl Desktop {
                     .and_then(|i| i.text())
                     .ok_or("剪贴板中没有配对码")?;
                 let code = text.trim();
-                if code.is_empty() || code.len() > 256 {
+                if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
                     return Err("剪贴板中的内容不像配对码，请重新复制".into());
                 }
                 set_text(&self.pair_code, code.to_owned(), win, cx);
                 return Ok(());
             }
-            Command::Copy => unreachable!(),
+            _ => unreachable!(),
         };
         let poll = cx.spawn(async move |this, cx| {
             loop {
@@ -99,6 +185,9 @@ impl Desktop {
         self.connection = Some(Connection {
             peer,
             _poll: poll,
+            received: std::time::Instant::now(),
+            seconds: 0,
+            tick: std::time::Instant::now(),
             code: None,
             copied: false,
             waiting: false,
@@ -113,6 +202,10 @@ impl Desktop {
             return false;
         };
         let Some(update) = conn.peer.poll() else {
+            if conn.seconds > 0 && conn.tick.elapsed() >= Duration::from_millis(250) {
+                conn.tick = std::time::Instant::now();
+                cx.notify();
+            }
             return true;
         };
         cx.notify();
@@ -128,6 +221,8 @@ impl Desktop {
             Update::Error(error) => Err(error),
             Update::Frame(frame) => {
                 conn.code = None;
+                conn.received = std::time::Instant::now();
+                conn.seconds = num(&frame.frame.view["seconds"]) as u32;
                 if let Some(session) = self.session.as_mut() {
                     session.receive(*frame, self.motion_enabled && self.modal.is_none())
                 } else {
@@ -170,68 +265,107 @@ impl Desktop {
         let region = if self.lib.region == "en" {
             "英文标准"
         } else {
-            "简中标准"
+            "CN 标准"
         };
-        let command = Cmd::Pair;
+        let lan = &self.lan;
+        let timer = if lan.limit == 0 {
+            tr("每步不限时").to_string()
+        } else {
+            ui_format!("每步 {} 秒", "{} s / action", lan.limit)
+        };
+        let found = lan.rooms.get(lan.selected).map(|r| {
+            format!(
+                "{} / {}   ·   {}   {}   ›",
+                lan.selected + 1,
+                lan.rooms.len(),
+                r.name,
+                if r.seconds == 0 {
+                    "∞".into()
+                } else {
+                    format!("{}s", r.seconds)
+                }
+            )
+        });
+        let field = |value: &Entity<InputState>, cx: &Cx| {
+            // The profile editor uses this same entity. GPUI accepts only one
+            // focused accessibility node per frame, even under an overlay.
+            if self.modal.is_some() {
+                return div()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(32.))
+                    .rounded(px(6.))
+                    .px_2()
+                    .bg(rgb(skin().nav))
+                    .child(label(value.read(cx).value(), 13., skin().slate).truncate());
+            }
+            div().flex_1().min_w_0().child(input(value))
+        };
         row().flex_1().justify_center().child(
             panel()
                 .w_full()
-                .max_w(px(445.))
-                .p(px(if compact { 15. } else { 24. }))
-                .gap(px(if compact { 8. } else { 14. }))
+                .max_w(px(462.))
+                .p(px(if compact { 13. } else { 21. }))
+                .gap(px(if compact { 7. } else { 11. }))
                 .shadow_lg()
                 .child(
                     row()
                         .gap_2()
-                        .child(bold("邀请好友", 21., WHITE))
+                        .child(bold("邀请好友", 20., WHITE))
                         .child(spacer())
                         .child(tag(region, skin().teal, skin().mint)),
                 )
                 .child(
-                    label(
-                        "选好左侧卡组，创建对局并把配对码发给好友。",
-                        14.,
-                        skin().slate,
-                    )
-                    .whitespace_normal(),
-                )
-                .child(
                     row()
-                        .gap_3()
-                        .child(bold("联机昵称", 14., skin().slate))
-                        .child(
-                            div()
-                                .flex_1()
-                                .child(input(&self.nickname).disabled(self.modal.is_some())),
-                        ),
-                )
-                .child(button(cx, "创建对局", Cmd::Start, Tone::Primary).h(px(44.)))
-                .child(
-                    row()
-                        .gap(px(12.))
-                        .child(spacer().h(px(1.)).bg(rgb(skin().edge)))
-                        .child(label("或用配对码加入", 13., skin().muted))
-                        .child(spacer().h(px(1.)).bg(rgb(skin().edge))),
+                        .gap_2()
+                        .child(bold("档案昵称", 13., skin().slate))
+                        .child(field(&self.nickname, cx)),
                 )
                 .child(
                     row()
                         .gap_2()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(input(&self.pair_code).disabled(self.modal.is_some())),
-                        )
-                        .child(button(cx, "粘贴", command(Command::Paste), Tone::Dark)),
+                        .child(button(cx, timer, Cmd::Pair(Command::Limit), Tone::Dark).flex_1())
+                        .child(button(cx, "创建对局", Cmd::Start, Tone::Primary).flex_1()),
                 )
-                .child(button(cx, "加入对局", command(Command::Join), Tone::Selected).h(px(42.)))
+                .child(label("计时开启后，每步超时判负。", 12., skin().muted))
+                .child(div().h(px(1.)).bg(rgb(skin().edge)))
                 .child(
-                    label(
-                        "双方需选择相同的标准环境，并能通过网络直连。",
-                        13.,
-                        skin().muted,
-                    )
-                    .whitespace_normal(),
+                    row()
+                        .gap_2()
+                        .child(button(
+                            cx,
+                            if lan.searching {
+                                "搜索中…"
+                            } else {
+                                "搜索局域网"
+                            },
+                            Cmd::Pair(Command::Search),
+                            Tone::Selected,
+                        ))
+                        .when_some(found, |d, text| {
+                            d.child(
+                                hit(cx, Cmd::Pair(Command::Next))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(bold(text, 13., skin().teal).truncate()),
+                            )
+                        })
+                        .when(lan.rooms.is_empty(), |d| {
+                            d.child(label("或输入房主地址", 13., skin().muted))
+                        }),
+                )
+                .child(row().child(field(&self.pair_address, cx)))
+                .child(
+                    row()
+                        .gap_2()
+                        .child(field(&self.pair_code, cx))
+                        .child(button(cx, "粘贴", Cmd::Pair(Command::Paste), Tone::Dark))
+                        .child(button(
+                            cx,
+                            "加入对局",
+                            Cmd::Pair(Command::Join),
+                            Tone::Primary,
+                        )),
                 ),
         )
     }
@@ -267,21 +401,17 @@ impl Desktop {
                     .child(div().size(px(8.)).rounded_full().bg(rgb(skin().teal)))
                     .child(bold(status, 16., skin().ink)),
             )
-            .child(
-                label(
-                    &self.lib.entries[self.lib.selected[0]].name,
-                    14.,
-                    skin().slate,
-                )
-                .truncate(),
-            );
+            .child(label(self.deck_label(0), 14., skin().slate).truncate());
         if let Some(code) = &conn.code {
-            let mut display = col().w_full().rounded(px(9.)).p_3().bg(rgb(skin().nav));
-            // Wrap by code point, leaving separators and letter case intact.
-            let chars: Vec<char> = code.chars().collect();
-            for line in chars.chunks(36) {
-                display = display.child(bold(line.iter().collect::<String>(), 15., skin().teal));
-            }
+            let display = col()
+                .w_full()
+                .rounded(px(9.))
+                .p_3()
+                .gap_1()
+                .items_center()
+                .bg(rgb(skin().nav))
+                .child(bold(format!("PIN    {code}"), 30., skin().teal))
+                .child(label(conn.peer.address.to_string(), 15., skin().ink));
             body = body
                 .child(display)
                 .child(
