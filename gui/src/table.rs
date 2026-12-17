@@ -338,7 +338,6 @@ impl Desktop {
                 let source = Source::Hand(slot);
                 let lift = playmat::hand_lift(j, cards.len());
                 let face = self
-                    .lib
                     .face(id)
                     .held(width)
                     .relative()
@@ -464,9 +463,7 @@ impl Desktop {
                     .bg(rgb(if choose || used { bg } else { 0x0c1c38 }))
                     .flex_shrink_0()
                     .when(choose || used, |d| d.child(bar(color, 15.)))
-                    .when_some(offers.get(&i), |d, &id| {
-                        d.child(self.lib.face(id).thumbnail())
-                    })
+                    .when_some(offers.get(&i), |d, &id| d.child(self.face(id).thumbnail()))
                     .child(
                         bold(text, 13., if choose || used { INK } else { SLATE })
                             .whitespace_normal()
@@ -605,7 +602,7 @@ impl Desktop {
         let inspector_visible = self.mode.human() || !self.wide_mat;
         let m = playmat::Layout::fit(width, height, inspector_visible);
         let hand_area = m.board_width() - 2. * playmat::HAND_PADDING;
-        let effects = s.overlay(&self.lib, &m);
+        let effects = s.overlay(self, &m);
         let table = col()
             .relative()
             .overflow_hidden()
