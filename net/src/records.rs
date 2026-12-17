@@ -95,7 +95,7 @@ fn digest(value: &impl Serialize) -> Result<String> {
 
 // Card and Environment are typed structs with ordered collections. Serialize
 // them directly so downstream serde_json::preserve_order cannot change bytes.
-pub(crate) fn catalog_digest(c: &Catalog) -> Result<String> {
+pub fn catalog_digest(c: &Catalog) -> Result<String> {
     let ids: Vec<_> = (0..c.cards.len()).map(|i| c.deck_key(i)).collect();
     digest(&(c.environment(), &c.cards[..], ids))
 }
@@ -285,7 +285,7 @@ pub fn export(input: &Path, output: &Path) -> Result<usize> {
     let temp = output.with_file_name(format!(".pair-{}.tmp", new_id()?));
     let mut file = private_file(&temp)?;
     let result = (|| {
-        let n = verify(&start, steps, &end, &mut file)?;
+        let n = verify(&start, steps, &end, &mut file, None)?;
         file.sync_all().map_err(error)?;
         // Destination and temporary file share a directory. Unlike rename,
         // hard_link cannot replace an existing dataset.
@@ -296,11 +296,24 @@ pub fn export(input: &Path, output: &Path) -> Result<usize> {
     result
 }
 
+/// Rebuild a completed host journal from seat one's perspective. No frames
+/// escape if the catalog, any decision or the final result fails verification.
+pub fn replay(input: &Path) -> Result<(String, Vec<cardlab::client::PeerFrame>)> {
+    let (start, steps, end) = read(input)?;
+    if !start.printings {
+        return Err("the desktop needs a printed catalog".into());
+    }
+    let mut frames = Vec::new();
+    verify(&start, steps, &end, &mut std::io::sink(), Some(&mut frames))?;
+    Ok((start.region, frames))
+}
+
 fn verify(
     start: &Header,
     steps: Vec<Decision>,
     end: &Finish,
     out: &mut impl Write,
+    mut replay: Option<&mut Vec<cardlab::client::PeerFrame>>,
 ) -> Result<usize> {
     let catalog = Catalog::standard(&start.region, Default::default())?;
     let catalog = if start.printings {
@@ -319,6 +332,9 @@ fn verify(
         return Err("invalid recorded deck counts".into());
     }
     let mut duel = Duel::new(&catalog, start.decks.each_ref(), start.seed)?;
+    if let Some(frames) = &mut replay {
+        frames.push(duel.frame(0));
+    }
     let mut prev = digest(start)?;
     let mut count = 0;
     for step in steps {
@@ -330,6 +346,9 @@ fn verify(
             ));
         }
         duel.apply(step.seat, step.revision, step.choice)?;
+        if let Some(frames) = &mut replay {
+            frames.push(duel.frame(0));
+        }
         prev = step.digest;
         if let Some(index) = step.choice {
             count += 1;
