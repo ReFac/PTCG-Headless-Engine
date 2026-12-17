@@ -103,6 +103,18 @@ impl Peer {
         Self::host_at(region, deck, dir, SocketAddr::from(([0, 0, 0, 0], 0)), None)
     }
 
+    /// Commit the host's call before a guest connects or any game seed exists.
+    pub fn host_with_call(
+        region: &str,
+        deck: &Deck,
+        dir: &Path,
+        heads: bool,
+    ) -> Result<Self, String> {
+        let mut room = Room::bind(region, SocketAddr::from(([0, 0, 0, 0], 0)), None, dir)?;
+        room.host_heads = Some(heads);
+        Self::start(room.local_ticket()?, region_name(region)?, deck, Some(room))
+    }
+
     pub fn host_at(
         region: &str,
         deck: &Deck,
