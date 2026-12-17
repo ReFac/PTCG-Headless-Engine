@@ -230,6 +230,13 @@ impl ArtMods {
     pub(super) fn file(&self, id: usize) -> Option<PathBuf> {
         Some(self.packs.get(self.active?)?.images.get(&id)?.to_path_buf())
     }
+    pub(super) fn gallery(&self, path: PathBuf) -> Photo {
+        Photo {
+            path: path.into(),
+            cache: self.cache.clone(),
+            width: Resolution::Physical(self.texture),
+        }
+    }
     pub(super) fn photo(&self, id: usize) -> Option<Photo> {
         let path = self.packs.get(self.active?)?.images.get(&id)?;
         Some(Photo {
@@ -471,7 +478,7 @@ impl Desktop {
             ("英文环境缺图时使用原版卡面。", "My Art/en/JTG/JTG-30.png")
         } else {
             (
-                "简中环境缺图时使用原版卡面。",
+                "CN 环境缺图时使用原版卡面。",
                 "My Art/zh-CN/CSV9.5C/CSV9.5C-023.png",
             )
         };
