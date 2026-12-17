@@ -2,7 +2,7 @@
 
 **English** · [简体中文](desktop.zh-CN.md) · [All guides](../README.md)
 
-Launch the [desktop client](../../gui/) from the repository root. The interface is in Chinese. The 简中 and EN buttons at the top right switch the Standard region, card text and available decks.
+Launch the [desktop client](../../gui/) from the repository root. Change the interface language in Settings. The card pool selector independently controls the Standard format, card text and deck lists.
 
 ```sh
 ./scripts/gui.sh
@@ -15,10 +15,16 @@ The desktop has its own Cargo manifest and lockfile. It shares [deck editing, ba
 - **macOS** — Use stable Rust, Xcode Command Line Tools and a Metal-capable device. The client compiles shaders at runtime.
 
 ```sh
-sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev fonts-noto-cjk
+sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev libasound2-dev fonts-noto-cjk
 ```
 
 Hover to inspect an enlarged face, including Energy and Tools attached to a Pokémon. Choose sleeves in the Mod manager. The result animation shows the outcome when a match ends.
+
+## Local settings
+
+Choose a coin or die, toggle motion and adjust the master and effects volumes. The client stores preferences in `mods/desktop.json`. Mix card art, sleeves, interface themes and playmats. For a custom theme, try `{"panel":"#0d3033","teal":"#55f3bf"}` in `theme.json`.
+
+Call heads or tails at the start. Spectators can follow the active seat or lock either camera.
 
 ## Choose decks
 
@@ -53,7 +59,7 @@ Animations show deals, draws, plays, attacks and Knock Outs. Net damage appears 
 
 Playback speed affects animations. Forward steps and forward replay animate. Previous, jumps and returning live show the target immediately. Animations do not affect state, randomness or bot timers.
 
-Against a bot, replay always uses your view and hides private opposing searches, cards and choices. Spectators follow the acting seat's visible hand and options. Some complex effects use slot and option numbers. History lives only in the current window. Leaving or restarting clears it.
+A solo replay keeps your perspective and hides private opposing hands and choices. Changing the spectator camera only changes the information on screen.
 
 Each bot has ten seconds per turn by default. Timeouts resolve required choices before ending the turn and appear in the log. Pauses and human thinking do not count. See [timeout settings](ai-timeout.md).
 
