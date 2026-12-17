@@ -23,3 +23,7 @@ The first command writes only new or changed images and indexes. The second reca
 Each `data/art/<region>/index.jsonl` uses natural set and number order. Rows include `region`, `set_code`, `number`, `official_id`, source `id`, rules `record`, `path` and a 64-bit FNV-1a `checksum`. Identifiers retain leading zeros, case and internal hyphens. Promos without printed numbers use `number_kind=unprinted` and letter-coded Energy uses `number_kind=energy_code`. Identical IDs in different languages stay separate.
 
 Rebuild `data/art/` locally. Git excludes it. Images include archived prints, while deck building follows the current regional environment. The headless generator and GPUI share color and pattern seeds from `cardlab::card_art`. GPUI adapts the layout to available space.
+
+## Local art packs
+
+Open the card art folder in the Mod manager. Use `mods/card-art/pack/region/set/print-id.png`, for example `mods/card-art/MyPack/en/JTG/JTG-30.png`. The Chinese region key is `zh-CN`. Refresh and enable the pack. Missing printings keep their generated faces. Use images you have permission to use.
