@@ -4,7 +4,7 @@
 
 用 Rust 编写的宝可梦集换式卡牌游戏（PTCG）对战引擎。**无需图形界面**，即可在终端离线运行对战、批量比较牌组表现，或通过脚本控制每一步操作。
 
-支持 Linux、macOS 和 [Windows x64](docs/windows.zh-CN.md)。
+支持 Linux、[macOS](docs/macos.zh-CN.md) 和 [Windows x64](docs/windows.zh-CN.md)。
 
 ## 主要功能
 
