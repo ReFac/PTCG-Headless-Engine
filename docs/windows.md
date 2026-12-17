@@ -2,11 +2,13 @@
 
 **English** · [简体中文](windows.zh-CN.md) · [All guides](README.md)
 
-Extract the entire portable ZIP to a writable folder and double-click **ptcg-desktop.exe**. Keep the executables with the data and decks folders. The archive includes the headless engine, server, Chinese-language desktop client, both card pools and sample decks. Running it requires neither Rust nor Python.
+Extract the entire portable ZIP to a writable folder and double-click **ptcg-desktop.exe**. Keep the executables with the data and decks folders. The archive includes the headless engine, server, bilingual desktop client, both card pools and sample decks. Running it requires neither Rust nor Python.
 
 To use local artwork, put your card pack in `mods/card-art` and refresh the list in the desktop client.
 
 Use `mods/card-backs/name/back.png` for a custom sleeve.
+
+Choose a language and adjust audio in Settings. Back up your `mods` folder before upgrading.
 
 ## Use the portable build
 
