@@ -1,4 +1,5 @@
 //! Native cards remain available as the fallback and readable rules view.
+pub(crate) mod peek;
 use super::*;
 use gpui::{
     Background, BoxShadow, Div, ObjectFit, PathBuilder, canvas, div, linear_color_stop,
@@ -510,6 +511,7 @@ impl CardFace<'_> {
         .flex_col()
         .flex_1()
         .min_h_0()
+        .card_tip(i, cx)
         .hover(|s| s.opacity(0.83));
         let native = col()
             .size_full()
