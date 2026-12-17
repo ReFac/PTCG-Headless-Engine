@@ -1,6 +1,7 @@
 //! Local, data-only artwork packs. Only exact printings in the current library
 //! can be displayed. The engine, saved decks and generated SVGs stay independent.
 use super::*;
+use cardlab::library::user_root;
 use gpui::{Div, ImageCacheItem, ObjectFit, RenderOnce, Resource, StyledImage, img};
 use std::{cell::RefCell, collections::HashMap, fs, path::Path, rc::Rc, sync::Arc};
 
@@ -74,8 +75,11 @@ pub(super) struct ArtMods {
 
 impl ArtMods {
     pub(super) fn open(root: &Path, lib: &Library) -> Self {
-        let dir = root.join(DIR);
-        if !dir.is_dir() {
+        Self::from_dirs(&root.join(DIR), &user_root(root).join(DIR), lib)
+    }
+
+    fn from_dirs(bundled: &Path, personal: &Path, lib: &Library) -> Self {
+        if !bundled.is_dir() && !personal.is_dir() {
             return Self::default();
         }
         let index = (0..lib.c.cards.len())
@@ -84,11 +88,18 @@ impl ArtMods {
                 Some(((p.set_code.as_str(), p.official_id.as_str()), i))
             })
             .collect();
-        let mut packs: Vec<_> = folders(&dir)
+        let mut dirs = folders(bundled).collect::<std::collections::BTreeMap<_, _>>();
+        if personal != bundled {
+            dirs.extend(folders(personal));
+        }
+        let packs: Vec<_> = dirs
+            .into_iter()
             .map(|(name, path)| Pack::scan(name, &path.join(lib.region), &index))
             .collect();
-        packs.sort_by(|a, b| a.name.cmp(&b.name));
-        let saved = fs::read_to_string(dir.join(ACTIVE)).unwrap_or_default();
+        // An empty personal selection explicitly disables the default pack.
+        let saved = fs::read_to_string(personal.join(ACTIVE))
+            .or_else(|_| fs::read_to_string(bundled.join(ACTIVE)))
+            .unwrap_or_default();
         let active = packs.iter().position(|pack| pack.name == saved.trim());
         Self {
             packs,
@@ -98,7 +109,7 @@ impl ArtMods {
     }
 
     pub(super) fn open_folder(root: &Path, cx: &App) -> Result<(), String> {
-        let dir = root.join(DIR);
+        let dir = user_root(root).join(DIR);
         fs::create_dir_all(&dir).map_err(|e| format!("无法创建卡图目录：{e}"))?;
         cx.open_with_system(&dir);
         Ok(())
@@ -113,7 +124,7 @@ impl ArtMods {
             Some(i) => &self.packs.get(i).ok_or("卡图包已变更，请刷新")?.name,
             None => "",
         };
-        let dir = root.join(DIR);
+        let dir = user_root(root).join(DIR);
         fs::create_dir_all(&dir)
             .and_then(|_| fs::write(dir.join(ACTIVE), format!("{name}\n")))
             .map_err(|e| format!("无法保存卡图设置：{e}"))?;
@@ -345,6 +356,27 @@ mod tests {
         assert_eq!(scan().images[&7].as_ref(), png);
         fs::remove_file(png).unwrap();
         assert_eq!(scan().images[&7].as_ref(), webp);
+    }
+
+    #[test]
+    fn personal_mod_settings_are_independent_of_the_installed_bundle() {
+        let bundled = TempDir::new();
+        let user = TempDir::new();
+        let lib = open_library(&cardlab::library::project_root(), "en").unwrap();
+        let load = || ArtMods::from_dirs(&bundled.0.join(DIR), &user.0.join(DIR), &lib);
+        let original = bundled.put("active.txt");
+        fs::write(&original, "实卡\n").unwrap();
+        bundled.put("实卡/en/JTG/JTG-30.png");
+        let mut packs = load();
+        assert!(packs.enabled());
+        packs.choose(&user.0, None).unwrap();
+        assert!(!load().enabled());
+        user.put("Custom/en/JTG/JTG-30.png");
+        let mut updated = load();
+        assert_eq!(updated.packs.len(), 2);
+        updated.choose(&user.0, Some(0)).unwrap();
+        assert_eq!(load().active, Some(0));
+        assert_eq!(fs::read_to_string(original).unwrap(), "实卡\n");
     }
 
     #[test]
