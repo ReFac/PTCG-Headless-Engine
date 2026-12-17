@@ -16,21 +16,83 @@ pub(super) fn ui_font(_cx: &App) -> &'static str {
     }
 }
 
-pub const NAV: u32 = 0x071128;
-pub const INK: u32 = 0xf4f8ff;
-pub const SLATE: u32 = 0xc0d4ed;
-pub const MUTED: u32 = 0x96aecf;
-pub const EDGE: u32 = 0x294465;
-pub const BG: u32 = 0x091633;
-pub const PANEL: u32 = 0x102443;
-pub const RAISED: u32 = 0x193556;
+// GPUI renders this single-window client, its tooltips and drag previews
+// on one UI thread. Keep the palette local to it, separate from card inks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Skin {
+    pub nav: u32,
+    pub ink: u32,
+    pub slate: u32,
+    pub muted: u32,
+    pub edge: u32,
+    pub bg: u32,
+    pub panel: u32,
+    pub raised: u32,
+    pub teal: u32,
+    pub mint: u32,
+    pub purple: u32,
+    pub lilac: u32,
+    pub gold: u32,
+    pub danger: u32,
+}
+pub const CLASSIC: Skin = Skin {
+    nav: 0x071128,
+    ink: 0xf4f8ff,
+    slate: 0xc0d4ed,
+    muted: 0x96aecf,
+    edge: 0x294465,
+    bg: 0x091633,
+    panel: 0x102443,
+    raised: 0x193556,
+    teal: 0x41dffa,
+    mint: 0x103c58,
+    purple: 0xff768c,
+    lilac: 0x492742,
+    gold: 0xffc747,
+    danger: 0xff8794,
+};
+thread_local! { static PALETTE: std::cell::Cell<Skin> = const { std::cell::Cell::new(CLASSIC) }; }
+pub fn skin() -> Skin {
+    PALETTE.get()
+}
+impl Skin {
+    pub fn apply(self) {
+        PALETTE.set(self);
+    }
+    pub fn parse(raw: &str) -> Option<Self> {
+        let fields: std::collections::BTreeMap<String, String> = serde_json::from_str(raw).ok()?;
+        let color = |key: &str, default| {
+            let Some(value) = fields.get(key) else {
+                return Some(default);
+            };
+            let hex = value.trim_start_matches('#');
+            if hex.len() != 6 || !hex.as_bytes().iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            u32::from_str_radix(hex, 16).ok()
+        };
+        if !fields.contains_key("panel") || !fields.contains_key("teal") {
+            return None;
+        }
+        Some(Self {
+            nav: color("nav", CLASSIC.nav)?,
+            ink: color("ink", CLASSIC.ink)?,
+            slate: color("slate", CLASSIC.slate)?,
+            muted: color("muted", CLASSIC.muted)?,
+            edge: color("edge", CLASSIC.edge)?,
+            bg: color("bg", CLASSIC.bg)?,
+            panel: color("panel", CLASSIC.panel)?,
+            raised: color("raised", CLASSIC.raised)?,
+            teal: color("teal", CLASSIC.teal)?,
+            mint: color("mint", CLASSIC.mint)?,
+            purple: color("purple", CLASSIC.purple)?,
+            lilac: color("lilac", CLASSIC.lilac)?,
+            gold: color("gold", CLASSIC.gold)?,
+            danger: color("danger", CLASSIC.danger)?,
+        })
+    }
+}
 pub const WHITE: u32 = 0xffffff;
-pub const TEAL: u32 = 0x41dffa;
-pub const MINT: u32 = 0x103c58;
-pub const PURPLE: u32 = 0xff768c;
-pub const LILAC: u32 = 0x492742;
-pub const GOLD: u32 = 0xffc747;
-pub const DANGER: u32 = 0xff8794;
 pub const GROUPS: [Group; 3] = [Group::Pokemon, Group::Trainer, Group::Energy];
 pub const POLICIES: [(&str, &str); 2] = [("greedy", "贪心策略"), ("random", "随机策略")];
 pub const SYMBOLS: [&str; 10] = ["草", "火", "水", "雷", "超", "斗", "恶", "钢", "龙", "无色"];
@@ -57,9 +119,9 @@ pub fn element_color(ty: &str) -> u32 {
 }
 pub fn colors(side: usize) -> (u32, u32) {
     if side == 0 {
-        (TEAL, MINT)
+        (skin().teal, skin().mint)
     } else {
-        (PURPLE, LILAC)
+        (skin().purple, skin().lilac)
     }
 }
 pub fn row() -> Div {
@@ -73,10 +135,10 @@ pub fn spacer() -> Div {
 }
 pub fn panel() -> Div {
     col()
-        .bg(rgb(PANEL))
+        .bg(rgb(skin().panel))
         .rounded(px(12.))
         .border_1()
-        .border_color(rgb(EDGE))
+        .border_color(rgb(skin().edge))
         .overflow_hidden()
 }
 pub fn line_v() -> Div {
@@ -87,7 +149,7 @@ pub fn label(text: impl AsRef<str>, size: f32, color: u32) -> Div {
         .text_size(px(size))
         .line_height(px(size * 1.48))
         .text_color(rgb(color))
-        .child(text.as_ref().to_owned())
+        .child(tr(text.as_ref()).to_owned())
 }
 pub fn bold(text: impl AsRef<str>, size: f32, color: u32) -> Div {
     label(text, size, color).font_weight(FontWeight::SEMIBOLD)
@@ -121,11 +183,11 @@ pub enum Tone {
 }
 pub fn button(cx: &mut Cx, title: impl AsRef<str>, cmd: Cmd, t: Tone) -> Stateful<Div> {
     let (bg, fg, border, hover) = match t {
-        Tone::Primary => (GOLD, NAV, 0xffdd79, 0xffdf79),
-        Tone::Outline => (PANEL, INK, 0x476889, 0x224368),
-        Tone::Plain => (PANEL, SLATE, PANEL, RAISED),
-        Tone::Selected => (MINT, TEAL, 0x207593, 0x135473),
-        Tone::Dark => (0x132948, INK, 0x365377, 0x24466b),
+        Tone::Primary => (skin().gold, skin().nav, skin().gold, skin().gold),
+        Tone::Outline => (skin().panel, skin().ink, skin().edge, skin().raised),
+        Tone::Plain => (skin().panel, skin().slate, skin().panel, skin().raised),
+        Tone::Selected => (skin().mint, skin().teal, skin().teal, skin().raised),
+        Tone::Dark => (skin().panel, skin().ink, skin().edge, skin().raised),
         Tone::Red => (0xb53151, WHITE, 0xde5064, 0xd54258),
     };
     hit(cx, cmd)
