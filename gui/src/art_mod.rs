@@ -2,15 +2,50 @@
 //! can be displayed. The engine, saved decks and generated SVGs stay independent.
 use super::*;
 use cardlab::library::user_root;
-use gpui::{Div, ImageCacheItem, ObjectFit, RenderOnce, Resource, StyledImage, img};
-use std::{cell::RefCell, collections::HashMap, fs, path::Path, rc::Rc, sync::Arc};
+use gpui::{Div, ImageCacheItem, ObjectFit, RenderImage, RenderOnce, Resource, StyledImage, img};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, HashMap},
+    fs,
+    path::Path,
+    rc::Rc,
+    sync::Arc,
+};
 
 const DIR: &str = "mods/card-art";
+const BACKS: &str = "mods/card-backs";
 const ACTIVE: &str = "active.txt";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ArtTab {
+    Faces,
+    Backs,
+}
+
+impl ArtTab {
+    fn dir(self) -> &'static str {
+        match self {
+            Self::Faces => DIR,
+            Self::Backs => BACKS,
+        }
+    }
+
+    fn save(self, root: &Path, name: &str) -> Result<(), String> {
+        let dir = user_root(root).join(self.dir());
+        fs::create_dir_all(&dir)
+            .and_then(|_| fs::write(dir.join(ACTIVE), format!("{name}\n")))
+            .map_err(|e| format!("无法保存卡图设置：{e}"))
+    }
+}
 
 struct Pack {
     name: String,
     images: HashMap<usize, Arc<Path>>,
+}
+
+struct Back {
+    name: String,
+    path: Arc<Path>,
 }
 
 fn entries(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
@@ -20,9 +55,27 @@ fn entries(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
 fn folders(dir: &Path) -> impl Iterator<Item = (String, PathBuf)> {
     entries(dir).filter_map(|entry| {
         let name = entry.file_name().into_string().ok()?;
-        (entry.file_type().ok()?.is_dir() && !name.starts_with('.') && name.trim() == name)
-            .then(|| (name, entry.path()))
+        (entry.file_type().ok()?.is_dir()
+            && !name.starts_with('.')
+            && name.trim() == name
+            && !name.contains(['\n', '\r']))
+        .then(|| (name, entry.path()))
     })
+}
+
+fn discover(bundled: &Path, personal: &Path, tab: ArtTab) -> (BTreeMap<String, PathBuf>, String) {
+    let bundled = bundled.join(tab.dir());
+    let personal = personal.join(tab.dir());
+    let mut dirs = folders(&bundled).collect::<BTreeMap<_, _>>();
+    if personal != bundled {
+        dirs.extend(folders(&personal));
+    }
+    // A blank personal selection explicitly disables the packaged default.
+    let saved = fs::read_to_string(personal.join(ACTIVE))
+        .or_else(|_| fs::read_to_string(bundled.join(ACTIVE)))
+        .or_else(|_| fs::read_to_string(bundled.join("default.txt")))
+        .unwrap_or_default();
+    (dirs, saved)
 }
 
 fn priority(path: &Path) -> Option<usize> {
@@ -70,53 +123,68 @@ impl Pack {
 pub(super) struct ArtMods {
     packs: Vec<Pack>,
     active: Option<usize>,
+    backs: Vec<Back>,
+    active_back: Option<usize>,
     cache: Rc<RefCell<Cache>>,
 }
 
 impl ArtMods {
     pub(super) fn open(root: &Path, lib: &Library) -> Self {
-        Self::from_dirs(&root.join(DIR), &user_root(root).join(DIR), lib)
+        Self::from_dirs(root, &user_root(root), lib)
     }
 
     fn from_dirs(bundled: &Path, personal: &Path, lib: &Library) -> Self {
-        if !bundled.is_dir() && !personal.is_dir() {
-            return Self::default();
-        }
+        let (dirs, saved) = discover(bundled, personal, ArtTab::Faces);
         let index = (0..lib.c.cards.len())
             .filter_map(|i| {
                 let p = lib.c.printing(i)?;
                 Some(((p.set_code.as_str(), p.official_id.as_str()), i))
             })
             .collect();
-        let mut dirs = folders(bundled).collect::<std::collections::BTreeMap<_, _>>();
-        if personal != bundled {
-            dirs.extend(folders(personal));
-        }
         let packs: Vec<_> = dirs
             .into_iter()
             .map(|(name, path)| Pack::scan(name, &path.join(lib.region), &index))
             .collect();
-        // An empty personal selection explicitly disables the default pack.
-        let saved = fs::read_to_string(personal.join(ACTIVE))
-            .or_else(|_| fs::read_to_string(bundled.join(ACTIVE)))
-            .unwrap_or_default();
         let active = packs.iter().position(|pack| pack.name == saved.trim());
+        let (dirs, saved) = discover(bundled, personal, ArtTab::Backs);
+        let backs: Vec<_> = dirs
+            .into_iter()
+            .filter_map(|(name, dir)| {
+                let (_, path) = entries(&dir)
+                    .filter(|file| file.file_type().is_ok_and(|t| t.is_file()))
+                    .filter_map(|file| {
+                        let path = file.path();
+                        if !path.file_stem()?.eq_ignore_ascii_case("back") {
+                            return None;
+                        }
+                        Some((priority(&path)?, path))
+                    })
+                    .min()?;
+                Some(Back {
+                    name,
+                    path: path.into(),
+                })
+            })
+            .collect();
+        let active_back = backs.iter().position(|back| back.name == saved.trim());
         Self {
             packs,
             active,
+            backs,
+            active_back,
             ..Self::default()
         }
     }
 
-    pub(super) fn open_folder(root: &Path, cx: &App) -> Result<(), String> {
-        let dir = user_root(root).join(DIR);
+    pub(super) fn open_folder(root: &Path, tab: ArtTab, cx: &App) -> Result<(), String> {
+        let dir = user_root(root).join(tab.dir());
         fs::create_dir_all(&dir).map_err(|e| format!("无法创建卡图目录：{e}"))?;
         cx.open_with_system(&dir);
         Ok(())
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.active.is_some()
+        self.active.is_some() || self.active_back.is_some()
     }
 
     pub(super) fn choose(&mut self, root: &Path, choice: Option<usize>) -> Result<(), String> {
@@ -124,12 +192,28 @@ impl ArtMods {
             Some(i) => &self.packs.get(i).ok_or("卡图包已变更，请刷新")?.name,
             None => "",
         };
-        let dir = user_root(root).join(DIR);
-        fs::create_dir_all(&dir)
-            .and_then(|_| fs::write(dir.join(ACTIVE), format!("{name}\n")))
-            .map_err(|e| format!("无法保存卡图设置：{e}"))?;
+        ArtTab::Faces.save(root, name)?;
         self.active = choice;
         Ok(())
+    }
+
+    pub(super) fn choose_back(&mut self, root: &Path, choice: Option<usize>) -> Result<(), String> {
+        let name = match choice {
+            Some(i) => &self.backs.get(i).ok_or("卡背包已变更，请刷新")?.name,
+            None => "",
+        };
+        ArtTab::Backs.save(root, name)?;
+        self.active_back = choice;
+        Ok(())
+    }
+
+    fn back_photo(&self, choice: Option<usize>, width: f32) -> Option<Photo> {
+        let back = self.backs.get(choice?)?;
+        Some(Photo {
+            path: back.path.clone(),
+            cache: self.cache.clone(),
+            back_width: Some(width),
+        })
     }
 
     pub(super) fn photo(&self, id: usize) -> Option<Photo> {
@@ -137,17 +221,21 @@ impl ArtMods {
         Some(Photo {
             path: path.clone(),
             cache: self.cache.clone(),
+            back_width: None,
         })
     }
 
     // Drop textures after they leave the current view. Keeping every page of
     // full-resolution pictures resident would consume many GB in the editor.
     pub(super) fn sweep(&self, clear: bool, win: &mut Window, cx: &mut App) {
-        self.cache.borrow_mut().retain(|_, (used, item)| {
-            if !clear && std::mem::take(used) {
+        self.cache.borrow_mut().retain(|_, entry| {
+            if !clear && std::mem::take(&mut entry.used) {
                 return true;
             }
-            if let Some(Ok(image)) = item.get() {
+            for (_, small) in entry.sizes.drain() {
+                cx.drop_image(small, Some(win));
+            }
+            if let Some(Ok(image)) = entry.item.get() {
                 cx.drop_image(image, Some(win))
             }
             false
@@ -155,10 +243,31 @@ impl ArtMods {
     }
 }
 
-type Cache = HashMap<Arc<Path>, (bool, ImageCacheItem)>;
+type Cache = HashMap<Arc<Path>, Texture>;
+
+struct Texture {
+    used: bool,
+    item: ImageCacheItem,
+    sizes: HashMap<u32, Arc<RenderImage>>,
+}
+
+// Downsample a shared sleeve once per size class. A single GPU sample per
+// pixel otherwise aliases delicate linework on the tiny face-down prizes.
+// The BGRA channels stay in the original order throughout the box filter.
+fn sleeve_texture(source: &RenderImage, width: u32) -> Option<Arc<RenderImage>> {
+    let size = source.size(0);
+    let (w, h) = (u32::from(size.width), u32::from(size.height));
+    if w <= width || h == 0 {
+        return None;
+    }
+    let pixels = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, source.as_bytes(0)?)?;
+    let small = image::imageops::thumbnail(&pixels, width, (h * width / w).max(1));
+    Some(Arc::new(RenderImage::new([image::Frame::new(small)])))
+}
 
 #[derive(Clone)]
 pub(super) struct Photo {
+    back_width: Option<f32>,
     path: Arc<Path>,
     cache: Rc<RefCell<Cache>>,
 }
@@ -174,16 +283,36 @@ struct Picture {
 impl RenderOnce for Picture {
     fn render(self, win: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut cache = self.photo.cache.borrow_mut();
-        let (used, item) = cache.entry(self.photo.path).or_insert_with_key(|path| {
-            (true, ImageCacheItem::new(&Resource::Path(path.clone()), cx))
-        });
-        *used = true;
-        match item.use_image(win) {
-            Some(Ok(image)) => img(image)
-                .size_full()
-                .object_fit(self.fit)
-                .rounded(px(self.radius))
-                .into_any_element(),
+        let entry = cache
+            .entry(self.photo.path)
+            .or_insert_with_key(|path| Texture {
+                used: true,
+                item: ImageCacheItem::new(&Resource::Path(path.clone()), cx),
+                sizes: HashMap::new(),
+            });
+        entry.used = true;
+        match entry.item.use_image(win) {
+            Some(Ok(image)) => {
+                let displayed = if let Some(width) = self.photo.back_width {
+                    let pixels = ((width * win.scale_factor()).ceil() as u32).next_power_of_two();
+                    if pixels < u32::from(image.size(0).width) {
+                        entry
+                            .sizes
+                            .entry(pixels)
+                            .or_insert_with(|| sleeve_texture(&image, pixels).unwrap_or(image))
+                            .clone()
+                    } else {
+                        image
+                    }
+                } else {
+                    image
+                };
+                img(displayed)
+                    .size_full()
+                    .object_fit(self.fit)
+                    .rounded(px(self.radius))
+                    .into_any_element()
+            }
             // Preserve the playable face during I/O and on missing/broken files.
             _ => self.fallback.into_any_element(),
         }
@@ -207,7 +336,15 @@ impl Photo {
 }
 
 impl Desktop {
-    pub(super) fn art_picker(&self, cx: &mut Cx) -> Div {
+    pub(crate) fn back(&self, width: f32, seat: usize) -> Div {
+        table::card_back(
+            width,
+            seat,
+            self.art.back_photo(self.art.active_back, width),
+        )
+    }
+
+    fn face_list(&self, cx: &mut Cx) -> impl IntoElement {
         let mut list = scroll("art-packs").gap_2().px_5().pb_3();
         let packs = std::iter::once((None, "原版卡面", "使用项目内置的卡文和图案".to_owned()))
             .chain(self.art.packs.iter().enumerate().map(|(i, pack)| {
@@ -249,6 +386,60 @@ impl Desktop {
                     }),
             );
         }
+        list
+    }
+
+    fn back_list(&self, cx: &mut Cx) -> impl IntoElement {
+        let mut list = scroll("back-packs").gap_3().px_5().pb_2();
+        for start in (0..=self.art.backs.len()).step_by(3) {
+            let mut line = row().gap_3().flex_shrink_0();
+            for n in start..(start + 3).min(self.art.backs.len() + 1) {
+                let choice = n.checked_sub(1);
+                let name = choice.map_or("原版卡背", |i| &*self.art.backs[i].name);
+                let selected = choice == self.art.active_back;
+                let preview = table::card_back(124., 0, self.art.back_photo(choice, 124.));
+                line = line.child(
+                    hit(cx, Cmd::ChooseBack(choice))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .w(px(162.))
+                        .py_3()
+                        .gap_2()
+                        .rounded(px(10.))
+                        .border_1()
+                        .bg(rgb(if selected { MINT } else { BG }))
+                        .border_color(rgb(if selected { TEAL } else { EDGE }))
+                        .hover(|s| s.border_color(rgb(TEAL)))
+                        .child(preview.shadow_md())
+                        .child(bold(name, 14., INK).max_w(px(144.)).truncate())
+                        .child(if selected {
+                            tag("已启用", NAV, TEAL)
+                        } else {
+                            tag("启用", SLATE, RAISED)
+                        }),
+                );
+            }
+            list = list.child(line)
+        }
+        list
+    }
+
+    pub(super) fn art_picker(&self, tab: ArtTab, cx: &mut Cx) -> Div {
+        let backs = tab == ArtTab::Backs;
+        let (hint, example) = if backs {
+            (
+                "牌库、暗手牌和背面朝上的奖赏卡共用一个卡背。",
+                "我的卡背/back.png",
+            )
+        } else if self.lib.region == "en" {
+            ("英文环境缺图时使用原版卡面。", "我的卡图/en/JTG/JTG-30.png")
+        } else {
+            (
+                "简中环境缺图时使用原版卡面。",
+                "我的卡图/zh-CN/CSV9.5C/CSV9.5C-023.png",
+            )
+        };
         col()
             .flex_1()
             .gap_3()
@@ -257,23 +448,19 @@ impl Desktop {
                 row()
                     .px_5()
                     .gap_2()
-                    .child(tag(
-                        if self.lib.region == "en" {
-                            "英文"
-                        } else {
-                            "简中"
-                        },
-                        TEAL,
-                        MINT,
-                    ))
-                    .child(label("切换立即生效，缺图时使用原版。", 13., SLATE))
+                    .child(option(cx, "卡面", Cmd::ArtMods(ArtTab::Faces), !backs).w(px(78.)))
+                    .child(option(cx, "卡背", Cmd::ArtMods(ArtTab::Backs), backs).w(px(78.)))
                     .child(spacer())
-                    .child(button(cx, "刷新", Cmd::RefreshArt, Tone::Outline)),
+                    .child(button(cx, "刷新", Cmd::RefreshArt, Tone::Outline).h(px(31.))),
             )
             .when_some(self.notice.as_ref(), |view, (_, message)| {
                 view.child(label(message, 13., DANGER).mx_5())
             })
-            .child(list)
+            .child(if backs {
+                self.back_list(cx).into_any_element()
+            } else {
+                self.face_list(cx).into_any_element()
+            })
             .child(
                 col()
                     .mx_5()
@@ -283,27 +470,28 @@ impl Desktop {
                     .bg(rgb(BG))
                     .child(
                         row()
-                            .child(bold("添加本地卡图包", 13., INK))
+                            .child(bold(
+                                if backs {
+                                    "添加本地卡背"
+                                } else {
+                                    "添加本地卡图包"
+                                },
+                                14.,
+                                INK,
+                            ))
                             .child(spacer())
                             .child(
-                                button(cx, "打开目录", Cmd::OpenArtDir, Tone::Outline).h(px(28.)),
+                                button(cx, "打开目录", Cmd::OpenArtDir(tab), Tone::Outline)
+                                    .h(px(28.)),
                             ),
                     )
+                    .child(label(format!("{}/{example}", tab.dir()), 13., TEAL))
                     .child(label(
-                        "将卡图包放入 mods/card-art/，点击刷新后启用。",
-                        13.,
+                        "支持 PNG、WebP、JPEG。放入后点击刷新，选择即可启用。",
+                        12.,
                         SLATE,
                     ))
-                    .child(label(
-                        if self.lib.region == "en" {
-                            "示例　我的卡图/en/JTG/JTG-30.png"
-                        } else {
-                            "示例　我的卡图/zh-CN/CSV9.5C/CSV9.5C-023.png"
-                        },
-                        12.,
-                        MUTED,
-                    ))
-                    .child(label("支持 PNG、WebP、JPEG。只影响本机显示。", 12., MUTED)),
+                    .child(label(hint, 12., MUTED)),
             )
     }
 }
@@ -336,6 +524,55 @@ mod tests {
     }
 
     #[test]
+    fn sleeves_keep_a_personal_choice_across_regions_and_leave_faces_alone() {
+        let base = TempDir::new();
+        let user = TempDir::new();
+        let project = cardlab::library::project_root();
+        let en = open_library(&project, "en").unwrap();
+        let zh = open_library(&project, "zh-CN").unwrap();
+        let load = |lib| ArtMods::from_dirs(&base.0, &user.0, lib);
+        let bundled = base.0.join(BACKS);
+        let personal = user.0.join(BACKS);
+        for (root, name, file) in [
+            (&bundled, "Nova", "back.png"),
+            (&personal, "Nova", "Back.JPG"),
+            (&personal, "Blue", "back.webp"),
+            (&personal, "Blue", "back.png"),
+            (&personal, "Bad", "front.png"),
+            (&personal, "Script", "back.svg"),
+            (&personal, ".hidden", "back.png"),
+        ] {
+            fs::create_dir_all(root.join(name)).unwrap();
+            fs::write(root.join(name).join(file), []).unwrap();
+        }
+        fs::write(bundled.join("default.txt"), "Nova\n").unwrap();
+        fs::write(base.put("active.txt"), "Faces\n").unwrap();
+        base.put("Faces/en/JTG/JTG-30.png");
+        let mut art = load(&en);
+        assert_eq!(art.backs.len(), 2);
+        assert_eq!(art.active_back, Some(1));
+        assert_eq!(&*art.backs[1].path, personal.join("Nova/Back.JPG"));
+        assert_eq!(&*art.backs[0].path, personal.join("Blue/back.png"));
+        art.choose_back(&user.0, Some(0)).unwrap();
+        assert!(art.choose_back(&user.0, Some(99)).is_err());
+        let mut other = load(&zh);
+        assert_eq!(other.active_back, Some(0));
+        assert_eq!(other.active, Some(0));
+        other.choose(&user.0, None).unwrap();
+        assert_eq!(load(&en).active_back, Some(0));
+        other.choose_back(&user.0, None).unwrap();
+        assert_eq!(load(&en).active_back, None);
+        for invalid in ["../Nova", "unknown"] {
+            fs::write(personal.join(ACTIVE), invalid).unwrap();
+            assert_eq!(load(&en).active_back, None);
+        }
+        assert_eq!(
+            fs::read_to_string(bundled.join("default.txt")).unwrap(),
+            "Nova\n"
+        );
+    }
+
+    #[test]
     fn exact_match_requires_set_and_number_and_prefers_png() {
         let root = TempDir::new();
         let dir = root.0.join(DIR).join("pack/zh-CN");
@@ -363,7 +600,7 @@ mod tests {
         let bundled = TempDir::new();
         let user = TempDir::new();
         let lib = open_library(&cardlab::library::project_root(), "en").unwrap();
-        let load = || ArtMods::from_dirs(&bundled.0.join(DIR), &user.0.join(DIR), &lib);
+        let load = || ArtMods::from_dirs(&bundled.0, &user.0, &lib);
         let original = bundled.put("active.txt");
         fs::write(&original, "实卡\n").unwrap();
         bundled.put("实卡/en/JTG/JTG-30.png");
