@@ -217,7 +217,10 @@ fn checked_region(c: &Catalog, region: &str) -> Result<&'static str, String> {
 }
 
 fn custom_dir(root: &Path, region: &str, create: bool) -> Result<PathBuf, String> {
-    let mut dir = root.to_owned();
+    let mut dir = crate::library::user_root(root);
+    if create && dir != root {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
     for part in ["decks", "custom", region] {
         dir.push(part);
         if create {
