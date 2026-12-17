@@ -735,6 +735,14 @@ impl<'a> Game<'a> {
             }
         })
     }
+    // The initial RNG bit represents heads (0) or tails (1). By default seat
+    // zero calls heads. Assigning tails reverses only who chooses turn order.
+    pub(crate) fn call_tails(&mut self) {
+        assert!(self.steps == 0 && self.phase == Phase::ChooseFirst);
+        self.actor ^= 1;
+        self.first = self.actor;
+    }
+
     pub fn actor(&self) -> usize {
         self.actor
     }
