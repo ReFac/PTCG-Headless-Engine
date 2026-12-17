@@ -72,6 +72,16 @@ fn glow(color: u32, radius: f32) -> BoxShadow {
 impl Desktop {
     pub(super) fn nav(&self, cx: &mut Cx) -> impl IntoElement {
         let playing = self.page == Page::Match;
+        let mods = button(
+            cx,
+            "卡图 Mod",
+            Cmd::ArtMods,
+            if self.art.enabled() {
+                Tone::Selected
+            } else {
+                Tone::Dark
+            },
+        );
         let mut bar = row()
             .h(px(if playing { 52. } else { 68. }))
             .flex_shrink_0()
@@ -99,6 +109,7 @@ impl Desktop {
                     13.,
                     SLATE,
                 ))
+                .child(mods)
                 .child(button(
                     cx,
                     if self.motion_enabled {
@@ -182,6 +193,7 @@ impl Desktop {
             }
             bar = bar
                 .child(spacer())
+                .child(mods)
                 .child(icon(Icon::Globe, 17., MUTED))
                 .child(label("标准环境", 13., SLATE))
                 .child(switch)
@@ -238,7 +250,7 @@ fn wing(lib: &Library, i: usize, left: bool) -> Option<Art> {
 #[derive(Default)]
 pub(super) struct Spread {
     ids: Vec<usize>,
-    wings: Vec<Art>,
+    wings: Vec<(usize, Art)>,
 }
 impl Spread {
     pub(super) fn refresh(&mut self, lib: &Library, side: usize) {
@@ -254,7 +266,7 @@ impl Spread {
             .iter()
             .skip(1)
             .enumerate()
-            .filter_map(|(n, &i)| wing(lib, i, n == 0))
+            .filter_map(|(n, &i)| wing(lib, i, n == 0).map(|art| (i, art)))
             .collect();
         self.ids = ids;
     }
@@ -372,7 +384,18 @@ impl Desktop {
                     .w(px(w))
                     .h(px(w * 0.255)),
             );
-        for (idx, pic) in spread.wings.iter().enumerate() {
+        for (idx, (id, pic)) in spread.wings.iter().enumerate() {
+            let face = self.face(*id);
+            if face.photo.is_some() {
+                let offset = if idx == 0 { -0.52 } else { 0.52 } * width;
+                fan = fan.child(
+                    face.showcase(width * 0.9)
+                        .absolute()
+                        .left(px((w - width * 0.9) * 0.5 + offset))
+                        .top(px(h * 0.13)),
+                );
+                continue;
+            }
             let x = (w - width * 1.2) * 0.5 + if idx == 0 { -0.49 } else { 0.49 } * width;
             fan = fan.child(
                 img(pic.clone())
@@ -392,7 +415,7 @@ impl Desktop {
                     .rounded(px(11.))
                     .shadow(vec![glow(0x02051edb, 20.)])
                     .hover(|s| s.top_0().shadow(vec![glow(0xdaf8ff9a, 21.)]))
-                    .child(self.lib.face(front).showcase(width)),
+                    .child(self.face(front).showcase(width)),
             );
         }
         row().justify_center().child(fan)
