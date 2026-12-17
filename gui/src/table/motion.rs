@@ -380,9 +380,9 @@ fn flight(a: Spot, b: Spot, t: f32) -> Spot {
     }
 }
 
-fn face(lib: &Library, card: usize, w: f32) -> Div {
-    let f = lib.face(card);
-    if w >= 64. {
+fn face(app: &Desktop, card: usize, w: f32) -> Div {
+    let f = app.face(card);
+    if w >= 64. || f.photo.is_some() {
         f.held(w)
     } else {
         f.frame(false)
@@ -439,7 +439,7 @@ fn popup(at: Spot, t: f32, amount: Option<usize>) -> Div {
 }
 
 impl Session {
-    pub(super) fn overlay(&self, lib: &Library, layout: &playmat::Layout) -> Option<Div> {
+    pub(super) fn overlay(&self, app: &Desktop, layout: &playmat::Layout) -> Option<Div> {
         let motion = self.motion.as_ref()?;
         let before = &self.previous_frame()?.view;
         let after = &self.frame().view;
@@ -456,7 +456,7 @@ impl Session {
                 p.w *= 1. - smooth(k * 2.) * 0.35;
                 if k < 0.50 {
                     layer = layer.child(floating(
-                        face(lib, card, p.w),
+                        face(app, card, p.w),
                         p,
                         PURPLE,
                         1. - smooth(k * 2.),
@@ -487,12 +487,12 @@ impl Session {
                     let color = colors(seat).0;
                     if ms < PLAY {
                         let p = flight(old(Zone::Hand(seat, hand)), dest, ms / PLAY);
-                        layer = layer.child(floating(face(lib, card, p.w), p, color, 1.));
+                        layer = layer.child(floating(face(app, card, p.w), p, color, 1.));
                     } else {
                         let k = (ms - PLAY) / LAND;
                         if !replaces {
                             layer = layer.child(floating(
-                                face(lib, card, dest.w),
+                                face(app, card, dest.w),
                                 dest,
                                 color,
                                 1. - smooth(k),
