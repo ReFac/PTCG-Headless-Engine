@@ -7,6 +7,11 @@ use std::{fs, path::Path};
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Prefs {
+    pub nickname: String,
+    pub record: [bool; 2],
+    pub fps: u16,
+    pub texture: u32,
+    pub resolution: usize,
     pub english: bool,
     pub dice: bool,
     pub mute: bool,
@@ -17,6 +22,11 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            nickname: String::new(),
+            record: [false, false],
+            fps: 60,
+            resolution: 1,
+            texture: 0,
             english: false,
             dice: false,
             mute: false,
@@ -36,6 +46,16 @@ impl Prefs {
             .and_then(|s| serde_json::from_slice(&s).ok())
             .unwrap_or_default();
         p.perspective = p.perspective.filter(|&n| n < 2);
+        if ![0, 30, 60, 90, 120].contains(&p.fps) {
+            p.fps = 60;
+        }
+        if p.resolution >= SIZES.len() {
+            p.resolution = 1;
+        }
+        if ![0, 256, 512].contains(&p.texture) {
+            p.texture = 0;
+        }
+        p.nickname = ptcg_pair::nickname(&p.nickname);
         p.volume = p.volume.map(|v| v.min(100));
         p
     }
@@ -49,6 +69,13 @@ impl Prefs {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Setting {
+    Tab(Section),
+    SaveName,
+    Record(usize),
+    Resolution(usize),
+    Texture(u32),
+    Fps(u16),
+    Fullscreen,
     English(bool),
     Dice(bool),
     Mute,
@@ -65,11 +92,45 @@ impl Desktop {
     ) -> Result<(), String> {
         let p = &mut self.prefs;
         match setting {
+            Setting::Tab(tab) => return self.go_settings(tab, win, cx),
+            Setting::SaveName => {
+                let raw = self.nickname.read(cx).value();
+                let name = ptcg_pair::nickname(&raw);
+                if !raw.trim().is_empty() && name.is_empty() {
+                    return Err(tr("当前仅支持字母、数字、汉字、空格和常见分隔符。").into());
+                }
+                p.nickname = name.clone();
+                set_text(&self.nickname, name, win, cx);
+                self.notice = Some((true, tr("昵称已保存").into()));
+            }
+            Setting::Record(i) => p.record[i] = !p.record[i],
+            Setting::Fps(n) => p.fps = n,
+            Setting::Fullscreen => {
+                win.toggle_fullscreen();
+                return Ok(());
+            }
+            Setting::Resolution(i) => {
+                if win.is_fullscreen() {
+                    return Err(tr("退出全屏后可以调整窗口大小。").into());
+                }
+                p.resolution = i;
+                win.resize(window_size(
+                    i,
+                    win.display(cx).map(|d| d.visible_bounds().size),
+                ));
+            }
+            Setting::Texture(n) => {
+                self.art.texture = n;
+                p.texture = n;
+                self.art.sweep(true, win, cx);
+            }
             Setting::English(en) => {
                 p.english = en;
                 i18n::set(en);
-                win.set_window_title(tr("PTCG  ·  对战室"));
+                win.set_window_title(tr("PTCG-headless"));
                 for (field, text) in [
+                    (&self.nickname, "输入昵称，最多 16 字"),
+                    (&self.card_query, "搜索卡名、编号、招式或效果"),
                     (&self.pair_code, "粘贴好友的配对码"),
                     (&self.query, "搜索卡名、编号、招式或效果"),
                     (&self.filter, "搜索卡组名称"),
@@ -134,7 +195,7 @@ impl Desktop {
                 self.prefs.dice,
             ))
     }
-    pub fn preferences(&self, cx: &mut Cx) -> Div {
+    fn general(&self, cx: &mut Cx) -> Div {
         let p = &self.prefs;
         let mut list = col().px_5().pb_5().gap_3();
         list = list
@@ -181,21 +242,82 @@ impl Desktop {
                     ),
             )
             .child(div().w_full().h(px(1.)).bg(rgb(skin().edge)))
+            .child(bold("联机昵称", 14., skin().ink))
             .child(
                 row()
                     .gap_2()
-                    .child(bold("音效", 16., skin().ink))
-                    .child(spacer())
+                    .child(div().flex_1().child(input(&self.nickname)))
                     .child(button(
                         cx,
-                        if p.mute { "取消静音" } else { "静音" },
-                        Cmd::Set(Setting::Mute),
-                        if p.mute { Tone::Red } else { Tone::Plain },
-                    ))
-                    .when(!p.mute, |d| {
-                        d.child(button(cx, "试听", Cmd::Set(Setting::Test), Tone::Selected))
+                        "保存昵称",
+                        Cmd::Set(Setting::SaveName),
+                        Tone::Selected,
+                    )),
+            )
+            .child(label(
+                "最多 16 字，创建或加入对局时自动保存。",
+                12.,
+                skin().muted,
+            ))
+            .child(div().w_full().h(px(1.)).bg(rgb(skin().edge)));
+        list.child(self.save_options(cx))
+    }
+
+    pub(super) fn save_options(&self, cx: &mut Cx) -> Div {
+        let mut list = col().gap_2().child(
+            row()
+                .gap_2()
+                .child(bold("自动保存对战记录", 14., skin().ink))
+                .when(self.session.is_some(), |r| {
+                    r.child(label("更改从下一局生效。", 12., skin().muted))
+                }),
+        );
+        for (i, mode) in [Mode::Human, Mode::Watch, Mode::Pair]
+            .into_iter()
+            .enumerate()
+        {
+            let on = self.prefs.record.get(i).copied().unwrap_or(true);
+            list = list.child(
+                row()
+                    .gap_2()
+                    .child(label(mode.label(), 14., skin().slate))
+                    .child(spacer())
+                    .when(i == 2, |r| {
+                        r.child(tag("始终开启", skin().teal, skin().mint))
+                    })
+                    .when(i != 2, |r| {
+                        r.child(
+                            option(
+                                cx,
+                                if on { "已开启" } else { "已关闭" },
+                                Cmd::Set(Setting::Record(i)),
+                                on,
+                            )
+                            .h(px(30.)),
+                        )
                     }),
             );
+        }
+        list
+    }
+
+    fn sound_settings(&self, cx: &mut Cx) -> Div {
+        let p = &self.prefs;
+        let mut list = col().px_5().pb_5().gap_4().child(
+            row()
+                .gap_2()
+                .child(bold("音效", 16., skin().ink))
+                .child(spacer())
+                .child(button(
+                    cx,
+                    if p.mute { "取消静音" } else { "静音" },
+                    Cmd::Set(Setting::Mute),
+                    if p.mute { Tone::Red } else { Tone::Plain },
+                ))
+                .when(!p.mute, |d| {
+                    d.child(button(cx, "试听", Cmd::Set(Setting::Test), Tone::Selected))
+                }),
+        );
         for (i, title) in ["总音量", "卡牌", "战斗与效果", "界面与判定"]
             .into_iter()
             .enumerate()
@@ -247,5 +369,285 @@ impl Desktop {
                 skin().gold,
             ))
         })
+    }
+}
+
+// GPUI is demand-driven. Pace only our own animation requests. Dialog input,
+// network delivery and policy timers must not be throttled with the scene.
+#[derive(Default)]
+pub struct FramePacer {
+    pending: std::cell::Cell<bool>,
+}
+impl FramePacer {
+    pub fn request(&self, fps: u16, win: &Window, cx: &mut Cx) {
+        if fps == 0 {
+            win.request_animation_frame();
+            return;
+        }
+        if self.pending.replace(true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_micros(1_000_000 / fps as u64))
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.frame_pacer.pending.set(false);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+const SIZES: [(u16, u16); 5] = [
+    (1080, 680),
+    (1280, 820),
+    (1440, 900),
+    (1600, 900),
+    (1920, 1080),
+];
+pub fn window_size(
+    index: usize,
+    screen: Option<gpui::Size<gpui::Pixels>>,
+) -> gpui::Size<gpui::Pixels> {
+    let (w, h) = SIZES.get(index).copied().unwrap_or(SIZES[1]);
+    let wanted = size(px(w as f32), px(h as f32));
+    screen.map_or(wanted, |area| {
+        size(
+            wanted.width.min(area.width),
+            wanted.height.min((area.height - px(40.)).max(px(680.))),
+        )
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    General,
+    Video,
+    Audio,
+    Mods(ArtTab),
+    Records,
+    Cards,
+}
+
+impl Desktop {
+    pub(super) fn go_settings(
+        &mut self,
+        tab: Section,
+        win: &mut Window,
+        cx: &mut Cx,
+    ) -> Result<(), String> {
+        self.stop_timer();
+        win.blur(cx);
+        self.managers.removing = None;
+        self.section = tab;
+        self.modal = Some(Modal::Preferences);
+        if tab == Section::Records {
+            self.refresh_records()?;
+        }
+        Ok(())
+    }
+    fn graphics(&self, win: &Window, cx: &mut Cx) -> Div {
+        let p = &self.prefs;
+        let mut rates = row().gap_2();
+        for hz in [30, 60, 90, 120, 0] {
+            let name = if hz == 0 {
+                tr("跟随屏幕").to_string()
+            } else {
+                format!("{hz} FPS")
+            };
+            rates = rates.child(option(cx, name, Cmd::Set(Setting::Fps(hz)), p.fps == hz));
+        }
+        let mut sizes = col().gap_2();
+        for (block, chunk) in SIZES.chunks(3).enumerate() {
+            let mut line = row().gap_2();
+            for (i, (w, h)) in chunk.iter().enumerate() {
+                let idx = block * 3 + i;
+                line = line.child(
+                    option(
+                        cx,
+                        format!("{w} × {h}"),
+                        Cmd::Set(Setting::Resolution(idx)),
+                        p.resolution == idx,
+                    )
+                    .w(px(146.)),
+                );
+            }
+            sizes = sizes.child(line);
+        }
+        let mut textures = row().gap_2();
+        for (n, label) in [
+            (256, "节省 · 256 px"),
+            (512, "标准 · 512 px"),
+            (0, "高清 · 原图"),
+        ] {
+            textures = textures.child(option(
+                cx,
+                label,
+                Cmd::Set(Setting::Texture(n)),
+                p.texture == n,
+            ));
+        }
+        let area = win.viewport_size();
+        col()
+            .px_5()
+            .gap_3()
+            .child(
+                row()
+                    .gap_3()
+                    .child(bold("窗口分辨率", 15., skin().ink))
+                    .child(tag(
+                        format!(
+                            "{} × {}",
+                            f32::from(area.width).round(),
+                            f32::from(area.height).round()
+                        ),
+                        skin().teal,
+                        skin().mint,
+                    ))
+                    .child(spacer())
+                    .child(button(
+                        cx,
+                        if win.is_fullscreen() {
+                            "退出全屏"
+                        } else {
+                            "全屏"
+                        },
+                        Cmd::Set(Setting::Fullscreen),
+                        Tone::Dark,
+                    )),
+            )
+            .child(sizes)
+            .child(label(
+                "按系统逻辑像素调整，窗口大小受屏幕可用空间限制。",
+                12.,
+                skin().muted,
+            ))
+            .child(div().h(px(1.)).bg(rgb(skin().edge)))
+            .child(bold("动画帧率上限", 15., skin().ink))
+            .child(rates)
+            .child(label(
+                "只影响对战动画，不改变出牌速度或对局结果。",
+                12.,
+                skin().muted,
+            ))
+            .child(div().h(px(1.)).bg(rgb(skin().edge)))
+            .child(bold("卡面材质质量", 15., skin().ink))
+            .child(textures)
+            .child(label(
+                "调整实卡贴图的显示精度，保留本地原图。",
+                12.,
+                skin().muted,
+            ))
+    }
+
+    pub fn preferences(&self, win: &Window, cx: &mut Cx) -> Div {
+        let mut menu = col()
+            .w(px(172.))
+            .flex_shrink_0()
+            .h_full()
+            .px_3()
+            .gap_2()
+            .border_r_1()
+            .border_color(rgb(skin().edge));
+        for (to, title) in [
+            (Section::General, "通用"),
+            (Section::Video, "画面"),
+            (Section::Audio, "音效"),
+            (Section::Mods(ArtTab::Faces), "Mod 管理器"),
+            (Section::Records, "对战记录"),
+            (Section::Cards, "卡牌管理器"),
+        ] {
+            let on = to == self.section
+                || matches!((self.section, to), (Section::Mods(_), Section::Mods(_)));
+            menu = menu.child(
+                hit(cx, Cmd::Set(Setting::Tab(to)))
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .rounded(px(8.))
+                    .h(px(43.))
+                    .px_3()
+                    .when(on, |d| d.bg(rgb(skin().mint)))
+                    .hover(|d| d.bg(rgb(skin().raised)))
+                    .child(div().h(px(16.)).w(px(3.)).rounded_full().bg(rgb(if on {
+                        skin().teal
+                    } else {
+                        skin().edge
+                    })))
+                    .child(bold(
+                        title,
+                        14.,
+                        if on { skin().teal } else { skin().slate },
+                    )),
+            );
+        }
+        menu = menu.child(spacer()).child(
+            label(format!("v{}", env!("CARGO_PKG_VERSION")), 12., skin().muted)
+                .px_3()
+                .pb_4(),
+        );
+        let body = match self.section {
+            Section::General => self.general(cx),
+            Section::Video => self.graphics(win, cx),
+            Section::Audio => self.sound_settings(cx),
+            Section::Mods(tab) => self.art_picker(tab, cx),
+            Section::Records => self.records_panel(cx),
+            Section::Cards => self.cards_panel(cx),
+        };
+        row().flex_1().min_h_0().items_start().child(menu).child(
+            col()
+                .h_full()
+                .flex_1()
+                .min_w_0()
+                .when_some(self.notice.as_ref(), |d, (ok, msg)| {
+                    d.child(
+                        label(
+                            i18n::event(msg),
+                            12.,
+                            if *ok { skin().teal } else { skin().danger },
+                        )
+                        .truncate()
+                        .px_5()
+                        .pb_1(),
+                    )
+                })
+                .child(body),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn earlier_preferences_keep_defaults_and_bound_resources() {
+        let root = std::env::temp_dir().join(format!("ptcg-pref-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(root.join("mods")).unwrap();
+        std::fs::write(
+            Prefs::path(&root),
+            br#"{"english":true,"fps":1,"texture":313,"resolution":999,"volume":[60,85,80,55]}"#,
+        )
+        .unwrap();
+        let mut prefs = Prefs::load(&root);
+        assert_eq!(
+            prefs,
+            Prefs {
+                english: true,
+                ..Default::default()
+            }
+        );
+        prefs.record = [true, false];
+        prefs.fps = 120;
+        prefs.texture = 256;
+        prefs.nickname = "星星".into();
+        prefs.save(&root).unwrap();
+        assert_eq!(prefs, Prefs::load(&root));
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(
+            window_size(4, Some(size(px(1440.), px(900.)))),
+            size(px(1440.), px(860.))
+        );
     }
 }
