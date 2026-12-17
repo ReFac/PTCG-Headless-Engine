@@ -134,6 +134,7 @@ fn opening_call_is_mirrored_and_reveals_no_seed() {
         &deck(1),
         Some(room),
         "Ray 01",
+        None,
     )
     .unwrap();
     let Update::Pair(code) = wait(&host) else {
@@ -216,4 +217,38 @@ fn two_clients_play_and_export_only_the_accepted_decision() {
     assert_eq!(row["action_index"], 0);
     assert_eq!(row["action"], row["observation"]["actions"][0]);
     assert!(row.get("seed").is_none() && row.get("decks").is_none());
+}
+
+#[test]
+fn lan_discovery_pin_rtt_and_expiry() {
+    let temp = Temp::create();
+    let host = Peer::host_lan("zh-CN", &deck(1), &temp.0, true, "LAN Test", 2).unwrap();
+    let Update::Pair(pin) = wait(&host) else {
+        panic!()
+    };
+    assert!(pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()));
+    let rooms = discover("zh-CN").unwrap();
+    let r = rooms
+        .iter()
+        .find(|r| r.addr.port() == host.address.port() && r.name == "LAN Test")
+        .unwrap();
+    assert_eq!(r.seconds, 2);
+    assert!(Peer::join_pin(r.addr, "12345", "zh-CN", &deck(2), "").is_err());
+    assert!(Link::connect_pin(r.addr, if pin == "000000" { "000001" } else { "000000" }).is_err());
+    let guest = Peer::join_pin(r.addr, &pin, "zh-CN", &deck(2), "Guest").unwrap();
+    assert!(matches!(wait(&guest), Update::Waiting));
+    for p in [&host, &guest] {
+        let Update::Frame(frame) = wait(p) else {
+            panic!()
+        };
+        assert_eq!(frame.frame.view["seconds"], 2);
+    }
+    for p in [&host, &guest] {
+        let Update::Frame(frame) = wait(p) else {
+            panic!()
+        };
+        assert_eq!(frame.frame.view["timed_out"], true);
+        assert!(!frame.frame.view["outcome"].is_null());
+        assert!(p.latency_ms().is_some());
+    }
 }
