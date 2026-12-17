@@ -10,11 +10,14 @@ pub struct Prefs {
     pub nickname: String,
     pub record: [bool; 2],
     pub fps: u16,
+    pub stats: bool,
     pub texture: u32,
     pub resolution: usize,
     pub english: bool,
     pub dice: bool,
     pub mute: bool,
+    pub music: String,
+    pub music_level: u8,
     pub volume: [u8; 4],
     pub motion: bool,
     pub perspective: Option<usize>,
@@ -25,11 +28,14 @@ impl Default for Prefs {
             nickname: String::new(),
             record: [false, false],
             fps: 60,
+            stats: false,
             resolution: 1,
             texture: 0,
             english: false,
             dice: false,
             mute: false,
+            music: String::new(),
+            music_level: 30,
             volume: [60, 85, 80, 55],
             motion: true,
             perspective: None,
@@ -55,6 +61,7 @@ impl Prefs {
         if ![0, 256, 512].contains(&p.texture) {
             p.texture = 0;
         }
+        p.music_level = p.music_level.min(100);
         p.nickname = ptcg_pair::nickname(&p.nickname);
         p.volume = p.volume.map(|v| v.min(100));
         p
@@ -75,10 +82,14 @@ pub enum Setting {
     Resolution(usize),
     Texture(u32),
     Fps(u16),
+    Stats,
     Fullscreen,
     English(bool),
     Dice(bool),
     Mute,
+    Song(Option<usize>),
+    MusicLevel(u8),
+    MusicDir,
     Level(usize, u8),
     Test,
     Perspective(Option<usize>),
@@ -104,6 +115,7 @@ impl Desktop {
                 self.notice = Some((true, tr("昵称已保存").into()));
             }
             Setting::Record(i) => p.record[i] = !p.record[i],
+            Setting::Stats => p.stats = !p.stats,
             Setting::Fps(n) => p.fps = n,
             Setting::Fullscreen => {
                 win.toggle_fullscreen();
@@ -131,7 +143,8 @@ impl Desktop {
                 for (field, text) in [
                     (&self.nickname, "输入昵称，最多 16 字"),
                     (&self.card_query, "搜索卡名、编号、招式或效果"),
-                    (&self.pair_code, "粘贴好友的配对码"),
+                    (&self.pair_code, "输入 6 位 PIN"),
+                    (&self.pair_address, "房主 IP:端口"),
                     (&self.query, "搜索卡名、编号、招式或效果"),
                     (&self.filter, "搜索卡组名称"),
                     (&self.picker_filter, "搜索卡组名称"),
@@ -142,6 +155,23 @@ impl Desktop {
                 }
             }
             Setting::Dice(die) => p.dice = die,
+            Setting::MusicDir => {
+                let dir = music::directory(&self.root);
+                fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                cx.open_with_system(&dir);
+                return Ok(());
+            }
+            Setting::Song(idx) => {
+                p.music = idx
+                    .and_then(|i| self.songs.get(i))
+                    .cloned()
+                    .unwrap_or_default();
+                self.audio.select_music(p);
+            }
+            Setting::MusicLevel(n) => {
+                p.music_level = n.min(100);
+                self.audio.levels(p);
+            }
             Setting::Mute => {
                 p.mute = !p.mute;
                 self.audio = Audio::open(p);
@@ -206,7 +236,7 @@ impl Desktop {
                     .child(spacer())
                     .child(option(
                         cx,
-                        "简体中文",
+                        "CN",
                         Cmd::Set(Setting::English(false)),
                         !p.english,
                     ))
@@ -242,7 +272,7 @@ impl Desktop {
                     ),
             )
             .child(div().w_full().h(px(1.)).bg(rgb(skin().edge)))
-            .child(bold("联机昵称", 14., skin().ink))
+            .child(bold("档案昵称", 14., skin().ink))
             .child(
                 row()
                     .gap_2()
@@ -375,6 +405,24 @@ impl Desktop {
 // GPUI is demand-driven. Pace only our own animation requests. Dialog input,
 // network delivery and policy timers must not be throttled with the scene.
 #[derive(Default)]
+pub struct Meter {
+    pub fps: u32,
+    n: u32,
+    start: Option<std::time::Instant>,
+}
+impl Meter {
+    pub fn sample(&mut self) {
+        let start = self.start.get_or_insert_with(std::time::Instant::now);
+        self.n += 1;
+        let t = start.elapsed().as_secs_f32();
+        if t >= 0.75 {
+            self.fps = (self.n as f32 / t).round() as u32;
+            self.start = Some(std::time::Instant::now());
+            self.n = 0;
+        }
+    }
+}
+#[derive(Default)]
 pub struct FramePacer {
     pending: std::cell::Cell<bool>,
 }
@@ -426,6 +474,7 @@ pub enum Section {
     General,
     Video,
     Audio,
+    Music,
     Mods(ArtTab),
     Records,
     Cards,
@@ -443,6 +492,12 @@ impl Desktop {
         self.managers.removing = None;
         self.section = tab;
         self.modal = Some(Modal::Preferences);
+        if tab == Section::Cards {
+            self.load_releases();
+        }
+        if tab == Section::Music {
+            self.songs = music::tracks(&self.root).into_keys().collect();
+        }
         if tab == Section::Records {
             self.refresh_records()?;
         }
@@ -525,7 +580,21 @@ impl Desktop {
                 skin().muted,
             ))
             .child(div().h(px(1.)).bg(rgb(skin().edge)))
-            .child(bold("动画帧率上限", 15., skin().ink))
+            .child(
+                row()
+                    .child(bold("动画帧率上限", 15., skin().ink))
+                    .child(spacer())
+                    .child(option(
+                        cx,
+                        if p.stats {
+                            "实时帧率和延迟 · 开"
+                        } else {
+                            "实时帧率和延迟 · 关"
+                        },
+                        Cmd::Set(Setting::Stats),
+                        p.stats,
+                    )),
+            )
             .child(rates)
             .child(label(
                 "只影响对战动画，不改变出牌速度或对局结果。",
@@ -555,6 +624,7 @@ impl Desktop {
             (Section::General, "通用"),
             (Section::Video, "画面"),
             (Section::Audio, "音效"),
+            (Section::Music, "BGM"),
             (Section::Mods(ArtTab::Faces), "Mod 管理器"),
             (Section::Records, "对战记录"),
             (Section::Cards, "卡牌管理器"),
@@ -592,6 +662,7 @@ impl Desktop {
             Section::General => self.general(cx),
             Section::Video => self.graphics(win, cx),
             Section::Audio => self.sound_settings(cx),
+            Section::Music => self.music_panel(cx),
             Section::Mods(tab) => self.art_picker(tab, cx),
             Section::Records => self.records_panel(cx),
             Section::Cards => self.cards_panel(cx),
