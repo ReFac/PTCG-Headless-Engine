@@ -29,3 +29,5 @@ cargo run --locked --bin card-images -- --check
 在「Mod 管理器」打开卡面目录。图片按 `mods/card-art/包名/地区/发行弹/印刷编号.png` 存放，例如 `mods/card-art/自用/zh-CN/CSV9.5C/CSV9.5C-023.png`。英文卡图使用 `en`。刷新并启用包后，未匹配的印刷版本仍显示原版。只使用你有权使用的图片。
 
 卡背放在 `mods/card-backs/款式名/back.png`。支持 PNG、WebP、JPG、JPEG，建议使用 63∶88 竖图。
+
+界面配色文件放在 `mods/ui-themes/主题名/theme.json`，对战背景放在 `mods/playmats/背景名/background.png`。添加后在对应页面刷新。
