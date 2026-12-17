@@ -30,6 +30,8 @@ Use Settings to edit your nickname, toggle full screen and select resolution, te
 
 Open Recordings to play, locate or delete replays. Direct matches save each player’s own view automatically. Enable auto-save separately for solo matches and computer matches. Keep `recordings/` and the matching catalog version to replay a game.
 
+Browse cards by set in Card manager. In Settings → BGM, open the folder, add an MP3, WAV, FLAC or OGG Vorbis file, then refresh and select a track. Graphics settings can show frame rate, plus latency in direct matches.
+
 ## Choose decks
 
 In 对战中心 (Battle Center), 01 is on the left and 02 on the right. Cycle with the arrows or search by name with 更换卡组 (Change deck). Click a card or 牌表 (Deck list) to inspect the list. Covers prioritize Pokémon mentioned in the deck name and draw other display cards from the actual list. This display order is independent of shuffling, opening hands and draws.
@@ -54,7 +56,7 @@ The layout follows [page 7 of the rulebook](https://www.pokemon.com/static-asset
 
 Bench size follows card effects. When the Active Spot empties, Benched cards stay put until promotion. Click the Energy and Tool strip beside the Active or below a Benched Pokémon to inspect attachments. Hover to raise an overlapping hand card, scroll, or click 查看全部 (Show all). Space permitting, the opponent's hand shows up to ten backs plus the actual count.
 
-1. Choose lists from the selected region. Each includes Fire and Water examples, plus Fuzhou lists in Chinese or Las Vegas lists in English.
+1. Choose CN or EN. CN offers four starter decks and EN offers two. Random deck draws from the regional top 32 and hides the result until play begins.
 2. In Player VS Computer you control 01. Legal actions appear on the right. Click the discard pile, face-up Prizes or search button to inspect cards. 公开 (Revealed) shows cards exposed during mulligans, searches and other effects.
 3. In Computer VS Computer choose greedy or random independently. Keep decks, policies, seed and actions fixed to reproduce a match.
 4. 全宽牌桌 (Full width) hides the sidebar. 显示侧栏 (Show sidebar) restores it without pausing. Pause, step or change speed to inspect decisions. Click a progress segment or log entry to jump to the resulting position. 上一步 (Previous) shows the options before that action. 回到现场 (Live) returns to play. Click 播放 (Play) to resume bot turns.
