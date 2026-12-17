@@ -64,6 +64,63 @@ impl<'a> Library<'a> {
             lineups,
         })
     }
+    /// Desktop presets replace the two legacy CLI examples in the same slots.
+    /// Event indices and custom lists stay independent of the number of presets.
+    pub fn desktop(root: &Path, region: &str, c: &'a Catalog) -> Result<Self, String> {
+        #[derive(serde::Deserialize)]
+        struct Starter {
+            name: String,
+            deck: Deck,
+        }
+        let mut lib = Self::open(root, region, c)?;
+        let bytes = fs::read(root.join(format!("decks/starters/{}.json", lib.region)))
+            .map_err(|e| e.to_string())?;
+        let starters: Vec<Starter> = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        if starters.len() < 2 {
+            return Err("Missing starter decks".into());
+        }
+        for (i, s) in starters.into_iter().enumerate() {
+            let deck = c
+                .printed_deck(&s.deck)
+                .map_err(|e| format!("{} · {e}", s.name))?;
+            validate(c, &deck).map_err(|e| format!("{} · {e}", s.name))?;
+            let entry = DeckEntry {
+                name: s.name,
+                deck,
+                custom: false,
+            };
+            if i < 2 {
+                lib.entries[i] = entry
+            } else {
+                let end = lib
+                    .entries
+                    .iter()
+                    .position(|e| e.custom)
+                    .unwrap_or(lib.entries.len());
+                lib.entries.insert(end, entry);
+            }
+        }
+        lib.lineups = lib.selected.map(|i| lib.entries[i].deck.clone());
+        Ok(lib)
+    }
+
+    /// Only named placements 01..32 of the selected regional tournament qualify.
+    pub fn tournament_pool(&self) -> impl Iterator<Item = &DeckEntry> {
+        let prefix = if self.region == "en" {
+            "Las Vegas "
+        } else {
+            "福州 "
+        };
+        self.entries.iter().filter(move |e| {
+            !e.custom
+                && e.name
+                    .strip_prefix(prefix)
+                    .and_then(|v| v.split_once(" · "))
+                    .and_then(|(rank, _)| rank.parse::<usize>().ok())
+                    .is_some_and(|n| (1..=32).contains(&n))
+        })
+    }
+
     pub fn choose(&mut self, seat: usize, index: usize) -> Result<(), String> {
         let deck = &self.entries.get(index).ok_or("卡组不存在")?.deck;
         *self.lineups.get_mut(seat).ok_or("无效座位")? = deck.clone();
