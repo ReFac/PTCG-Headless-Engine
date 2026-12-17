@@ -469,7 +469,7 @@ impl Session {
                 Effect::Draw { seat, slot } => {
                     let p = flight(old(Zone::Deck(seat)), now(Zone::Hand(seat, slot)), t);
                     layer = layer.child(floating(
-                        playmat::back(p.w, seat),
+                        app.back(p.w, seat),
                         p,
                         colors(seat).0,
                         1. - reveal(t),
