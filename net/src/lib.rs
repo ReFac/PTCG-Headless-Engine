@@ -1,6 +1,7 @@
 //! Direct, two-human play. The host owns the only authoritative game. Each
 //! client consumes its own timeline, never a seed, deck order or remote hand.
 mod check;
+pub use check::recorded_frame;
 pub mod records;
 mod server;
 mod ticket;
@@ -28,6 +29,8 @@ struct Join {
     region: String,
     cards: String,
     deck: Deck,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    nickname: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -51,6 +54,19 @@ pub enum Update {
     Waiting,
     Frame(Box<PeerFrame>),
     Error(String),
+}
+
+/// Nicknames are display text only. Keep them on one line and bound the
+/// space taken by a remote name. Never use them as paths or credentials.
+pub fn nickname(value: &str) -> String {
+    value
+        .trim()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " ._-·".contains(*c))
+        .take(16)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 fn region_name(region: &str) -> Result<&'static str, String> {
@@ -110,9 +126,25 @@ impl Peer {
         dir: &Path,
         heads: bool,
     ) -> Result<Self, String> {
+        Self::host_named(region, deck, dir, heads, "")
+    }
+
+    pub fn host_named(
+        region: &str,
+        deck: &Deck,
+        dir: &Path,
+        heads: bool,
+        name: &str,
+    ) -> Result<Self, String> {
         let mut room = Room::bind(region, SocketAddr::from(([0, 0, 0, 0], 0)), None, dir)?;
         room.host_heads = Some(heads);
-        Self::start(room.local_ticket()?, region_name(region)?, deck, Some(room))
+        Self::start(
+            room.local_ticket()?,
+            region_name(region)?,
+            deck,
+            Some(room),
+            name,
+        )
     }
 
     pub fn host_at(
@@ -124,11 +156,15 @@ impl Peer {
     ) -> Result<Self, String> {
         let room = Room::bind(region, listen, advertise, dir)?;
         let ticket = room.local_ticket()?;
-        Self::start(ticket, region_name(region)?, deck, Some(room))
+        Self::start(ticket, region_name(region)?, deck, Some(room), "")
     }
 
     pub fn join(code: &str, region: &str, deck: &Deck) -> Result<Self, String> {
-        Self::start(Ticket::parse(code)?, region_name(region)?, deck, None)
+        Self::join_named(code, region, deck, "")
+    }
+
+    pub fn join_named(code: &str, region: &str, deck: &Deck, name: &str) -> Result<Self, String> {
+        Self::start(Ticket::parse(code)?, region_name(region)?, deck, None, name)
     }
 
     fn start(
@@ -136,7 +172,9 @@ impl Peer {
         region: &'static str,
         deck: &Deck,
         room: Option<Room>,
+        name: &str,
     ) -> Result<Self, String> {
+        let nickname = nickname(name);
         let deck = deck.clone();
         let (tx, updates) = mpsc::sync_channel(12);
         let (commands, rx) = mpsc::sync_channel(1);
@@ -178,6 +216,7 @@ impl Peer {
                     conn.send(&Join {
                         region: region.to_owned(),
                         cards: table.cards.clone(),
+                        nickname,
                         deck,
                     })?;
                     let mut expected = 0;
