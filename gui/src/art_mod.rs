@@ -12,6 +12,9 @@ use std::{
     sync::Arc,
 };
 
+mod skins;
+use skins::Styles;
+
 const DIR: &str = "mods/card-art";
 const BACKS: &str = "mods/card-backs";
 const ACTIVE: &str = "active.txt";
@@ -20,6 +23,8 @@ const ACTIVE: &str = "active.txt";
 pub(super) enum ArtTab {
     Faces,
     Backs,
+    Interface,
+    Playmat,
 }
 
 impl ArtTab {
@@ -27,6 +32,8 @@ impl ArtTab {
         match self {
             Self::Faces => DIR,
             Self::Backs => BACKS,
+            Self::Interface => "mods/ui-themes",
+            Self::Playmat => "mods/playmats",
         }
     }
 
@@ -34,7 +41,7 @@ impl ArtTab {
         let dir = user_root(root).join(self.dir());
         fs::create_dir_all(&dir)
             .and_then(|_| fs::write(dir.join(ACTIVE), format!("{name}\n")))
-            .map_err(|e| format!("无法保存卡图设置：{e}"))
+            .map_err(|e| ui_format!("无法保存卡图设置：{e}", "Could not save Mod settings · {e}"))
     }
 }
 
@@ -121,6 +128,7 @@ impl Pack {
 
 #[derive(Default)]
 pub(super) struct ArtMods {
+    styles: Styles,
     packs: Vec<Pack>,
     active: Option<usize>,
     backs: Vec<Back>,
@@ -168,6 +176,7 @@ impl ArtMods {
             .collect();
         let active_back = backs.iter().position(|back| back.name == saved.trim());
         Self {
+            styles: Styles::load(bundled, personal),
             packs,
             active,
             backs,
@@ -178,13 +187,14 @@ impl ArtMods {
 
     pub(super) fn open_folder(root: &Path, tab: ArtTab, cx: &App) -> Result<(), String> {
         let dir = user_root(root).join(tab.dir());
-        fs::create_dir_all(&dir).map_err(|e| format!("无法创建卡图目录：{e}"))?;
+        fs::create_dir_all(&dir)
+            .map_err(|e| ui_format!("无法创建卡图目录：{e}", "Could not create folder · {e}"))?;
         cx.open_with_system(&dir);
         Ok(())
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.active.is_some() || self.active_back.is_some()
+        self.active.is_some() || self.active_back.is_some() || self.styles.enabled()
     }
 
     pub(super) fn choose(&mut self, root: &Path, choice: Option<usize>) -> Result<(), String> {
@@ -351,8 +361,9 @@ impl Desktop {
                 (
                     Some(i),
                     pack.name.as_str(),
-                    format!(
+                    ui_format!(
                         "本环境匹配 {} / {} 张",
+                        "{} / {} prints matched",
                         pack.images.len(),
                         self.lib.c.cards.len()
                     ),
@@ -370,19 +381,19 @@ impl Desktop {
                     .py_3()
                     .rounded(px(9.))
                     .border_1()
-                    .bg(rgb(if selected { MINT } else { BG }))
-                    .border_color(rgb(if selected { TEAL } else { EDGE }))
-                    .hover(|s| s.border_color(rgb(TEAL)))
+                    .bg(rgb(if selected { skin().mint } else { skin().bg }))
+                    .border_color(rgb(if selected { skin().teal } else { skin().edge }))
+                    .hover(|s| s.border_color(rgb(skin().teal)))
                     .child(
                         col()
                             .flex_1()
-                            .child(bold(name, 15., INK).truncate())
-                            .child(label(info, 12., SLATE)),
+                            .child(bold(name, 15., skin().ink).truncate())
+                            .child(label(info, 12., skin().slate)),
                     )
                     .child(if selected {
-                        tag("已启用", NAV, TEAL)
+                        tag("已启用", skin().nav, skin().teal)
                     } else {
-                        tag("启用", SLATE, RAISED)
+                        tag("启用", skin().slate, skin().raised)
                     }),
             );
         }
@@ -408,15 +419,15 @@ impl Desktop {
                         .gap_2()
                         .rounded(px(10.))
                         .border_1()
-                        .bg(rgb(if selected { MINT } else { BG }))
-                        .border_color(rgb(if selected { TEAL } else { EDGE }))
-                        .hover(|s| s.border_color(rgb(TEAL)))
+                        .bg(rgb(if selected { skin().mint } else { skin().bg }))
+                        .border_color(rgb(if selected { skin().teal } else { skin().edge }))
+                        .hover(|s| s.border_color(rgb(skin().teal)))
                         .child(preview.shadow_md())
-                        .child(bold(name, 14., INK).max_w(px(144.)).truncate())
+                        .child(bold(name, 14., skin().ink).max_w(px(144.)).truncate())
                         .child(if selected {
-                            tag("已启用", NAV, TEAL)
+                            tag("已启用", skin().nav, skin().teal)
                         } else {
-                            tag("启用", SLATE, RAISED)
+                            tag("启用", skin().slate, skin().raised)
                         }),
                 );
             }
@@ -427,17 +438,27 @@ impl Desktop {
 
     pub(super) fn art_picker(&self, tab: ArtTab, cx: &mut Cx) -> Div {
         let backs = tab == ArtTab::Backs;
-        let (hint, example) = if backs {
+        let (hint, example) = if tab == ArtTab::Interface {
+            (
+                "仅改变界面配色，卡面、卡背和对战背景各自独立。",
+                "My Theme/theme.json",
+            )
+        } else if tab == ArtTab::Playmat {
+            (
+                "对战背景会自动裁切，建议使用 16∶9 横图。",
+                "My Field/background.png",
+            )
+        } else if backs {
             (
                 "牌库、暗手牌和背面朝上的奖赏卡共用一个卡背。",
-                "我的卡背/back.png",
+                "My Sleeve/back.png",
             )
         } else if self.lib.region == "en" {
-            ("英文环境缺图时使用原版卡面。", "我的卡图/en/JTG/JTG-30.png")
+            ("英文环境缺图时使用原版卡面。", "My Art/en/JTG/JTG-30.png")
         } else {
             (
                 "简中环境缺图时使用原版卡面。",
-                "我的卡图/zh-CN/CSV9.5C/CSV9.5C-023.png",
+                "My Art/zh-CN/CSV9.5C/CSV9.5C-023.png",
             )
         };
         col()
@@ -448,18 +469,25 @@ impl Desktop {
                 row()
                     .px_5()
                     .gap_2()
-                    .child(option(cx, "卡面", Cmd::ArtMods(ArtTab::Faces), !backs).w(px(78.)))
-                    .child(option(cx, "卡背", Cmd::ArtMods(ArtTab::Backs), backs).w(px(78.)))
+                    .children(
+                        [
+                            (ArtTab::Faces, "卡面"),
+                            (ArtTab::Backs, "卡背"),
+                            (ArtTab::Interface, "界面"),
+                            (ArtTab::Playmat, "对战背景"),
+                        ]
+                        .map(|(t, name)| option(cx, name, Cmd::ArtMods(t), t == tab).px(px(12.))),
+                    )
                     .child(spacer())
                     .child(button(cx, "刷新", Cmd::RefreshArt, Tone::Outline).h(px(31.))),
             )
             .when_some(self.notice.as_ref(), |view, (_, message)| {
-                view.child(label(message, 13., DANGER).mx_5())
+                view.child(label(i18n::event(message), 13., skin().danger).mx_5())
             })
-            .child(if backs {
-                self.back_list(cx).into_any_element()
-            } else {
-                self.face_list(cx).into_any_element()
+            .child(match tab {
+                ArtTab::Backs => self.back_list(cx).into_any_element(),
+                ArtTab::Faces => self.face_list(cx).into_any_element(),
+                _ => self.style_list(tab, cx).into_any_element(),
             })
             .child(
                 col()
@@ -467,17 +495,18 @@ impl Desktop {
                     .gap_1()
                     .p_3()
                     .rounded(px(8.))
-                    .bg(rgb(BG))
+                    .bg(rgb(skin().bg))
                     .child(
                         row()
                             .child(bold(
-                                if backs {
-                                    "添加本地卡背"
-                                } else {
-                                    "添加本地卡图包"
+                                match tab {
+                                    ArtTab::Backs => "添加本地卡背",
+                                    ArtTab::Faces => "添加本地卡图包",
+                                    ArtTab::Interface => "添加界面皮肤",
+                                    ArtTab::Playmat => "添加对战背景",
                                 },
                                 14.,
-                                INK,
+                                skin().ink,
                             ))
                             .child(spacer())
                             .child(
@@ -485,13 +514,17 @@ impl Desktop {
                                     .h(px(28.)),
                             ),
                     )
-                    .child(label(format!("{}/{example}", tab.dir()), 13., TEAL))
+                    .child(label(format!("{}/{example}", tab.dir()), 13., skin().teal))
                     .child(label(
-                        "支持 PNG、WebP、JPEG。放入后点击刷新，选择即可启用。",
+                        if tab == ArtTab::Interface {
+                            "在 JSON 中设置 panel 和 teal 等十六进制颜色，保存后刷新。"
+                        } else {
+                            "支持 PNG、WebP、JPEG。放入后点击刷新，选择即可启用。"
+                        },
                         12.,
-                        SLATE,
+                        skin().slate,
                     ))
-                    .child(label(hint, 12., MUTED)),
+                    .child(label(hint, 12., skin().muted)),
             )
     }
 }
