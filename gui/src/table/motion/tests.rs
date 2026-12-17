@@ -166,3 +166,98 @@ fn dragging_a_trainer_skips_only_the_flight() {
     assert!(clip.beats[2].start > 0.);
     assert_eq!(clip.span, clip.beats[2].start + DRAW);
 }
+
+#[test]
+fn simultaneous_prizes_launch_from_both_rails_without_hidden_faces() {
+    let before = json!({"turn":3,"boards":[{"prize_count":6},{"prize_count":4}]});
+    let after = json!({"turn":4,"viewer":0,"hand":[1,3,7,10],"boards":[{"prize_count":4},{"prize_count":3}],"coins":[true,false]});
+    let cues = [Cue::Draw { seat: 0, count: 1 }];
+    let clip = Motion::plan(&before, &after, &cues, 1).unwrap();
+    let awards: Vec<_> = clip
+        .beats
+        .iter()
+        .filter_map(|b| match b.effect {
+            Effect::Prize { seat, source, slot } => Some((seat, source, slot)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(awards, [(0, 4, 1), (0, 5, 2), (1, 3, usize::MAX)]);
+    assert!(clip.beats.iter().any(|b| matches!(b.effect, Effect::Toss)));
+    let mut layout = playmat::Layout::fit(1280., 700., true);
+    let original = layout.anchor(&before, Zone::Prize(0, 0));
+    layout.bottom = 1;
+    let mirror = layout.anchor(&before, Zone::Prize(1, 0));
+    assert_eq!((original.x, original.y), (mirror.x, mirror.y));
+    assert!(layout.anchor(&before, Zone::Prize(0, 0)).x > layout.board_width() * 0.5);
+}
+
+#[test]
+fn spectator_can_revisit_each_hand_and_does_not_change_ai_choices() {
+    let lib = open_library(&cardlab::library::project_root(), "en").unwrap();
+    let battle = || {
+        Battle::new(
+            lib.c,
+            lib.lineups.each_ref(),
+            [Some("greedy".parse().unwrap()); 2],
+            42,
+        )
+        .unwrap()
+    };
+    let mut s = Session::open(battle(), 42);
+    let mut reference = Timeline::open(battle());
+    let mut hands = vec![];
+    for _ in 0..12 {
+        s.step(None, false).unwrap();
+        reference.step(None).unwrap();
+        let actor = num(&reference.frame().view["actor"]);
+        let mut pair = vec![];
+        for seat in 0..2 {
+            s.set_viewer(Some(seat));
+            let f = s.frame();
+            assert_eq!(num(&f.view["viewer"]), seat);
+            assert_eq!(
+                list(&f.view["hand"]).len(),
+                num(&f.view["boards"][seat]["hand_count"])
+            );
+            if seat != actor {
+                assert!(f.labels.is_empty() && list(&f.view["actions"]).is_empty());
+                assert!(f.view["pending"].is_null());
+            }
+            pair.push(f.view["hand"].clone());
+        }
+        hands.push(pair);
+        s.set_viewer(None);
+        assert_eq!(s.frame().view, reference.frame().view);
+        assert_eq!(s.log(), reference.battle().log());
+    }
+    for (i, pair) in hands.iter().enumerate().rev() {
+        s.seek(i + 1);
+        for (seat, expected) in pair.iter().enumerate() {
+            s.set_viewer(Some(seat));
+            assert_eq!(&s.frame().view["hand"], expected);
+            assert_eq!(s.latest(), 12);
+        }
+    }
+}
+
+#[test]
+fn opening_call_changes_only_order_choice_and_players_cannot_inspect_bots() {
+    let lib = open_library(&cardlab::library::project_root(), "en").unwrap();
+    let new = |heads| {
+        Battle::new(
+            lib.c,
+            lib.lineups.each_ref(),
+            [None, Some("greedy".parse().unwrap())],
+            42,
+        )
+        .unwrap()
+        .with_opening_call(heads)
+        .unwrap()
+    };
+    let a = new(true);
+    let b = new(false);
+    assert_eq!(a.actor(), 1 - b.actor());
+    let game = Timeline::spectate(a);
+    assert!(game.view_at(0, Some(1)).is_none());
+    assert_eq!(num(&game.frame().view["viewer"]), 0);
+}
