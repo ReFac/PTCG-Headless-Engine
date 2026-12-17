@@ -1,12 +1,48 @@
 //! UI copy only. Card names, deck names and printed rules belong to their card pool.
 pub(super) fn lookup(zh: &str) -> &str {
     match zh {
+        "已选择" => "Selected",
+        "房主 IP:端口" => "Host IP:port",
+        "请输入 6 位 PIN" => "Enter a six-digit PIN.",
+        "PIN 尝试次数过多，请重新开房" => "Too many PIN attempts. Create a new room.",
+        "未找到同环境房间，可手动输入房主地址" => {
+            "No rooms in this format. Enter a host address to connect directly."
+        }
+        "请搜索房间或输入房主地址" => "Find a room or enter a host address.",
+        "搜索中…" => "Searching…",
+        "每步不限时" => "No timer",
+        "计时开启后，每步超时判负。" => {
+            "With a timer, running out of time loses the match."
+        }
+        "搜索局域网" => "Find LAN rooms",
+        "或输入房主地址" => "or enter the host address",
+        "操作超时" => "Time expired",
+        "随机卡组" => "Random deck",
+        "仅从 32 强抽取" => "Top 32 only",
+        "没有可用的赛事卡组" => "No tournament decks available.",
+        "实时帧率和延迟 · 开" => "FPS and latency · On",
+        "实时帧率和延迟 · 关" => "FPS and latency · Off",
+        "背景音乐" => "Background music",
+        "音乐音量" => "Music volume",
+        "关闭音乐" => "Music off",
+        "总音量已静音" => "Master audio is muted.",
+        "未找到音频输出设备" => "Audio output unavailable.",
+        "音乐读取失败，请检查文件格式或长度。" => {
+            "Cannot play this file. Check its length and format."
+        }
+        "将 MP3、WAV、FLAC 或 OGG Vorbis 放进目录，刷新后选择。" => {
+            "Add MP3, WAV, FLAC or OGG Vorbis files to the folder, then refresh."
+        }
+        "仅供预览" => "Preview only",
+        "全部发行弹" => "All sets",
+        "卡牌预览" => "Card gallery",
+        "文件列表" => "Files",
         "房主日志" => "Host journals",
         "房主日志不完整或校验失败" => "Incomplete or invalid host journal.",
         "保存昵称" => "Save name",
         "输入昵称，最多 16 字" => "Nickname, up to 16 characters",
         "昵称已保存" => "Nickname saved.",
-        "联机昵称" => "Nickname",
+        "档案昵称" => "Nickname",
         "最多 16 字，创建或加入对局时自动保存。" => {
             "Up to 16 characters. Saved when you host or join a game."
         }
@@ -139,9 +175,9 @@ pub(super) fn lookup(zh: &str) -> &str {
         "随机策略" => "Random",
         "随机种子" => "Seed",
         "标准环境" => "Card pool",
-        "简中标准" => "CN Standard",
+        "CN 标准" => "CN Standard",
         "英文标准" => "EN Standard",
-        "简中" => "CN",
+        "CN" => "CN",
         "更换卡组" => "Change deck",
         "牌表" => "Deck list",
         "编辑" => "Edit",
@@ -158,7 +194,7 @@ pub(super) fn lookup(zh: &str) -> &str {
         "给卡组命名" => "Name your deck",
         "搜索卡组名称" => "Search decks",
         "搜索卡名、编号、招式或效果" => "Search name, ID, attack or effect",
-        "粘贴好友的配对码" => "Paste a pairing code",
+        "输入 6 位 PIN" => "6-digit PIN",
         "请先保存当前卡组" => "Save your deck first.",
         "保存目标已更改，请重新确认卡组名称" => {
             "The target changed. Check the deck name again."
@@ -194,9 +230,7 @@ pub(super) fn lookup(zh: &str) -> &str {
         "英文环境缺图时使用原版卡面。" => {
             "Missing English prints use the default art."
         }
-        "简中环境缺图时使用原版卡面。" => {
-            "Missing Chinese prints use the default art."
-        }
+        "CN 环境缺图时使用原版卡面。" => "Missing Chinese prints use the default art.",
         "支持 PNG、WebP、JPEG。放入后点击刷新，选择即可启用。" => {
             "Add PNG, WebP or JPEG files, then refresh and select a pack."
         }
@@ -403,7 +437,7 @@ pub(super) fn lookup(zh: &str) -> &str {
         "正在连接房主…" => "Connecting to host…",
         "等待好友加入" => "Waiting for friend",
         "粘贴" => "Paste",
-        "请先粘贴好友发来的配对码" => "Paste a pairing code first.",
+        "请先粘贴好友发来的配对码" => "6-digit PIN first.",
         "连接成功后会自动进入牌桌。" => "The match opens when connected.",
         "选好左侧卡组，创建对局并把配对码发给好友。" => {
             "Choose your deck on the left and send your friend the code."
