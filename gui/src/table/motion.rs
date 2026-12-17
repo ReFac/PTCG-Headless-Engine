@@ -7,6 +7,7 @@ use std::time::Instant;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Zone {
     Deck(usize),
+    Prize(usize, usize),
     Discard(usize),
     Active(usize),
     Bench(usize, usize),
@@ -36,6 +37,12 @@ const LAND: f32 = 190.;
 
 #[derive(Debug, Clone, Copy)]
 enum Effect {
+    Prize {
+        seat: usize,
+        source: usize,
+        slot: usize,
+    },
+    Toss,
     Play {
         seat: usize,
         hand: usize,
@@ -101,9 +108,19 @@ fn destination(before: &Value, after: &Value, seat: usize, target: Target) -> Zo
 }
 
 impl Motion {
-    pub(super) fn new(timeline: &History, speed: usize) -> Option<Self> {
+    pub(super) fn new(timeline: &Session, speed: usize) -> Option<Self> {
         let before = &timeline.previous_frame()?.view;
-        Self::plan(before, &timeline.frame().view, timeline.cues(), speed)
+        let mut clip = Self::plan(before, &timeline.frame().view, timeline.cues(), speed)?;
+        let mut slots = timeline.claimed_slots();
+        for beat in &mut clip.beats {
+            if let Effect::Prize { seat, source, .. } = &mut beat.effect
+                && slots[*seat] != 0
+            {
+                *source = slots[*seat].trailing_zeros() as usize;
+                slots[*seat] &= slots[*seat] - 1;
+            }
+        }
+        Some(clip)
     }
 
     fn plan(before: &Value, after: &Value, cues: &[Cue], speed: usize) -> Option<Self> {
@@ -135,6 +152,9 @@ impl Motion {
                     card,
                     target,
                 } => {
+                    if before["turn"] == 0 && seat != num(&before["viewer"]) {
+                        continue;
+                    }
                     let mut to = destination(before, after, seat, target);
                     // An attached energy or tool should never hide its holder.
                     let replaces = match target {
@@ -227,6 +247,43 @@ impl Motion {
                 }
             }
         }
+        // The engine commits all selected prize positions atomically, even
+        // when the player picked them one at a time. Prize cards do not count
+        // as draws. Never infer or look up an opponent's hidden prize IDs.
+        for seat in 0..2 {
+            let old = num(&before["boards"][seat]["prize_count"]);
+            let new = num(&after["boards"][seat]["prize_count"]);
+            let count = old.saturating_sub(new).min(6);
+            let draws: usize = cues
+                .iter()
+                .filter_map(|c| match c {
+                    Cue::Draw { seat: s, count } if *s == seat => Some(*count),
+                    _ => None,
+                })
+                .sum();
+            let n = list(&after["hand"]).len().saturating_sub(draws);
+            let visible = seat == num(&after["viewer"]) && n >= count;
+            let start = if cues.iter().any(|c| matches!(c, Cue::Knockout { .. })) {
+                impact + 155.
+            } else {
+                impact
+            };
+            for i in 0..count {
+                let slot = if visible { n - count + i } else { usize::MAX };
+                push(
+                    Effect::Prize {
+                        seat,
+                        source: new + i,
+                        slot,
+                    },
+                    start + 128. * i as f32,
+                    585.,
+                );
+            }
+        }
+        if !list(&after["coins"]).is_empty() {
+            push(Effect::Toss, 0., 830.);
+        }
         if beats.is_empty() {
             return None;
         }
@@ -296,7 +353,12 @@ impl Session {
         let Some(m) = &self.motion else { return 1. };
         m.sample()
             .find_map(|(e, t)| match e {
-                Effect::Draw {
+                Effect::Prize {
+                    seat: side,
+                    slot: i,
+                    ..
+                }
+                | Effect::Draw {
                     seat: side,
                     slot: i,
                 } if side == seat && slot == i => Some(reveal(t)),
@@ -313,7 +375,7 @@ impl Session {
         let pending = m
             .sample()
             .filter(|(e, t)| {
-                matches!(e, Effect::Draw { seat: side, .. } if *side == seat) && *t < 0.90
+                matches!(e, Effect::Draw { seat: side, .. } | Effect::Prize{seat:side,..} if *side == seat) && *t < 0.90
             })
             .count();
         count.saturating_sub(pending)
@@ -329,7 +391,11 @@ impl Session {
                     return node.opacity(0.);
                 }
                 Effect::Strike { seat, .. } if zone == Zone::Active(seat) => {
-                    let direction = if seat == 0 { -1. } else { 1. };
+                    let direction = if seat == num(&self.frame().view["viewer"]) {
+                        -1.
+                    } else {
+                        1.
+                    };
                     let lunge = if t < 0.20 {
                         -0.08 * smooth(t / 0.20)
                     } else if t < CONTACT {
@@ -408,7 +474,7 @@ fn floating(card: Div, p: Spot, color: u32, opacity: f32) -> Div {
 
 fn popup(at: Spot, t: f32, amount: Option<usize>) -> Div {
     let (text, ink, bg) = match amount {
-        Some(n) => (format!("−{n}"), GOLD, 0x301c29),
+        Some(n) => (format!("−{n}"), skin().gold, 0x301c29),
         None => ("昏厥".into(), WHITE, 0xb82551),
     };
     let size = (at.w * 0.245).clamp(14., 24.) * (1. + 0.18 * (1. - smooth(t * 3.)));
@@ -458,7 +524,7 @@ impl Session {
                     layer = layer.child(floating(
                         face(app, card, p.w),
                         p,
-                        PURPLE,
+                        skin().purple,
                         1. - smooth(k * 2.),
                     ));
                 }
@@ -466,6 +532,86 @@ impl Session {
         }
         for (effect, t) in motion.sample().filter(|(_, t)| *t >= 0.) {
             match effect {
+                Effect::Prize { seat, source, slot } => {
+                    let start = old(Zone::Prize(seat, source));
+                    let dest = now(Zone::Hand(seat, slot));
+                    let mut p = flight(start, dest, t);
+                    p.w *= 1. + 0.44 * (t * std::f32::consts::PI).sin();
+                    let mask = 1. - reveal(t);
+                    let color = skin().gold;
+                    layer = layer.child(fx::land(start, t, color));
+                    for i in 1..=5 {
+                        let trail = flight(start, dest, (t - i as f32 * 0.024).max(0.));
+                        layer = layer.child(
+                            div()
+                                .absolute()
+                                .left(px(trail.x))
+                                .top(px(trail.y))
+                                .size(px(11. - i as f32))
+                                .rounded_full()
+                                .bg(rgb(color))
+                                .opacity(mask * 0.74),
+                        );
+                    }
+                    layer = layer
+                        .child(floating(app.back(p.w, seat), p, color, mask))
+                        .child(
+                            row()
+                                .absolute()
+                                .left(px(p.x - 50.))
+                                .top(px(p.y - p.w * 0.72 - 20.))
+                                .w(px(100.))
+                                .justify_center()
+                                .opacity(mask)
+                                .child(tag("奖赏 +1", skin().nav, color)),
+                        );
+                    if t > 0.66 {
+                        layer = layer.child(fx::land(dest, (t - 0.66) / 0.34, color));
+                    }
+                }
+                Effect::Toss => {
+                    let coins = list(&after["coins"]);
+                    let mut icons = row().justify_center();
+                    let mut labels = Vec::new();
+                    let die = app.prefs.dice;
+                    for (i, c) in coins.iter().take(6).enumerate() {
+                        icons = icons.child(toss::piece(
+                            c == true,
+                            die,
+                            self.cursor(),
+                            i,
+                            t / 0.68,
+                            74.,
+                        ));
+                        labels.push(toss::short(c == true, die, self.cursor(), i));
+                    }
+                    if coins.len() > 6 {
+                        labels.push(format!("+{}", coins.len() - 6));
+                    }
+                    let at = now(Zone::Middle);
+                    layer = layer.child(
+                        col()
+                            .absolute()
+                            .left(px(0.))
+                            .w_full()
+                            .items_center()
+                            .top(px(at.y - 59.))
+                            .opacity(1. - smooth((t - 0.91) / 0.09))
+                            .child(
+                                col()
+                                    .items_center()
+                                    .px_4()
+                                    .pb_2()
+                                    .rounded(px(14.))
+                                    .bg(rgba(0x060c23ee))
+                                    .child(icons)
+                                    .child(
+                                        bold(labels.join("   "), 14., skin().gold)
+                                            .opacity(if t >= 0.68 { 1. } else { 0. }),
+                                    ),
+                            ),
+                    );
+                }
                 Effect::Draw { seat, slot } => {
                     let p = flight(old(Zone::Deck(seat)), now(Zone::Hand(seat, slot)), t);
                     layer = layer.child(floating(
@@ -524,7 +670,7 @@ impl Session {
                 }
                 Effect::Knockout { at, amount, .. } => {
                     let p = old(at);
-                    layer = layer.child(fx::shatter(p, t, PURPLE));
+                    layer = layer.child(fx::shatter(p, t, skin().purple));
                     if amount > 0 {
                         layer = layer.child(popup(p, t, Some(amount)));
                     }
