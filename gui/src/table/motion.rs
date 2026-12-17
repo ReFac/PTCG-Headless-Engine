@@ -337,16 +337,17 @@ impl Session {
         self.motion = None;
     }
 
-    pub(crate) fn tick(&mut self, win: &Window) {
+    pub(crate) fn tick(&mut self) -> bool {
         if let Some(m) = &mut self.motion {
             let elapsed = m.start.elapsed();
             if elapsed >= m.duration {
                 self.stop_motion();
             } else {
                 m.time = m.span * elapsed.as_secs_f32() / m.duration.as_secs_f32();
-                win.request_animation_frame();
+                return true;
             }
         }
+        false
     }
 
     pub(super) fn hand_opacity(&self, seat: usize, slot: usize) -> f32 {
