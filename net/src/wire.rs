@@ -45,12 +45,61 @@ impl Link {
         Self::handshake(s, ticket, true)
     }
 
-    pub fn accept(mut s: TcpStream, tickets: &[Ticket; 2]) -> Result<(usize, Self), String> {
+    fn pin_handshake(mut s: TcpStream, pin: &str, guest: bool) -> Result<Self, String> {
+        use spake2::{Ed25519Group, Identity, Password, Spake2};
+        s.set_nodelay(true).map_err(|_| LOST)?;
+        s.set_write_timeout(Some(TRANSFER)).map_err(|_| LOST)?;
+        let pw = Password::new(pin.as_bytes());
+        let a = Identity::new(b"PTCG-headless/guest/1");
+        let b = Identity::new(b"PTCG-headless/host/1");
+        let (state, msg) = if guest {
+            Spake2::<Ed25519Group>::start_a(&pw, &a, &b)
+        } else {
+            Spake2::<Ed25519Group>::start_b(&pw, &a, &b)
+        };
+        s.write_all(&msg).map_err(|_| LOST)?;
+        let mut other = vec![0; msg.len()];
+        receive(&mut s, &mut other, Instant::now() + TRANSFER)?;
+        let key = state
+            .finish(&other)
+            .map_err(|_| BAD)?
+            .try_into()
+            .map_err(|_| BAD)?;
+        let ticket = Ticket {
+            seat: 1,
+            key,
+            addr: s.peer_addr().map_err(|_| LOST)?,
+        };
+        Self::handshake(s, &ticket, guest)
+    }
+    pub fn connect_pin(addr: std::net::SocketAddr, pin: &str) -> Result<Self, String> {
+        let mut s = TcpStream::connect_timeout(&addr, TRANSFER)
+            .map_err(|_| "无法直连房主，请检查配对码、网络和监听端口")?;
+        s.write_all(&[2]).map_err(|_| LOST)?;
+        Self::pin_handshake(s, pin, true)
+    }
+    #[cfg(test)]
+    pub fn accept(s: TcpStream, tickets: &[Ticket; 2]) -> Result<(usize, Self), String> {
+        Self::accept_room(s, tickets, None)
+    }
+    pub fn accept_room(
+        mut s: TcpStream,
+        tickets: &[Ticket; 2],
+        pin: Option<(&str, &std::sync::atomic::AtomicUsize)>,
+    ) -> Result<(usize, Self), String> {
         // Accepted sockets may inherit O_NONBLOCK on BSD-derived systems.
         s.set_nonblocking(false).map_err(|_| LOST)?;
         let mut seat = [0];
         receive(&mut s, &mut seat, Instant::now() + TRANSFER)?;
         let i = usize::from(seat[0]);
+        if let Some((digits, tries)) = pin {
+            if i == 2 && tries.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
+                return Ok((1, Self::pin_handshake(s, digits, false)?));
+            }
+            if i != 0 {
+                return Err(BAD.into());
+            }
+        }
         let ticket = tickets.get(i).ok_or(BAD)?;
         Ok((i, Self::handshake(s, ticket, false)?))
     }
