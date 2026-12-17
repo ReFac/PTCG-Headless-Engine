@@ -118,7 +118,7 @@ impl Desktop {
                     if self.lib.region == "en" {
                         "英文标准"
                     } else {
-                        "简中标准"
+                        "CN 标准"
                     },
                     13.,
                     skin().slate,
@@ -200,7 +200,7 @@ impl Desktop {
                 .bg(rgb(skin().panel))
                 .p(px(3.))
                 .gap(px(2.));
-            for (lang, r) in [("简中", "zh-CN"), ("EN", "en")] {
+            for (lang, r) in [("CN", "zh-CN"), ("EN", "en")] {
                 let on = self.lib.region == r;
                 switch = switch.child(
                     hit(cx, Cmd::Switch(Switch::Region(r)))
@@ -222,8 +222,25 @@ impl Desktop {
                 ))
                 .child(mods)
                 .child(icon(Icon::Globe, 17., skin().muted))
-                .child(label("标准环境", 13., skin().slate))
+                .when(!self.prefs.stats, |d| {
+                    d.child(label("标准环境", 13., skin().slate))
+                })
                 .child(switch)
+        }
+        if self.prefs.stats {
+            let rtt = self
+                .connection
+                .as_ref()
+                .and_then(|c| c.peer.latency_ms())
+                .map_or_else(|| "—".into(), |ms| ms.to_string());
+            bar = bar.child(
+                label(
+                    format!("{} FPS  ·  {rtt} ms", self.meter.fps),
+                    12.,
+                    skin().teal,
+                )
+                .whitespace_nowrap(),
+            );
         }
         bar.child(button(cx, "设置", Cmd::Preferences, Tone::Dark))
     }
@@ -309,11 +326,11 @@ impl Desktop {
         let manual = self.mode == Mode::Pair || self.mode.human() && side == 0;
         let (color, base) = colors(side);
         let label = match (self.mode, side) {
-            (Mode::Human, 0) => "玩家",
+            (Mode::Human, 0) => self.player(),
             (Mode::Human, _) => "Computer",
             (Mode::Watch, 0) => "Computer I",
             (Mode::Watch, _) => "Computer II",
-            (Mode::Pair, 0) => "我的卡组",
+            (Mode::Pair, 0) => self.player(),
             (Mode::Pair, _) => "好友",
         };
         let mut plate = row()
@@ -332,7 +349,11 @@ impl Desktop {
                         color,
                     )),
             )
-            .child(bold(label, if narrow { 15. } else { 18. }, skin().ink));
+            .child(
+                bold(label, if narrow { 15. } else { 18. }, skin().ink)
+                    .truncate()
+                    .max_w(px(164.)),
+            );
         if !manual {
             plate = plate.child(
                 hit(cx, Cmd::Settings(side))
@@ -463,6 +484,23 @@ impl Desktop {
     }
 
     fn lineup(&self, side: usize, width: f32, compact: bool, cx: &mut Cx) -> Div {
+        if self.blind[side] {
+            return col()
+                .flex_1()
+                .h_full()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .child(
+                    hit(cx, Cmd::Pick(side)).child(
+                        self.back((width * 0.78).clamp(100., 177.), side)
+                            .shadow_lg(),
+                    ),
+                )
+                .child(bold("随机卡组", 24., WHITE))
+                .child(tag("仅从 32 强抽取", skin().teal, skin().mint))
+                .child(button(cx, "更换卡组", Cmd::Pick(side), Tone::Dark));
+        }
         let id = self.lib.selected[side];
         let n = self.lib.entries.len();
         let (accent, _) = colors(side);
@@ -722,7 +760,8 @@ impl Desktop {
 
     pub(super) fn strategies(&self, side: usize, cx: &mut Cx) -> Div {
         let mut body = col().px_5().pb_5().gap(px(6.));
-        for (i, (_, title)) in POLICIES.iter().enumerate() {
+        for i in 0..POLICIES.len() {
+            let title = POLICIES[i].1;
             body = body.child(
                 option(
                     cx,
