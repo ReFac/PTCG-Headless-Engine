@@ -10,13 +10,14 @@ Use `mods/card-backs/name/back.png` for a custom sleeve.
 
 Choose a language and adjust audio in Settings. Back up your `mods` folder before upgrading.
 
+Open Settings → Recordings to review saved games.
+
 ## Use the portable build
 
 Use 64-bit Windows 10 22H2 or Windows 11. The desktop uses Direct3D 11 and DirectWrite, preferring Microsoft YaHei. If characters appear as boxes, install the Simplified Chinese supplemental fonts in Windows language settings. The CLI and server work without opening a window.
 
 - Select a region and deck in 对战中心 (Battle Center). Decks saved in 卡组管理 (Deck Manager) go to `decks\custom`.
-- Choose 双人联机 (Multiplayer). One player hosts and shares the code privately. Both players need the same Standard region and a direct TCP route. If needed, allow inbound connections for the app only on trusted networks. Automatic NAT traversal and reconnection are unavailable.
-- The host records both players' actions in `recordings`. Get both players' consent. Share a code only with the intended player because it carries the address and entry key. See the [pairing guide](engine/pair.md) for networking and recording fields.
+- Select Player VS Player, discover a room or enter an address, and share the six-digit PIN privately. Both players save local views. The host also keeps a private journal. See [multiplayer](engine/pair.md).
 - Keep `recordings` and `decks\custom` when upgrading. To verify older matches, retain the corresponding rules and card data.
 
 Open PowerShell in the extracted directory. These commands play a Chinese game, play an English game and start a standalone Chinese server, respectively.
