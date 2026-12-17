@@ -19,6 +19,7 @@ pub struct Room {
     tickets: Arc<[Ticket; 2]>,
     created: Instant,
     directory: PathBuf,
+    pub(super) host_heads: Option<bool>,
 }
 
 impl Room {
@@ -42,6 +43,7 @@ impl Room {
             region,
             tickets,
             directory: dir.into(),
+            host_heads: None,
             created: Instant::now(),
         })
     }
@@ -155,7 +157,10 @@ impl Room {
                     return Err(e);
                 }
             };
-        let result = play(&mut game, &mut links, &mut log, cancel);
+        // Pick a public die face of the correct parity from an independent
+        // stream. The random order chooser and recorded shuffle are unchanged.
+        let opening = self.host_heads.map(|heads| (heads, OsRng.next_u32()));
+        let result = play(&mut game, &mut links, &mut log, cancel, opening);
         if result.is_err() && !log.is_finished() {
             log.abort(if cancel.load(Ordering::Acquire) {
                 "shutdown"
@@ -173,6 +178,7 @@ fn play(
     links: &mut [Link; 2],
     log: &mut records::Recorder,
     cancel: &AtomicBool,
+    opening: Option<(bool, u32)>,
 ) -> Result<(), String> {
     let mut ping = Instant::now();
     loop {
@@ -181,7 +187,11 @@ fn play(
         let mut sent = Ok(());
         let mut actions = [0; 2];
         for (seat, link) in links.iter_mut().enumerate() {
-            let frame = game.frame(seat);
+            let mut frame = game.frame(seat);
+            if let (0, Some((heads, style))) = (frame.revision, opening) {
+                frame.frame.view["called_heads"] = (heads == (seat == 0)).into();
+                frame.frame.view["roll_style"] = style.into();
+            }
             actions[seat] = frame.frame.labels.len();
             sent = sent.and(link.send(&Output::Frame(Box::new(frame))));
         }
