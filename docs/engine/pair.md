@@ -14,6 +14,8 @@ Use matching project versions. Run `./scripts/gui.sh` on Linux or macOS, or `.\s
 
 Codes expire after ten minutes. A claimed seat cannot be reused. The listener closes when both players join. Connections use TCP and [Noise NNpsk0](https://noiseprotocol.org/noise.html#pre-shared-symmetric-keys) with independent random keys per seat. The handshake precedes deck and state exchange. No account or central matchmaking service is required.
 
+Set your nickname in Settings. Both players save their own view in `recordings/`. Use Recordings for playback. Hosts can also open complete, verified games in Host journals.
+
 ## Network setup
 
 The desktop host selects a local address and temporary port. A shared LAN or existing virtual LAN works best. Both players must reach the advertised address over TCP. There is no automatic NAT traversal, relay, reconnect or cloud save.
