@@ -10,10 +10,10 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 MIN_OS = "14.0"
 BUNDLE_ID = "local.ptcg.desktop"
-NAME = f"PTCG-{VERSION}-macOS-Universal.pkg"
+NAME = f"PTCG-headless-{VERSION}-macOS-Universal.pkg"
 BINARIES = {
     "": ("ptcg-headless", "local-client", "card-images", "cardlab"),
     "net": ("ptcg-server",),
@@ -98,15 +98,15 @@ def stage(app: Path, universal: Path):
                 "x86_64",
             )
     plist = dict(
-        CFBundleDisplayName="PTCG",
-        CFBundleName="PTCG",
+        CFBundleDisplayName="PTCG-headless",
+        CFBundleName="PTCG-headless",
         CFBundleIdentifier=BUNDLE_ID,
         CFBundleExecutable="ptcg-desktop",
         CFBundleIconFile="PTCG.icns",
         CFBundleInfoDictionaryVersion="6.0",
         CFBundlePackageType="APPL",
         CFBundleShortVersionString=VERSION,
-        CFBundleVersion="3",
+        CFBundleVersion="4",
         CFBundleDevelopmentRegion="zh-Hans",
         LSApplicationCategoryType="public.app-category.card-games",
         LSMinimumSystemVersion=MIN_OS,
@@ -143,7 +143,7 @@ def main():
         universal = args.universal_dir or Path(work) / "universal"
         if args.universal_dir is None:
             build(universal)
-        app = (args.stage_only or Path(work)) / "PTCG.app"
+        app = (args.stage_only or Path(work)) / "PTCG-headless.app"
         if app.exists():
             raise FileExistsError(app)
         stage(app, universal)
