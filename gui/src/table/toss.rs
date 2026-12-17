@@ -330,7 +330,7 @@ impl Desktop {
             1.
         };
         if t < 1. {
-            win.request_animation_frame();
+            self.frame_pacer.request(self.prefs.fps, win, cx);
         }
         let key = self
             .session
