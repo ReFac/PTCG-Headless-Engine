@@ -59,16 +59,15 @@ impl EditorPane {
     }
 }
 
-fn side_name(human: bool, side: usize) -> &'static str {
-    match (human, side) {
-        (true, 0) => "玩家",
-        (true, _) => "Computer",
-        (_, 0) => "Computer I",
-        _ => "Computer II",
-    }
-}
-
 impl Desktop {
+    fn side_name(&self, side: usize) -> &str {
+        match (self.mode.human(), side) {
+            (true, 0) => self.player(),
+            (true, _) => "Computer",
+            (_, 0) => "Computer I",
+            _ => "Computer II",
+        }
+    }
     pub(super) fn composition(&self, deck: &Deck) -> Div {
         let counts = self.lib.index.totals(deck);
         let total: usize = counts.iter().sum();
@@ -304,18 +303,38 @@ impl Desktop {
             &self.filter
         };
         let q = filter.read(cx).value().trim().to_lowercase();
-        let selected = side.map(|s| self.lib.selected[s]).or(self.draft_base);
+        let selected = side.map_or(self.draft_base, |s| {
+            (!self.blind[s]).then_some(self.lib.selected[s])
+        });
         let mut rows = scroll(format!("picker-{side:?}-{q}"))
             .px(px(9.))
             .pb(px(12.));
         let mut any = false;
+        if let Some(s) = side
+            && (q.is_empty() || "随机卡组 random top 32".contains(&q))
+        {
+            rows = rows.child(
+                option(
+                    cx,
+                    ui_format!(
+                        "?   随机卡组   ·   仅从 32 强抽取",
+                        "?   Random deck   ·   Top 32 only"
+                    ),
+                    Cmd::Blind(s),
+                    self.blind[s],
+                )
+                .h(px(43.))
+                .flex_shrink_0(),
+            );
+            any = true;
+        }
+        let mut entries: Vec<_> = self.lib.entries.iter().enumerate().collect();
+        entries.sort_by_key(|(_, e)| !e.name.starts_with("新手") && !e.name.starts_with("Starter"));
         for custom in [true, false] {
             let mut heading = false;
-            for (i, d) in self
-                .lib
-                .entries
+            for (i, d) in entries
                 .iter()
-                .enumerate()
+                .copied()
                 .filter(|(_, d)| d.custom == custom && d.name.to_lowercase().contains(&q))
             {
                 if !heading {
@@ -648,6 +667,7 @@ impl Desktop {
                 winner,
                 start,
             } => return self.toss_screen(*heads, *called, *winner, *start, win, cx),
+            Modal::Gallery(i) => self.gallery_detail(*i, win, cx),
             Modal::Opening => (
                 "开局判定".to_owned(),
                 self.opening_choice(cx).into_any_element(),
@@ -669,11 +689,7 @@ impl Desktop {
                 true,
             ),
             Modal::Settings(side) => (
-                ui_format!(
-                    "{} · 选择策略",
-                    "{} · Strategy",
-                    tr(side_name(self.mode.human(), *side))
-                ),
+                ui_format!("{} · 选择策略", "{} · Strategy", self.side_name(*side)),
                 self.strategies(*side, cx).into_any_element(),
                 false,
             ),
@@ -683,7 +699,7 @@ impl Desktop {
                 (
                     format!(
                         "{}  ·  {}",
-                        tr(side_name(self.mode.human(), *side)),
+                        self.side_name(*side),
                         self.lib.entries[id].name
                     ),
                     col()
@@ -711,7 +727,7 @@ impl Desktop {
                 ui_format!(
                     "选择卡组  ·  {}",
                     "Choose deck  ·  {}",
-                    tr(side_name(self.mode.human(), *side))
+                    self.side_name(*side)
                 ),
                 col()
                     .flex_1()
