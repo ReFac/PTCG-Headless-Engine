@@ -10,6 +10,7 @@
 |---|---|---|
 | Run matches or change the format | [Rules](engine/rules.md) · [Environment](engine/environment.md) | [Decks](../decks/) · [Configurations](../configs/) |
 | Host a match and verify the recording | [Pairing and export](engine/pair.md) | [Server](../net/) · [Launcher](../scripts/server.sh) |
+| Build and package on macOS | [macOS guide](macos.md) | [Packaging script](../scripts/package_macos.py) |
 | Build and package on Windows x64 | [Windows guide](windows.md) | [Native checks](../scripts/check.cmd) · [Portable package](../scripts/package_windows.py) |
 | Play, spectate or build decks | [Desktop client](engine/desktop.md) | [Launcher](../scripts/gui.sh) · [GPUI source](../gui/src/) |
 | Edit decks, switch prints and review games without a GUI | [Local JSONL client](engine/local-client.md) | [Shared logic](../src/client/) · [CLI](../src/bin/local-client.rs) |
