@@ -1,9 +1,8 @@
-//! Text-only cards. All sizes use the same palette, emblem, and printed data.
-//! Artwork consists of geometric primitives drawn locally by GPUI.
+//! Native cards remain available as the fallback and readable rules view.
 use super::*;
 use gpui::{
-    Background, BoxShadow, Div, PathBuilder, canvas, div, linear_color_stop, linear_gradient,
-    point, rgba,
+    Background, BoxShadow, Div, ObjectFit, PathBuilder, canvas, div, linear_color_stop,
+    linear_gradient, point, rgba,
 };
 use gpui_component::scroll::ScrollableElement;
 use serde_json::Value;
@@ -123,6 +122,7 @@ pub(super) enum Tiles {
 }
 
 pub(super) struct CardFace<'a> {
+    pub(super) photo: Option<art_mod::Photo>,
     pub name: &'a str,
     number: &'a str,
     mark: &'a str,
@@ -135,23 +135,22 @@ pub(super) struct CardFace<'a> {
     p: Palette,
     seed: u32,
 }
-pub(super) trait Faces {
-    fn face(&self, i: usize) -> CardFace<'_>;
-}
-impl Faces for Library {
-    fn face(&self, i: usize) -> CardFace<'_> {
-        let ix = &self.index;
-        let card = &self.c.cards[i];
-        let raw = self.c.source(&card.id).expect("compiled card has a source");
+impl Desktop {
+    pub(super) fn face(&self, i: usize) -> CardFace<'_> {
+        let lib = &self.lib;
+        let ix = &lib.index;
+        let card = &lib.c.cards[i];
+        let raw = lib.c.source(&card.id).expect("compiled card has a source");
         let subtype = ix.subtype(i);
         let kind = if ix.element(i).is_empty() {
             subtype
         } else {
             ix.element(i)
         };
-        let seed = art_seed(self.region, ix.printing(i));
-        let print = self.c.printing(i);
+        let seed = art_seed(lib.region, ix.printing(i));
+        let print = lib.c.printing(i);
         CardFace {
+            photo: self.art.photo(i),
             name: &card.name,
             number: ix.printing(i),
             mark: print.map_or_else(
@@ -159,7 +158,7 @@ impl Faces for Library {
                 |p| p.regulation_mark.as_str(),
             ),
             release: print.and_then(|p| p.release_date.as_deref()),
-            variants: self.c.versions(i).len(),
+            variants: lib.c.versions(i).len(),
             subtype,
             kind,
             group: ix.group(i),
@@ -171,6 +170,30 @@ impl Faces for Library {
 }
 
 impl CardFace<'_> {
+    fn full_card(&self, native: Div, width: f32) -> Div {
+        let Some(photo) = &self.photo else {
+            return native;
+        };
+        let radius = width * 0.055;
+        div()
+            .w(px(width))
+            .h(px(width / CARD_RATIO))
+            .flex_shrink_0()
+            .rounded(px(radius))
+            .child(photo.or(native, ObjectFit::Contain, radius))
+    }
+
+    // The playmat also has small portrait slots next to live HP, tools and energy.
+    pub(super) fn portrait(&self, diameter: f32) -> Div {
+        let native = self.art(diameter);
+        let Some(photo) = &self.photo else {
+            return native;
+        };
+        div()
+            .overflow_hidden()
+            .child(photo.or(native.size_full(), ObjectFit::Cover, 3.))
+    }
+
     pub(super) fn frame(&self, large: bool) -> Div {
         col()
             .rounded(px(if large { 21. } else { 10. }))
@@ -234,7 +257,7 @@ impl CardFace<'_> {
             .child(halo)
     }
     pub(super) fn thumbnail(&self) -> Div {
-        col()
+        let native = col()
             .flex_shrink_0()
             .w(px(25.))
             .h(px(25. / CARD_RATIO))
@@ -252,7 +275,8 @@ impl CardFace<'_> {
                     .bg(gradient(self.p.mid, self.p.ink, 160.))
                     .child(sigils::emblem(self.kind, 13., WHITE)),
             )
-            .child(div().mt(px(3.)).h(px(2.)).bg(rgb(self.p.mid)))
+            .child(div().mt(px(3.)).h(px(2.)).bg(rgb(self.p.mid)));
+        self.full_card(native, 25.)
     }
     fn chip(&self, size: f32) -> Div {
         bold(self.subtype, size, WHITE)
@@ -486,18 +510,24 @@ impl CardFace<'_> {
         .flex_col()
         .flex_1()
         .min_h_0()
-        .hover(|s| s.opacity(0.83))
-        .child(self.small_title(width, false))
-        .child(
-            self.picture(((height - 144. + extra) * 0.66).clamp(18., 76.), 1.5)
-                .flex_1()
-                .min_h_0()
-                .my(px(2.)),
-        )
-        .child(self.summary(width))
-        .when(self.group == Group::Pokemon, |d| {
-            d.child(self.small_stats())
-        });
+        .hover(|s| s.opacity(0.83));
+        let native = col()
+            .size_full()
+            .child(self.small_title(width, false))
+            .child(
+                self.picture(((height - 144. + extra) * 0.66).clamp(18., 76.), 1.5)
+                    .flex_1()
+                    .min_h_0()
+                    .my(px(2.)),
+            )
+            .child(self.summary(width))
+            .when(self.group == Group::Pokemon, |d| {
+                d.child(self.small_stats())
+            });
+        let visual = match &self.photo {
+            Some(photo) => visual.child(photo.or(native, ObjectFit::Contain, 5.)),
+            None => visual.child(native),
+        };
         self.frame(false)
             .w(px(width))
             .h(px(height))
@@ -532,7 +562,8 @@ impl CardFace<'_> {
                         .bg(rgb(self.p.ink)),
                 )
             });
-        self.frame(false)
+        let native = self
+            .frame(false)
             .w(px(width))
             .h(px(width / CARD_RATIO))
             .flex_shrink_0()
@@ -562,12 +593,14 @@ impl CardFace<'_> {
                         d.child(self.small_stats())
                     })
                     .child(footer),
-            )
+            );
+        self.full_card(native, width)
     }
 
     pub(super) fn held(&self, width: f32) -> Div {
         let height = width / CARD_RATIO;
-        self.frame(false)
+        let native = self
+            .frame(false)
             .p(px(2.))
             .w(px(width))
             .h(px(height))
@@ -589,7 +622,8 @@ impl CardFace<'_> {
                             .truncate()
                             .flex_shrink_0(),
                     ),
-            )
+            );
+        self.full_card(native, width)
     }
 }
 
@@ -767,9 +801,18 @@ impl CardFace<'_> {
         header
     }
 
-    pub(super) fn zoom(&self, height: f32, back: bool, cx: &mut Cx) -> Div {
+    pub(super) fn zoom(&self, win: &Window, back: bool, text: bool, cx: &mut Cx) -> Div {
         let p = self.p;
-        let h = (height - 50.).min(703.);
+        let viewport = win.viewport_size();
+        // Let large windows show more of the original scan. Leave room on
+        // either side for the controls even if the window is unusually tall.
+        let available =
+            (f32::from(viewport.height) - 50.).min((f32::from(viewport.width) - 210.) / CARD_RATIO);
+        let h = if self.photo.is_some() {
+            available
+        } else {
+            available.min(703.)
+        };
         let w = h * CARD_RATIO;
         let hero_h = match self.group {
             Group::Energy if self.kind != self.subtype => h * 0.51,
@@ -821,6 +864,7 @@ impl CardFace<'_> {
                             .child(bold(self.group.name(), 12., p.ink)),
                     ),
             );
+        let card = if text { card } else { self.full_card(card, w) };
         let close = button(
             cx,
             if back { "返回" } else { "关闭" },
@@ -836,10 +880,22 @@ impl CardFace<'_> {
             .items_center()
             .justify_center()
             .child(
-                div()
-                    .relative()
-                    .child(card)
-                    .child(div().absolute().top_0().right(px(-75.)).child(close)),
+                div().relative().child(card).child(
+                    col()
+                        .absolute()
+                        .top_0()
+                        .right(px(-93.))
+                        .gap_2()
+                        .child(close)
+                        .when(self.photo.is_some(), |controls| {
+                            controls.child(button(
+                                cx,
+                                if text { "看卡图" } else { "看卡文" },
+                                Cmd::ToggleCardText,
+                                Tone::Selected,
+                            ))
+                        }),
+                ),
             )
     }
 }
@@ -854,6 +910,7 @@ mod tests {
     fn thumbnail_hand_and_cover_keep_the_printed_outer_ratio() {
         let raw = serde_json::json!({"hp": 150});
         let face = CardFace {
+            photo: None,
             name: "Example",
             number: "TEST-001",
             mark: "H",
