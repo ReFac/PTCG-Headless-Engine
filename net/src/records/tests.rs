@@ -57,6 +57,7 @@ fn invalid_commands_never_enter_the_log_and_disconnects_prevent_export() {
     log.apply(&mut duel, actor, 0, Some(0)).unwrap();
     log.abort("unexpected wire error: private-token").unwrap();
     assert!(log.is_finished());
+    assert!(replay(log.path()).is_err());
     log.abort("disconnect").unwrap();
     let rows = read_rows(log.path());
     assert_eq!(rows.len(), 3);
@@ -80,6 +81,11 @@ fn concession_is_an_outcome_not_a_policy_move_and_late_corruption_is_rejected() 
     }
     let winner = duel.actor();
     log.apply(&mut duel, 1 - winner, 3, None).unwrap();
+    let (region, frames) = replay(log.path()).unwrap();
+    assert_eq!(region, "en");
+    assert_eq!(frames.len(), 5);
+    assert_eq!(frames[4].frame.view, duel.frame(0).frame.view);
+    assert!(frames.iter().all(|f| f.frame.view["viewer"] == 0));
     assert!(log.is_finished());
     let out = dir.0.join("dataset.jsonl");
     assert_eq!(export(log.path(), &out).unwrap(), 3);
