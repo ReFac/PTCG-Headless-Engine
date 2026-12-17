@@ -16,9 +16,8 @@ fn svg(bytes: impl Into<Vec<u8>>) -> Art {
 enum Icon {
     Play,
     Deck,
-    Eye,
     Person,
-    Bot,
+    Monitor,
     Swap,
     List,
     Dice,
@@ -32,14 +31,11 @@ fn icon(kind: Icon, size: f32, color: u32) -> impl IntoElement {
     let path = match kind {
         Icon::Play => "M6 3L21 12 6 21Z",
         Icon::Deck => "M2 7L12 2 22 7 12 12ZM2 12L12 17 22 12M2 17L12 22 22 17",
-        Icon::Eye => {
-            "M2 12Q12 -3 22 12 12 27 2 12ZM15.4 12A3.4 3.4 0 1 0 8.6 12 3.4 3.4 0 1 0 15.4 12"
-        }
         Icon::Person => {
             "M16.5 7A4.5 4.5 0 1 0 7.5 7 4.5 4.5 0 1 0 16.5 7M4 21V19C4 12 20 12 20 19V21Z"
         }
-        Icon::Bot => {
-            "M12 2V6M7 6H17Q21 6 21 10V17Q21 20 17 20H7Q3 20 3 17V10Q3 6 7 6ZM8 12V14M16 12V14M1 12V15M23 12V15"
+        Icon::Monitor => {
+            "M4 3H20Q22 3 22 5V15Q22 17 20 17H4Q2 17 2 15V5Q2 3 4 3ZM3 13.5H21M12 17V21M7 21H17"
         }
         Icon::Swap => "M3 7H20L16 3M21 17H4L8 21",
         Icon::List => "M4 5H5M4 12H5M4 19H5M10 5H21M10 12H21M10 19H21",
@@ -91,14 +87,19 @@ impl Desktop {
             .border_b_1()
             .border_color(rgb(skin().edge))
             .child(
-                img(svg(include_bytes!("../assets/brand.svg").as_slice()))
-                    .w(px(152.))
-                    .h(px(38.)),
+                row()
+                    .gap(px(6.))
+                    .child(img(svg(include_bytes!("../assets/icon.svg").as_slice())).size(px(41.)))
+                    .child(bold("PTCG-headless", 16., skin().teal).whitespace_nowrap()),
             )
             .child(line_v());
         if playing {
             bar = bar
-                .child(bold(self.mode.label(), 15., WHITE))
+                .child(bold(self.mode.label(), 14., skin().ink))
+                .when(
+                    self.session.as_ref().is_some_and(Session::is_replay),
+                    |bar| bar.child(tag("回放", skin().teal, skin().mint)),
+                )
                 .when(self.mode == Mode::Watch, |d| {
                     d.when_some(self.session.as_ref().and_then(Session::seed), |d, seed| {
                         d.child(
@@ -122,7 +123,6 @@ impl Desktop {
                     13.,
                     skin().slate,
                 ))
-                .child(mods)
                 .child(button(
                     cx,
                     if self.motion_enabled {
@@ -155,7 +155,11 @@ impl Desktop {
                 })
                 .child(button(
                     cx,
-                    "离开对局",
+                    if self.session.as_ref().is_some_and(Session::is_replay) {
+                        "结束回放"
+                    } else {
+                        "离开对局"
+                    },
                     Cmd::Ask(Confirmation::Leave),
                     Tone::Dark,
                 ));
@@ -210,6 +214,12 @@ impl Desktop {
             }
             bar = bar
                 .child(spacer())
+                .child(button(
+                    cx,
+                    "卡牌管理器",
+                    Cmd::Set(Setting::Tab(Section::Cards)),
+                    Tone::Dark,
+                ))
                 .child(mods)
                 .child(icon(Icon::Globe, 17., skin().muted))
                 .child(label("标准环境", 13., skin().slate))
@@ -295,48 +305,52 @@ fn podium(side: usize) -> Art {
 }
 
 impl Desktop {
-    fn seat(&self, side: usize, cx: &mut Cx) -> impl IntoElement {
+    fn seat(&self, side: usize, narrow: bool, cx: &mut Cx) -> impl IntoElement {
         let manual = self.mode == Mode::Pair || self.mode.human() && side == 0;
         let (color, base) = colors(side);
         let label = match (self.mode, side) {
             (Mode::Human, 0) => "玩家",
-            (Mode::Human, _) => "AI 对手",
-            (Mode::Watch, 0) => "AI 一",
-            (Mode::Watch, _) => "AI 二",
+            (Mode::Human, _) => "Computer",
+            (Mode::Watch, 0) => "Computer I",
+            (Mode::Watch, _) => "Computer II",
             (Mode::Pair, 0) => "我的卡组",
             (Mode::Pair, _) => "好友",
         };
         let mut plate = row()
-            .gap(px(12.))
+            .gap(px(if narrow { 6. } else { 12. }))
             .child(
                 row()
                     .justify_center()
                     .rounded_full()
-                    .size(px(41.))
+                    .size(px(if narrow { 33. } else { 41. }))
                     .border_1()
                     .border_color(rgb(color))
                     .bg(rgb(base))
                     .child(icon(
-                        if manual { Icon::Person } else { Icon::Bot },
-                        23.,
+                        if manual { Icon::Person } else { Icon::Monitor },
+                        if narrow { 19. } else { 23. },
                         color,
                     )),
             )
-            .child(bold(label, 18., skin().ink));
+            .child(bold(label, if narrow { 15. } else { 18. }, skin().ink));
         if !manual {
             plate = plate.child(
                 hit(cx, Cmd::Settings(side))
                     .flex()
                     .items_center()
-                    .gap(px(7.))
-                    .px(px(11.))
+                    .gap(px(if narrow { 3. } else { 7. }))
+                    .px(px(if narrow { 5. } else { 11. }))
                     .py(px(6.))
                     .rounded(px(7.))
                     .border_1()
                     .border_color(rgb(skin().edge))
                     .bg(rgb(skin().panel))
                     .hover(|s| s.bg(rgb(skin().raised)))
-                    .child(bold(POLICIES[self.policy[side]].1, 13., color))
+                    .child(bold(
+                        POLICIES[self.policy[side]].1,
+                        if narrow { 12. } else { 13. },
+                        color,
+                    ))
                     .child(icon(Icon::Down, 14., color)),
             );
         }
@@ -352,7 +366,7 @@ impl Desktop {
             .p(px(4.));
         for (mode, glyph) in [
             (Mode::Human, Icon::Person),
-            (Mode::Watch, Icon::Eye),
+            (Mode::Watch, Icon::Monitor),
             (Mode::Pair, Icon::Globe),
         ] {
             let title = mode.label();
@@ -366,7 +380,11 @@ impl Desktop {
                     .gap(px(8.))
                     .rounded(px(9.))
                     .h(px(41.))
-                    .w(px(139.))
+                    .w(px(match mode {
+                        Mode::Human => 186.,
+                        Mode::Watch => 206.,
+                        Mode::Pair => 159.,
+                    }))
                     .border_1()
                     .border_color(rgb(if on { skin().teal } else { 0x050e24 }))
                     .when(on, |d| {
@@ -378,7 +396,7 @@ impl Desktop {
                     })
                     .when(!on, |d| d.hover(|s| s.bg(rgb(skin().panel))))
                     .child(icon(glyph, 19., color))
-                    .child(bold(title, 15., color)),
+                    .child(bold(title, 14., color)),
             );
         }
         buttons
@@ -570,15 +588,7 @@ impl Desktop {
             .hover(|s| s.bg(rgb(0xffdc64)))
             .active(|s| s.bg(rgb(skin().gold)))
             .child(icon(Icon::Play, 21., 0x36220b))
-            .child(bold(
-                if self.mode.human() {
-                    "开始对战"
-                } else {
-                    "开始观战"
-                },
-                21.,
-                0x261b0b,
-            ));
+            .child(bold("Start", 21., 0x261b0b));
         row()
             .w_full()
             .flex_shrink_0()
@@ -591,7 +601,12 @@ impl Desktop {
                 row()
                     .flex_1()
                     .gap(px(10.))
-                    .child(icon(Icon::Deck, 18., skin().teal))
+                    .child(button(
+                        cx,
+                        "对战记录",
+                        Cmd::Set(Setting::Tab(Section::Records)),
+                        Tone::Dark,
+                    ))
                     .child(label(
                         ui_format!(
                             "{} 副卡组   ·   {} 个印刷版本",
@@ -662,12 +677,17 @@ impl Desktop {
             .child(
                 row()
                     .relative()
-                    .px(px(38.))
+                    .px(px(19.))
                     .flex_shrink_0()
                     .h(px(if compact { 76. } else { 99. }))
-                    .child(row().flex_1().child(self.seat(0, cx)))
+                    .child(row().flex_1().child(self.seat(0, w < 1190., cx)))
                     .child(self.modes(cx))
-                    .child(row().flex_1().justify_end().child(self.seat(1, cx))),
+                    .child(
+                        row()
+                            .flex_1()
+                            .justify_end()
+                            .child(self.seat(1, w < 1190., cx)),
+                    ),
             )
             .child(
                 row()
