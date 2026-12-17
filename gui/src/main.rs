@@ -14,7 +14,8 @@ mod table;
 #[cfg(any(windows, test))]
 mod windows;
 
-use art_mod::ArtMods;
+use art_mod::{ArtMods, ArtTab};
+use card_face::peek::CardTip;
 use cardlab::client::decks;
 use cardlab::{Catalog, Deck};
 use decks::{Arrangement, Group};
@@ -90,7 +91,8 @@ fn save_intent(existing: Option<usize>, confirmed: Option<usize>) -> Result<Save
 
 #[derive(Clone, Debug)]
 enum Modal {
-    ArtMods,
+    Result(std::time::Instant),
+    ArtMods(ArtTab),
     Pairing,
     Pick(usize),
     Preview(usize),
@@ -104,9 +106,11 @@ enum Modal {
 
 #[derive(Clone, Copy, Debug)]
 enum Cmd {
-    ArtMods,
+    ShowResult,
+    ArtMods(ArtTab),
     RefreshArt,
-    OpenArtDir,
+    OpenArtDir(ArtTab),
+    ChooseBack(Option<usize>),
     ChooseArt(Option<usize>),
     ToggleCardText,
     ToggleSidebar,
@@ -371,12 +375,18 @@ impl Desktop {
     }
     fn execute(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) -> Result<(), String> {
         match cmd {
-            Cmd::ArtMods => {
-                self.modal = Some(Modal::ArtMods);
+            Cmd::ShowResult => {
+                if self.session.as_ref().is_some_and(Session::showing_outcome) {
+                    self.modal = Some(Modal::Result(std::time::Instant::now()));
+                }
+            }
+            Cmd::ArtMods(tab) => {
+                self.modal = Some(Modal::ArtMods(tab));
                 self.stop_timer()
             }
             Cmd::RefreshArt => self.reload_art(win, cx),
-            Cmd::OpenArtDir => ArtMods::open_folder(&self.root, cx)?,
+            Cmd::OpenArtDir(tab) => ArtMods::open_folder(&self.root, tab, cx)?,
+            Cmd::ChooseBack(choice) => self.art.choose_back(&self.root, choice)?,
             Cmd::ChooseArt(choice) => {
                 self.art.choose(&self.root, choice)?;
                 self.art.sweep(true, win, cx);
@@ -505,6 +515,10 @@ impl Render for Desktop {
     fn render(&mut self, win: &mut Window, cx: &mut Cx) -> impl IntoElement {
         if let Some(session) = &mut self.session {
             session.tick(win);
+            if self.modal.is_none() && !cx.has_active_drag() && session.take_result() {
+                self.modal = Some(Modal::Result(std::time::Instant::now()));
+                win.blur(cx);
+            }
         }
         self.art.sweep(false, win, cx);
         let width = f32::from(win.viewport_size().width);
