@@ -2,10 +2,13 @@
 //! client consumes its own timeline, never a seed, deck order or remote hand.
 mod check;
 pub use check::recorded_frame;
+mod lan;
 pub mod records;
 mod server;
 mod ticket;
 mod wire;
+pub use lan::{discover, FoundRoom};
+use std::sync::atomic::AtomicU32;
 
 use cardlab::{client::PeerFrame, Catalog, Deck};
 use serde::{Deserialize, Serialize};
@@ -38,6 +41,7 @@ enum Input {
     Act { revision: usize, index: usize },
     Concede { revision: usize },
     Pong,
+    Probe(u64),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -46,6 +50,7 @@ enum Output {
     Frame(Box<PeerFrame>),
     Error(String),
     Ping,
+    Echo(u64),
 }
 
 pub enum Update {
@@ -105,6 +110,8 @@ pub struct Peer {
     commands: SyncSender<Input>,
     ready: Ready,
     cancel: Arc<AtomicBool>,
+    latency: Arc<AtomicU32>,
+    pub address: SocketAddr,
 }
 
 impl Drop for Peer {
@@ -144,6 +151,7 @@ impl Peer {
             deck,
             Some(room),
             name,
+            None,
         )
     }
 
@@ -156,7 +164,7 @@ impl Peer {
     ) -> Result<Self, String> {
         let room = Room::bind(region, listen, advertise, dir)?;
         let ticket = room.local_ticket()?;
-        Self::start(ticket, region_name(region)?, deck, Some(room), "")
+        Self::start(ticket, region_name(region)?, deck, Some(room), "", None)
     }
 
     pub fn join(code: &str, region: &str, deck: &Deck) -> Result<Self, String> {
@@ -164,15 +172,75 @@ impl Peer {
     }
 
     pub fn join_named(code: &str, region: &str, deck: &Deck, name: &str) -> Result<Self, String> {
-        Self::start(Ticket::parse(code)?, region_name(region)?, deck, None, name)
+        Self::start(
+            Ticket::parse(code)?,
+            region_name(region)?,
+            deck,
+            None,
+            name,
+            None,
+        )
     }
 
+    pub fn host_lan(
+        region: &str,
+        deck: &Deck,
+        dir: &Path,
+        heads: bool,
+        name: &str,
+        seconds: u32,
+    ) -> Result<Self, String> {
+        use rand::Rng;
+        if seconds > 600 {
+            return Err("Invalid time limit".into());
+        }
+        let mut room = Room::bind(region, SocketAddr::from(([0, 0, 0, 0], 0)), None, dir)?;
+        room.host_heads = Some(heads);
+        room.pin = Some(format!(
+            "{:06}",
+            rand::rngs::OsRng.gen_range(0..1_000_000u32)
+        ));
+        room.name = nickname(name);
+        room.seconds = seconds;
+        Self::start(
+            room.local_ticket()?,
+            region_name(region)?,
+            deck,
+            Some(room),
+            name,
+            None,
+        )
+    }
+
+    pub fn join_pin(
+        addr: SocketAddr,
+        pin: &str,
+        region: &str,
+        deck: &Deck,
+        name: &str,
+    ) -> Result<Self, String> {
+        if pin.len() != 6 || !pin.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("请输入 6 位 PIN".into());
+        }
+        Self::start(
+            Ticket::issue(addr, 1),
+            region_name(region)?,
+            deck,
+            None,
+            name,
+            Some(pin.into()),
+        )
+    }
+    pub fn latency_ms(&self) -> Option<u32> {
+        self.latency.load(Ordering::Relaxed).checked_sub(1)
+    }
     fn start(
         ticket: Ticket,
         region: &'static str,
         deck: &Deck,
         room: Option<Room>,
         name: &str,
+        pin: Option<String>,
     ) -> Result<Self, String> {
         let nickname = nickname(name);
         let deck = deck.clone();
@@ -180,7 +248,10 @@ impl Peer {
         let (commands, rx) = mpsc::sync_channel(1);
         let ready = Ready::default();
         let cancel = Arc::new(AtomicBool::new(false));
+        let latency = Arc::new(AtomicU32::new(0));
         let peer = Self {
+            latency: latency.clone(),
+            address: room.as_ref().map_or(ticket.addr, Room::address),
             updates,
             commands,
             ready: ready.clone(),
@@ -196,7 +267,7 @@ impl Peer {
                         return Ok(());
                     }
                     let invite = if let Some(room) = room {
-                        let invite = room.codes()[1].clone();
+                        let invite = room.pin.clone().unwrap_or_else(|| room.codes()[1].clone());
                         let stop = cancel.clone();
                         let db = table.clone();
                         let errors = tx.clone();
@@ -212,7 +283,13 @@ impl Peer {
                     } else {
                         None
                     };
-                    let mut conn = Link::connect(&ticket)?;
+                    let mut conn = if let Some(pin) = pin {
+                        Link::connect_pin(ticket.addr, &pin)?
+                    } else {
+                        Link::connect(&ticket)?
+                    };
+                    let clock = std::time::Instant::now();
+                    let mut last_probe = None;
                     conn.send(&Join {
                         region: region.to_owned(),
                         cards: table.cards.clone(),
@@ -224,6 +301,11 @@ impl Peer {
                     while !cancel.load(Ordering::Acquire) {
                         if let Ok(cmd) = rx.try_recv() {
                             conn.send(&cmd)?;
+                        }
+                        let now = clock.elapsed().as_millis() as u64;
+                        if expected > 0 && last_probe.is_none_or(|t| now >= t + 1500) {
+                            conn.send(&Input::Probe(now))?;
+                            last_probe = Some(now);
                         }
                         let Some(msg) = conn.poll(wire::FRAME_LIMIT)? else {
                             continue;
@@ -243,6 +325,14 @@ impl Peer {
                                 Update::Frame(frame)
                             }
                             Output::Error(e) => return Err(e.chars().take(200).collect()),
+                            Output::Echo(t) if last_probe == Some(t) => {
+                                latency.store(
+                                    (clock.elapsed().as_millis() as u64 - t) as u32 + 1,
+                                    Ordering::Relaxed,
+                                );
+                                continue;
+                            }
+                            Output::Echo(_) => continue,
                             Output::Ping => {
                                 conn.send(&Input::Pong)?;
                                 continue;
