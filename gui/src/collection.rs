@@ -127,7 +127,7 @@ impl Desktop {
                 line = line.child(
                     div()
                         .id(("tile", row_idx * columns + col_idx))
-                        .child(self.lib.face(i).tile(i, width, count, mode, cx)),
+                        .child(self.face(i).tile(i, width, count, mode, cx)),
                 );
             }
             grid = grid.child(line);
@@ -165,7 +165,7 @@ impl Desktop {
         .min_w_0()
         .h_full()
         .gap(px(10.))
-        .child(self.lib.face(i).thumbnail())
+        .child(self.face(i).thumbnail())
         .child(
             col()
                 .flex_1()
@@ -339,7 +339,7 @@ impl Desktop {
                         .rounded(px(7.))
                         .when(active, |d| d.bg(rgb(MINT)))
                         .hover(|s| s.bg(rgb(RAISED)))
-                        .when_some(front, |row, id| row.child(self.lib.face(id).thumbnail()))
+                        .when_some(front, |row, id| row.child(self.face(id).thumbnail()))
                         .child(
                             bold(d.name.as_str(), 13., if active { TEAL } else { INK })
                                 .whitespace_normal()
@@ -593,7 +593,9 @@ impl Desktop {
         } else {
             660.
         };
-        let height = if matches!(modal, Modal::Preview(_)) {
+        let height = if matches!(modal, Modal::ArtMods) {
+            460.
+        } else if matches!(modal, Modal::Preview(_)) {
             920.
         } else if (1..=3).contains(&versions) {
             434.
@@ -601,6 +603,11 @@ impl Desktop {
             640.
         };
         let (title, body, large) = match modal {
+            Modal::ArtMods => (
+                "卡图 Mod".to_owned(),
+                self.art_picker(cx).into_any_element(),
+                true,
+            ),
             Modal::Pairing => (
                 "双人联机".to_owned(),
                 self.pair_status(cx).into_any_element(),
@@ -655,12 +662,8 @@ impl Desktop {
                     .into_any_element(),
                 true,
             ),
-            Modal::Detail(i, parent) => {
-                return self.lib.face(*i).zoom(
-                    f32::from(win.viewport_size().height),
-                    parent.is_some(),
-                    cx,
-                );
+            Modal::Detail(i, parent, text) => {
+                return self.face(*i).zoom(win, parent.is_some(), *text, cx);
             }
             Modal::Cards(name, groups) => {
                 let mut items = scroll("visible-cards").px_5().pb_4();
