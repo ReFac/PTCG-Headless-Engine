@@ -13,7 +13,7 @@ pub(super) struct Verdict<'a> {
 
 impl Verdict<'_> {
     pub(super) fn summary(&self) -> String {
-        format!("{}  ·  {}", self.title, self.reason)
+        format!("{}  ·  {}", tr(self.title), tr(self.reason))
     }
 }
 
@@ -64,7 +64,7 @@ fn confetti(t: f32) -> impl IntoElement {
         |_, _, _| (),
         move |bounds, _, win, _| {
             let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-            for (batch, ink) in [GOLD, 0xffefad, TEAL, PURPLE, 0xa49aff]
+            for (batch, ink) in [skin().gold, 0xffefad, skin().teal, skin().purple, 0xa49aff]
                 .into_iter()
                 .enumerate()
             {
@@ -132,7 +132,7 @@ fn metric(title: &str, value: String, color: u32) -> Div {
         .flex_1()
         .items_center()
         .gap(px(3.))
-        .child(label(title, 13., SLATE))
+        .child(label(title, 13., skin().slate))
         .child(bold(value, 21., color))
 }
 
@@ -153,11 +153,11 @@ impl Desktop {
             win.request_animation_frame();
         }
         let (ink, caption) = if result.celebrate {
-            (GOLD, "V I C T O R Y")
+            (skin().gold, "V I C T O R Y")
         } else if result.winner.is_some() {
-            (PURPLE, "D E F E A T")
+            (skin().purple, "D E F E A T")
         } else {
-            (TEAL, "G A M E   O V E R")
+            (skin().teal, "G A M E   O V E R")
         };
         let line = |reverse| {
             div().h(px(1.)).w(px(84.)).bg(linear_gradient(
@@ -178,22 +178,22 @@ impl Desktop {
             .py_3()
             .rounded(px(10.))
             .bg(rgba(0x040b2180))
-            .child(metric("对战回合", num(&v["turn"]).to_string(), INK))
+            .child(metric("对战回合", num(&v["turn"]).to_string(), skin().ink))
             .child(line_v())
-            .child(metric("行动步数", s.cursor().to_string(), INK))
+            .child(metric("行动步数", s.cursor().to_string(), skin().ink))
             .child(line_v())
             .child(
                 col()
                     .flex_1()
                     .items_center()
                     .gap(px(3.))
-                    .child(label("剩余奖赏卡", 13., SLATE))
+                    .child(label("剩余奖赏卡", 13., skin().slate))
                     .child(
                         row()
                             .gap_2()
-                            .child(bold(prizes(0), 21., TEAL))
-                            .child(label("/", 16., MUTED))
-                            .child(bold(prizes(1), 21., PURPLE)),
+                            .child(bold(prizes(0), 21., skin().teal))
+                            .child(label("/", 16., skin().muted))
+                            .child(bold(prizes(1), 21., skin().purple)),
                     ),
             );
         let actions = row()
