@@ -1,4 +1,4 @@
-//! Per-user presentation settings. Nothing here changes deck legality or policy inputs.
+//! Per-user presentation, recording preferences and local computer selections.
 use super::*;
 use gpui::{Div, div};
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,11 @@ use std::{fs, path::Path};
 pub struct Prefs {
     pub nickname: String,
     pub record: [bool; 2],
+    // Per format: solo opponent, spectator I, spectator II. Store names, never paths.
+    pub strategies: [[String; 3]; 2],
     pub fps: u16,
+    // Store the interval, so adding a rate cannot shift an existing choice.
+    pub playback_ms: u64,
     pub stats: bool,
     pub texture: u32,
     pub resolution: usize,
@@ -27,7 +31,9 @@ impl Default for Prefs {
         Self {
             nickname: String::new(),
             record: [false, false],
+            strategies: std::array::from_fn(|_| std::array::from_fn(|_| "greedy".into())),
             fps: 60,
+            playback_ms: 900,
             stats: false,
             resolution: 1,
             texture: 0,
@@ -43,6 +49,13 @@ impl Default for Prefs {
     }
 }
 impl Prefs {
+    pub fn autosave(&self, mode: Mode) -> bool {
+        match mode {
+            Mode::Human => self.record[0],
+            Mode::Watch => self.record[1],
+            Mode::Pair => true,
+        }
+    }
     fn path(root: &Path) -> PathBuf {
         cardlab::library::user_root(root).join("mods/desktop.json")
     }
@@ -637,7 +650,7 @@ impl Desktop {
                     .items_center()
                     .gap_3()
                     .rounded(px(8.))
-                    .h(px(43.))
+                    .h(px(38.))
                     .px_3()
                     .when(on, |d| d.bg(rgb(skin().mint)))
                     .hover(|d| d.bg(rgb(skin().raised)))
@@ -709,8 +722,12 @@ mod tests {
                 ..Default::default()
             }
         );
+        assert!(!prefs.autosave(Mode::Human) && !prefs.autosave(Mode::Watch));
+        assert!(prefs.autosave(Mode::Pair));
         prefs.record = [true, false];
+        assert!(prefs.autosave(Mode::Human) && !prefs.autosave(Mode::Watch));
         prefs.fps = 120;
+        prefs.playback_ms = 90;
         prefs.texture = 256;
         prefs.nickname = "星星".into();
         prefs.save(&root).unwrap();
