@@ -9,6 +9,7 @@ enum Sync {
     Pending { drop: bool },
     Disconnected,
     Finished,
+    Replay,
 }
 
 enum Feed {
@@ -34,6 +35,12 @@ impl Feed {
 
 pub(crate) struct Session {
     timeline: Feed,
+    pub(crate) writer: Option<archive::Writer>,
+    pub(crate) recorded: bool,
+    pub(crate) names: [String; 2],
+    pub(crate) decks: [String; 2],
+    replay_views: Vec<Frame>,
+    replay_logs: [Vec<String>; 2],
     pub(super) dragging: Option<drag::Lift>,
     pub(super) motion: Option<motion::Motion>,
     pub(super) playing: bool,
@@ -61,6 +68,12 @@ impl Session {
                 game: Box::new(Timeline::spectate(game)),
                 seed,
             },
+            writer: None,
+            recorded: false,
+            names: Default::default(),
+            decks: Default::default(),
+            replay_views: vec![],
+            replay_logs: Default::default(),
             dragging: None,
             motion: None,
             playing: true,
@@ -81,6 +94,12 @@ impl Session {
                 log: Vec::new(),
                 state: Sync::Ready,
             },
+            writer: None,
+            recorded: false,
+            names: Default::default(),
+            decks: Default::default(),
+            replay_views: vec![],
+            replay_logs: Default::default(),
             dragging: None,
             motion: None,
             playing: false,
@@ -91,7 +110,75 @@ impl Session {
         })
     }
 
+    pub(crate) fn from_recording(r: archive::Replay) -> Self {
+        Self {
+            timeline: Feed::Paired {
+                history: r.history,
+                log: r.log,
+                state: Sync::Replay,
+            },
+            writer: None,
+            recorded: false,
+            names: r.header.names,
+            decks: r.header.decks,
+            replay_logs: r.logs,
+            replay_views: r.other,
+            dragging: None,
+            motion: None,
+            playing: false,
+            speed: 1,
+            viewer: None,
+            result_seen: true,
+            sound_pending: None,
+        }
+    }
+
+    pub(crate) fn is_replay(&self) -> bool {
+        matches!(
+            self.timeline,
+            Feed::Paired {
+                state: Sync::Replay,
+                ..
+            }
+        )
+    }
+
+    pub(crate) fn save_frames(&mut self) -> Result<(), String> {
+        let Some(mut writer) = self.writer.take() else {
+            return Ok(());
+        };
+        while writer.next <= self.latest() {
+            self.recorded = false;
+            let index = writer.next;
+            let previous = index.checked_sub(1);
+            let (line, angle) = match &self.timeline {
+                Feed::Local { game, .. } => {
+                    let frame = game.view_at(index, None).unwrap();
+                    let other = game.view_at(index, Some(1 - num(&frame.view["viewer"])));
+                    let angle = other.map(|o| archive::Angle {
+                        other: o.clone(),
+                        lines: std::array::from_fn(|seat| {
+                            previous.map(|i| game.battle().seat_log(seat)[i].clone())
+                        }),
+                    });
+                    (previous.map(|i| game.battle().log()[i].clone()), angle)
+                }
+                Feed::Paired { log, .. } => (previous.map(|i| log[i].clone()), None),
+            };
+            writer.append(self.packet_at(index, line).unwrap(), angle)?;
+        }
+        self.recorded = true;
+        if !self.ended() {
+            self.writer = Some(writer);
+        }
+        Ok(())
+    }
     pub(crate) fn set_viewer(&mut self, viewer: Option<usize>) {
+        if !self.replay_views.is_empty() {
+            self.viewer = viewer;
+            self.stop_motion();
+            self.sound_pending = None;
+        }
         if let Feed::Local { game, .. } = &self.timeline
             && game.view_at(self.cursor(), viewer).is_some()
         {
@@ -106,13 +193,23 @@ impl Session {
             Feed::Local { game, .. } => game
                 .view_at(self.cursor(), self.viewer)
                 .unwrap_or_else(|| game.frame()),
-            Feed::Paired { history, .. } => history.frame(),
+            Feed::Paired { history, .. } => self.replay_view(history.cursor(), history.frame()),
         }
+    }
+    fn replay_view<'a>(&'a self, i: usize, primary: &'a Frame) -> &'a Frame {
+        if let Some(viewer) = self.viewer
+            && num(&primary.view["viewer"]) != viewer
+        {
+            return self.replay_views.get(i).unwrap_or(primary);
+        }
+        primary
     }
     pub(crate) fn previous_frame(&self) -> Option<&Frame> {
         match &self.timeline {
             Feed::Local { game, .. } => game.view_at(self.cursor().checked_sub(1)?, self.viewer),
-            Feed::Paired { history, .. } => history.previous_frame(),
+            Feed::Paired { history, .. } => history
+                .previous_frame()
+                .map(|f| self.replay_view(history.cursor() - 1, f)),
         }
     }
 
@@ -136,7 +233,9 @@ impl Session {
             Feed::Local { game, .. } => self
                 .viewer
                 .map_or_else(|| game.battle().log(), |seat| game.battle().seat_log(seat)),
-            Feed::Paired { log, .. } => log,
+            Feed::Paired { log, .. } => self
+                .viewer
+                .map_or(log.as_slice(), |i| self.replay_logs[i].as_slice()),
         }
     }
 
@@ -157,7 +256,7 @@ impl Session {
     pub(crate) fn ended(&self) -> bool {
         match &self.timeline {
             Feed::Local { game, .. } => game.battle().ended(),
-            Feed::Paired { state, .. } => *state == Sync::Finished,
+            Feed::Paired { state, .. } => matches!(state, Sync::Finished | Sync::Replay),
         }
     }
 
@@ -511,5 +610,139 @@ mod tests {
         s.step(None, true).unwrap();
         assert!(!s.human_turn() && !s.can_drag(source));
         assert_eq!(s.log().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+    use cardlab::client::Duel;
+    struct Temp(PathBuf);
+    impl Temp {
+        fn new() -> Self {
+            Self(std::env::temp_dir().join(format!("ptcg-replay-{:016x}", rand::random::<u64>())))
+        }
+    }
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    fn attach(s: &mut Session, lib: &Library, mode: Mode, names: [&str; 2]) -> Temp {
+        let dir = Temp::new();
+        let header = archive::Header::new(lib, mode, names.map(str::to_owned)).unwrap();
+        s.writer = Some(archive::Writer::create(&dir.0, &header).unwrap());
+        s.save_frames().unwrap();
+        dir
+    }
+    #[test]
+    fn pair_records_both_perspectives_while_reviewing_without_posting_hidden_views() {
+        let lib = open_library(&cardlab::library::project_root(), "zh-CN").unwrap();
+        let mut duel = Duel::new(lib.c, lib.lineups.each_ref(), 21).unwrap();
+        let mut clients = [0, 1].map(|seat| {
+            let mut session = Session::paired(duel.frame(seat)).unwrap();
+            let mut names = ["Moon", "星星"];
+            names.rotate_left(seat);
+            let dir = attach(&mut session, &lib, Mode::Pair, names);
+            (session, dir)
+        });
+        for _ in 0..6 {
+            duel.apply(duel.actor(), duel.revision(), Some(0)).unwrap();
+            for (seat, (s, _)) in clients.iter_mut().enumerate() {
+                s.receive(duel.frame(seat), false).unwrap();
+                s.save_frames().unwrap();
+                s.seek(0);
+            }
+        }
+        duel.apply(0, duel.revision(), None).unwrap();
+        for (seat, (s, dir)) in clients.iter_mut().enumerate() {
+            s.receive(duel.frame(seat), false).unwrap();
+            s.save_frames().unwrap();
+            let files = archive::list_records(&dir.0, false).unwrap();
+            assert_eq!(files.len(), 1);
+            let saved = &files[0];
+            let data = std::fs::read_to_string(&saved.path).unwrap();
+            let header = saved.header.as_ref().unwrap();
+            assert_eq!(header.names[0], ["Moon", "星星"][seat]);
+            assert!(header.decks[1].is_empty());
+            assert!(!data.contains("\"angle\":"));
+            assert!(!data.contains("\"seed\":"));
+            let mut r = Session::from_recording(saved.play().unwrap());
+            assert_eq!(r.latest(), duel.revision());
+            assert!(!r.can_concede());
+            while r.can_advance() {
+                r.step(None, false).unwrap();
+            }
+            assert_eq!(r.frame().view, duel.frame(seat).frame.view);
+            assert_eq!(r.log(), s.log());
+            assert!(!r.human_turn());
+            assert!(r.submit(None, None, false, false).is_err());
+            assert!(r.is_replay());
+        }
+    }
+    #[test]
+    fn recorded_computers_preserve_both_cameras_after_a_seek() {
+        let lib = open_library(&cardlab::library::project_root(), "en").unwrap();
+        let bots = [0, 1].map(|_| Some("greedy".parse().unwrap()));
+        let game = Battle::new(lib.c, lib.lineups.each_ref(), bots, 56).unwrap();
+        let mut s = Session::open(game, 56);
+        let dir = attach(&mut s, &lib, Mode::Watch, ["Computer I", "Computer II"]);
+        for _ in 0..14 {
+            s.step(None, false).unwrap();
+            s.save_frames().unwrap();
+        }
+        s.seek(2);
+        s.step(None, false).unwrap();
+        s.save_frames().unwrap();
+        let files = archive::list_records(&dir.0, false).unwrap();
+        let mut replay = Session::from_recording(files[0].play().unwrap());
+        assert_eq!(replay.latest(), 14);
+        for i in [0, 4, 8, 14] {
+            s.seek(i);
+            replay.seek(i);
+            for camera in [None, Some(0), Some(1)] {
+                s.set_viewer(camera);
+                replay.set_viewer(camera);
+                assert_eq!(s.frame().view, replay.frame().view);
+                assert_eq!(s.log(), replay.log());
+                assert_eq!(s.cues(), replay.cues());
+            }
+        }
+    }
+    #[test]
+    fn human_recording_respects_opt_in_and_rejects_changed_files() {
+        let lib = open_library(&cardlab::library::project_root(), "zh-CN").unwrap();
+        let game = Battle::new(
+            lib.c,
+            lib.lineups.each_ref(),
+            [None, Some("greedy".parse().unwrap())],
+            9,
+        )
+        .unwrap();
+        let mut s = Session::open(game, 9);
+        s.save_frames().unwrap();
+        assert!(!s.recorded);
+        let dir = attach(&mut s, &lib, Mode::Human, ["A", "Computer"]);
+        for _ in 0..4 {
+            if s.human_turn() {
+                s.submit(None, Some(0), false, false).unwrap();
+            } else {
+                s.step(None, false).unwrap();
+            }
+            s.save_frames().unwrap();
+        }
+        s.submit(None, None, false, false).unwrap();
+        s.save_frames().unwrap();
+        let files = archive::list_records(&dir.0, false).unwrap();
+        let replay = files[0].play().unwrap();
+        assert_eq!(replay.history.latest(), 5);
+        assert!(replay.other.is_empty());
+        std::fs::write(&files[0].path, b"broken").unwrap();
+        assert!(files[0].check().is_err());
+        assert!(
+            archive::list_records(&dir.0, false).unwrap()[0]
+                .play()
+                .is_err()
+        );
     }
 }
