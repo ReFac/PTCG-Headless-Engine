@@ -140,7 +140,8 @@ enum Cmd {
     ArtMods(ArtTab),
     RefreshArt,
     OpenArtDir(ArtTab),
-    ChooseBack(Option<usize>),
+    BackSide(usize),
+    ChooseBack(usize, Option<usize>),
     Style(ArtTab, Option<usize>),
     ChooseArt(Option<usize>),
     ToggleCardText,
@@ -207,6 +208,7 @@ struct Desktop {
     root: PathBuf,
     lib: Library,
     art: ArtMods,
+    back_side: usize,
     prefs: Prefs,
     section: Section,
     managers: manager::Managers,
@@ -227,7 +229,6 @@ struct Desktop {
     connection: Option<pair::Connection>,
     wide_mat: bool,
     motion_enabled: bool,
-    policy: [usize; 2],
     seed: Entity<InputState>,
     query: Entity<InputState>,
     filter: Entity<InputState>,
@@ -306,6 +307,7 @@ impl Desktop {
         art.apply_skin();
         Self {
             art,
+            back_side: 0,
             root,
             lib,
             page: Page::Setup,
@@ -328,7 +330,6 @@ impl Desktop {
             audio: Audio::open(&prefs),
             songs: Vec::new(),
             prefs,
-            policy: [0, 0],
             seed,
             query,
             filter,
@@ -529,7 +530,8 @@ impl Desktop {
             Cmd::RefreshArt => self.reload_art(win, cx),
             Cmd::OpenArtDir(tab) => ArtMods::open_folder(&self.root, tab, cx)?,
             Cmd::Style(tab, choice) => self.art.select_style(&self.root, tab, choice)?,
-            Cmd::ChooseBack(choice) => self.art.choose_back(&self.root, choice)?,
+            Cmd::BackSide(seat) => self.back_side = seat,
+            Cmd::ChooseBack(seat, choice) => self.art.choose_back(&self.root, seat, choice)?,
             Cmd::ChooseArt(choice) => {
                 self.art.choose(&self.root, choice)?;
                 self.art.sweep(true, win, cx);
@@ -576,8 +578,11 @@ impl Desktop {
             }
             Cmd::Preview(side) => self.modal = Some(Modal::Preview(side)),
             Cmd::Settings(side) => self.modal = Some(Modal::Settings(side)),
-            Cmd::SelectPolicy(side, id) => {
-                self.policy[side] = id;
+            Cmd::SelectPolicy(side, index) => {
+                let key = POLICIES.get(index).ok_or("Invalid strategy")?.0;
+                let (pool, slot) = self.strategy_slot(side);
+                self.prefs.strategies[pool][slot] = key.to_owned();
+                self.prefs.save(&self.root)?;
                 self.modal = None;
             }
             Cmd::Seed => set_text(&self.seed, rand::random::<u32>().to_string(), win, cx),
