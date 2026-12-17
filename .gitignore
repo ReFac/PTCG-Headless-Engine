@@ -24,3 +24,6 @@ __pycache__/
 *.onnx
 *.pt
 *.pth
+
+# Local assets and game preferences
+/mods/
