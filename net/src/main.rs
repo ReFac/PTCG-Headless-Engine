@@ -119,7 +119,8 @@ fn run() -> Result<(), String> {
     };
     let mut listen = SocketAddr::from(([0, 0, 0, 0], 0));
     let mut advertise = None;
-    let mut dir = cardlab::library::project_root().join("recordings");
+    let root = cardlab::library::project_root();
+    let mut dir = cardlab::library::user_root(&root).join("recordings");
     for arg in options.chunks(2) {
         match arg {
             [k, v] if k == "--listen" => listen = v.parse().map_err(|_| "bad listen address")?,
