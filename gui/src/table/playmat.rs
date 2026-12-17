@@ -589,16 +589,11 @@ impl Desktop {
         let v = &s.frame().view;
         let b = &v["boards"][seat];
         let acting = num(&v["actor"]) == seat && v["outcome"].is_null();
-        let who = match (self.mode, seat) {
-            (Mode::Pair, 0) => "我方",
-            (Mode::Pair, _) => "好友",
-            (Mode::Human, 0) => "玩家",
-            _ => POLICIES[self.policy[seat]].1,
-        };
+        let who = &s.names[seat];
         let name = if self.mode == Mode::Pair && seat == 1 {
             "联机对手"
         } else {
-            &self.lib.entries[self.lib.selected[seat]].name
+            &s.decks[seat]
         };
         let tone = accent(seat);
         let mut hand = row()
@@ -624,7 +619,7 @@ impl Desktop {
             )
             .child(bold(who, 14., WHITE).truncate())
             .when(acting, |d| {
-                if m.flank() - m.stadium_width() >= 190. {
+                if m.label_width() >= 184. {
                     d.child(
                         bold("行动中", 10., skin().gold)
                             .px(px(4.))
