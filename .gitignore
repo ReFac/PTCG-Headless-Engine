@@ -27,3 +27,4 @@ __pycache__/
 
 # Local assets and game preferences
 /mods/
+/dist/
