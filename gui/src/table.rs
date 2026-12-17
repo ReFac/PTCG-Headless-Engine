@@ -30,6 +30,22 @@ fn ids(v: &Value) -> Vec<usize> {
         .filter_map(|i| i.as_u64().map(|i| i as usize))
         .collect()
 }
+fn phase_colors(v: &Value) -> (u32, u32) {
+    if !v["outcome"].is_null() {
+        return (0xffda60, 0x514116);
+    }
+    match read(&v["phase"]) {
+        "choose_first" => (0xffc077, 0x4e301c),
+        "setup" => (0xb1c8ff, 0x273966),
+        "bonus" => (0xf8ace8, 0x572852),
+        "main" => (0x61efd7, 0x0b403b),
+        "search" => (0xc5adff, 0x36225e),
+        "resolve" => (0xff9953, 0x542b18),
+        "promote" => (0xff899e, 0x552236),
+        "finished" => (0xffda60, 0x514116),
+        _ => (skin().slate, skin().raised),
+    }
+}
 fn phase(v: &Value) -> &'static str {
     match read(&v["phase"]) {
         "choose_first" => "先后攻选择",
@@ -116,7 +132,13 @@ impl Desktop {
             }
             let entered = self.seed.read(cx).value();
             let seed = if entered.trim().is_empty() {
-                u64::from(rand::random::<u32>())
+                let prev = self.session.as_ref().and_then(Session::seed);
+                loop {
+                    let fresh = u64::from(rand::random::<u32>());
+                    if Some(fresh) != prev {
+                        break fresh;
+                    }
+                }
             } else {
                 entered
                     .trim()
@@ -126,15 +148,14 @@ impl Desktop {
             let policy = |n: usize| -> Result<Option<Policy>, String> {
                 POLICIES[self.policy[n]].0.parse().map(Some)
             };
-            let decks = self.lib.lineups.each_ref();
+            let decks = [self.deal(0)?, self.deal(1)?];
             let policies = [
                 if self.mode.human() { None } else { policy(0)? },
                 policy(1)?,
             ];
-            self.session = Some(Session::open(
-                Battle::new(self.lib.c, decks, policies, seed)?.with_opening_call(called)?,
-                seed,
-            ));
+            let battle =
+                Battle::new(self.lib.c, decks, policies, seed)?.with_opening_call(called)?;
+            self.session = Some(Session::open(battle, seed));
             if self.mode == Mode::Watch {
                 self.session
                     .as_mut()
@@ -194,12 +215,14 @@ impl Desktop {
         let v = &s.frame().view;
         let turn = num(&v["turn"]);
         let finished = !v["outcome"].is_null();
-        let (fg, bg) = colors(num(&v["actor"]));
+        let actor = num(&v["actor"]).min(1);
+        let (fg, bg) = colors(actor);
+        let (phase_fg, phase_bg) = phase_colors(v);
         let mut controls = row()
             .gap(px(8.))
             .h(px(CONTROLS))
             .flex_shrink_0()
-            .child(bar(if finished { skin().gold } else { fg }, 22.))
+            .child(bar(phase_fg, 22.))
             .child(bold(
                 if turn == 0 {
                     "对战准备".into()
@@ -209,7 +232,31 @@ impl Desktop {
                 18.,
                 WHITE,
             ))
-            .child(tag(phase(v), fg, bg))
+            .child(tag(phase(v), phase_fg, phase_bg))
+            .when(!finished, |d| {
+                d.child(
+                    tag(format!("P{}  ·  {}", actor + 1, s.names[actor]), fg, bg)
+                        .max_w(px(154.))
+                        .truncate(),
+                )
+            })
+            .when_some(
+                self.connection
+                    .as_ref()
+                    .filter(|c| c.seconds > 0 && !finished && s.live() && !s.is_replay()),
+                |d, c| {
+                    let left = c.remaining();
+                    d.child(bold(
+                        format!("{:02}:{:02}", left / 60, left % 60),
+                        16.,
+                        if left <= 10 {
+                            skin().danger
+                        } else {
+                            skin().gold
+                        },
+                    ))
+                },
+            )
             .when_some(s.seed().filter(|_| self.mode != Mode::Watch), |d, seed| {
                 d.child(
                     label(
@@ -306,7 +353,7 @@ impl Desktop {
                 .child(button(cx, "结算", Cmd::ShowResult, Tone::Outline))
                 .child(button(cx, "回看全局", Cmd::Jump(0), Tone::Selected))
                 .when(self.mode != Mode::Pair, |d| {
-                    d.child(button(cx, "再来一局", Cmd::Start, Tone::Primary))
+                    d.child(button(cx, "再来一局", Cmd::Rematch, Tone::Primary))
                 })
         } else {
             controls = controls.child(tag(s.status().unwrap_or("轮到你了"), fg, bg))
@@ -421,7 +468,7 @@ impl Desktop {
         let actor = num(&v["actor"]);
         let ended = !v["outcome"].is_null();
         let choose = s.human_turn();
-        let (fg, bg) = colors(actor);
+        let (fg, bg) = phase_colors(v);
         let title = if ended {
             "对局结束".to_string()
         } else if let Some(status) = s.status().filter(|_| s.live()) {
