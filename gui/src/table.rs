@@ -9,12 +9,17 @@ mod toss;
 use super::*;
 use crate::card_face::CARD_RATIO;
 use cardlab::client::{Battle, History, Source, Target, Timeline};
-use cardlab::policy::Policy;
 use gpui::{BoxShadow, Div, div, linear_color_stop, linear_gradient, rgba};
 use serde_json::Value;
 use std::time::Duration;
 
-const RATES: [(&str, u64); 4] = [("0.5×", 1800), ("1×", 900), ("2×", 450), ("5×", 180)];
+const RATES: [(&str, u64); 5] = [
+    ("0.5×", 1800),
+    ("1×", 900),
+    ("2×", 450),
+    ("5×", 180),
+    ("10×", 90),
+];
 const HAND_TRIM: f32 = 37.;
 const HAND_GAP: f32 = 6.;
 const INSPECTOR_GAP: f32 = 12.;
@@ -145,17 +150,15 @@ impl Desktop {
                     .parse::<u64>()
                     .map_err(|_| "种子应为非负整数")?
             };
-            let policy = |n: usize| -> Result<Option<Policy>, String> {
-                POLICIES[self.policy[n]].0.parse().map(Some)
-            };
             let decks = [self.deal(0)?, self.deal(1)?];
+            let policy = |seat| POLICIES[self.strategy_index(seat)].0.parse().map(Some);
             let policies = [
                 if self.mode.human() { None } else { policy(0)? },
                 policy(1)?,
             ];
             let battle =
                 Battle::new(self.lib.c, decks, policies, seed)?.with_opening_call(called)?;
-            self.session = Some(Session::open(battle, seed));
+            self.session = Some(Session::open(battle, seed).with_playback_speed(&self.prefs));
             if self.mode == Mode::Watch {
                 self.session
                     .as_mut()
@@ -199,7 +202,13 @@ impl Desktop {
                 }
                 Cmd::Live => s.seek(s.latest()),
                 Cmd::Play if s.can_advance() => s.playing = !s.playing,
-                Cmd::Speed(n) => s.speed = n,
+                Cmd::Speed(n) if n < RATES.len() => {
+                    s.speed = n;
+                    self.prefs.playback_ms = RATES[n].1;
+                    if let Err(e) = self.prefs.save(&self.root) {
+                        self.notice = Some((false, e));
+                    }
+                }
                 Cmd::Zone(zone) => {
                     let (heading, groups) = zone.open(&s.frame().view);
                     self.modal = Some(Modal::Cards(heading, groups));
@@ -211,7 +220,8 @@ impl Desktop {
         Ok(())
     }
 
-    fn controls(&self, s: &Session, cx: &mut Cx) -> Div {
+    fn controls(&self, s: &Session, width: f32, cx: &mut Cx) -> Div {
+        let compact = width < 1180.;
         let v = &s.frame().view;
         let turn = num(&v["turn"]);
         let finished = !v["outcome"].is_null();
@@ -219,7 +229,7 @@ impl Desktop {
         let (fg, bg) = colors(actor);
         let (phase_fg, phase_bg) = phase_colors(v);
         let mut controls = row()
-            .gap(px(8.))
+            .gap(px(if compact { 5. } else { 8. }))
             .h(px(CONTROLS))
             .flex_shrink_0()
             .child(bar(phase_fg, 22.))
@@ -269,7 +279,12 @@ impl Desktop {
                 )
             })
             .when(self.mode == Mode::Watch, |d| {
-                let mut camera = row().gap_1().rounded(px(8.)).bg(rgb(skin().nav)).p(px(3.));
+                let mut camera = row()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .rounded(px(8.))
+                    .bg(rgb(skin().nav))
+                    .p(px(3.));
                 for (seat, label) in [(None, "自动"), (Some(0), "固定 01"), (Some(1), "固定 02")]
                 {
                     camera = camera.child(
@@ -279,7 +294,7 @@ impl Desktop {
                             Cmd::Set(Setting::Perspective(seat)),
                             self.prefs.perspective == seat,
                         )
-                        .px(px(7.))
+                        .px(px(if compact { 5. } else { 7. }))
                         .h(px(26.)),
                     );
                 }
@@ -303,6 +318,7 @@ impl Desktop {
                 .child(button(cx, "认输", Cmd::Ask(Confirmation::Concede), Tone::Plain).h(px(30.)));
         }
         let mut speed = row()
+            .flex_shrink_0()
             .p(px(3.))
             .gap(px(2.))
             .rounded(px(10.))
@@ -311,7 +327,7 @@ impl Desktop {
             speed = speed.child(
                 option(cx, title, Cmd::Speed(i), s.speed == i)
                     .h(px(27.))
-                    .px(px(8.)),
+                    .px(px(if compact { 6. } else { 8. })),
             );
         }
         if self.mode != Mode::Pair || !s.live() {
@@ -721,7 +737,7 @@ impl Desktop {
             .px(px(12.))
             .py(px(10.))
             .gap(px(8.))
-            .child(self.controls(s, cx))
+            .child(self.controls(s, width, cx))
             .child(
                 row()
                     .flex_1()
