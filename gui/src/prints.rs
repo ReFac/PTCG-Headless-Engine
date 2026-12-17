@@ -89,6 +89,7 @@ impl Desktop {
                         .bg(rgb(if current { MINT } else { BG }))
                         .child(
                             hit(cx, Cmd::Detail(i))
+                                .card_tip(i, cx)
                                 .hover(|h| h.opacity(0.86))
                                 .child(thumbnail),
                         )
