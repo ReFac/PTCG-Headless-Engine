@@ -146,7 +146,7 @@ mod tests {
         );
         assert_eq!(event("01  ·  手牌"), "01 · Hand");
         assert_eq!(event("领取奖赏 2 · 背面"), "Take Prize 2 · Face down");
-        assert_eq!(tr("简中标准"), "CN Standard");
+        assert_eq!(tr("CN 标准"), "CN Standard");
         set(false);
         assert_eq!(event("选择先攻"), "选择先攻");
     }
