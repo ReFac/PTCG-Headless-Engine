@@ -413,11 +413,11 @@ impl Desktop {
                 let card = if slot >= n {
                     empty(w)
                 } else if let Some(id) = face_up {
-                    let face = self.lib.face(id);
+                    let face = self.face(id);
                     card_box(w)
                         .bg(rgb(WHITE))
                         .p(px(2.))
-                        .child(face.art((w * 0.46).min(24.)).flex_1())
+                        .child(face.portrait((w * 0.46).min(24.)).flex_1())
                         .child(bold(format!("#{}", slot + 1), 10., CARD_TEXT).text_center())
                 } else {
                     back(w, seat)
@@ -509,13 +509,13 @@ impl Desktop {
         };
         let deck = stack.child(caption("牌库", deck_count));
         let mut trash = if let Some(id) = discard.last().and_then(Value::as_u64) {
-            let face = self.lib.face(id as usize);
+            let face = self.face(id as usize);
             card_box(w)
                 .relative()
                 .bg(rgb(WHITE))
                 .p(px(3.))
                 .child(bold(face.name, 11., CARD_TEXT).truncate().flex_shrink_0())
-                .child(face.art(w * 0.40).flex_1().mb(px(23.)))
+                .child(face.portrait(w * 0.40).flex_1().mb(px(23.)))
         } else {
             empty(w).relative().child(bold("—", 15., SUBTLE))
         };
@@ -711,7 +711,7 @@ impl Desktop {
                 .hover(|s| s.opacity(0.82))
                 .child(s.pose(
                     motion::Zone::Active(seat),
-                    self.lib.face(u.id).held(m.active),
+                    self.face(u.id).held(m.active),
                     m.active,
                 ));
             slot = slot.child(if seat == 0 {
@@ -743,7 +743,7 @@ impl Desktop {
     }
 
     fn reserve(&self, s: &Session, u: &InPlay, width: f32, cx: &mut Cx) -> Div {
-        let face = self.lib.face(u.id);
+        let face = self.face(u.id);
         let energy = list(&u.unit["energy"]).len();
         let tools = u.tools();
         let ink = if u.remaining < u.hp {
@@ -771,7 +771,7 @@ impl Desktop {
                     .flex_shrink_0(),
             )
             .child(
-                face.art(((width / CARD_RATIO - 56.) * 0.65).clamp(9., 37.))
+                face.portrait(((width / CARD_RATIO - 56.) * 0.65).clamp(9., 37.))
                     .min_h_0()
                     .flex_1(),
             )
@@ -963,10 +963,10 @@ impl Desktop {
         }
         let mut strip = row().gap(px(3.));
         for (slot, id) in cards.into_iter().enumerate() {
-            let face = self.lib.face(id);
+            let face = self.face(id);
             let mut card = card_box(card_width).p(px(2.)).bg(rgb(0xd2f3e3));
             if paired {
-                card = card.child(face.art(card_width * 0.38).flex_1()).child(
+                card = card.child(face.portrait(card_width * 0.38).flex_1()).child(
                     bold(if slot == 0 { "左" } else { "右" }, 10., 0x0c6b68)
                         .line_height(px(12.))
                         .text_center(),
@@ -974,7 +974,7 @@ impl Desktop {
             } else {
                 card = card
                     .child(bold("竞技场", 10., 0x0c6b68).text_center())
-                    .child(face.art((w * 0.43).min(32.)).flex_1())
+                    .child(face.portrait((w * 0.43).min(32.)).flex_1())
                     .child(
                         bold(face.name, 11., CARD_TEXT)
                             .line_clamp(2)
