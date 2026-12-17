@@ -7,7 +7,7 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Command {
-    Host,
+    Host(bool),
     Join,
     Paste,
     Copy,
@@ -48,10 +48,11 @@ impl Desktop {
         }
         let deck = &self.lib.lineups[0];
         let peer = match command {
-            Command::Host => Peer::host(
+            Command::Host(heads) => Peer::host_with_call(
                 self.lib.region,
                 deck,
                 &cardlab::library::user_root(&self.root).join("recordings"),
+                heads,
             )?,
             Command::Join => {
                 let code = self.pair_code.read(cx).value();
@@ -95,7 +96,7 @@ impl Desktop {
             code: None,
             copied: false,
             waiting: false,
-            host: matches!(command, Command::Host),
+            host: matches!(command, Command::Host(_)),
         });
         self.modal = Some(Modal::Pairing);
         Ok(())
@@ -128,6 +129,10 @@ impl Desktop {
                         self.modal = None;
                         self.page = Page::Match;
                         self.session = Some(session);
+                        let called = self.session.as_ref().unwrap().frame().view["called_heads"]
+                            .as_bool()
+                            .unwrap_or_else(|| self.connection.as_ref().is_some_and(|c| c.host));
+                        self.show_toss(called, cx);
                     })
                 }
             }
@@ -172,19 +177,23 @@ impl Desktop {
                         .gap_2()
                         .child(bold("邀请好友", 21., WHITE))
                         .child(spacer())
-                        .child(tag(region, TEAL, MINT)),
+                        .child(tag(region, skin().teal, skin().mint)),
                 )
                 .child(
-                    label("选好左侧卡组，创建对局并把配对码发给好友。", 14., SLATE)
-                        .whitespace_normal(),
+                    label(
+                        "选好左侧卡组，创建对局并把配对码发给好友。",
+                        14.,
+                        skin().slate,
+                    )
+                    .whitespace_normal(),
                 )
-                .child(button(cx, "创建对局", command(Command::Host), Tone::Primary).h(px(44.)))
+                .child(button(cx, "创建对局", Cmd::Start, Tone::Primary).h(px(44.)))
                 .child(
                     row()
                         .gap(px(12.))
-                        .child(spacer().h(px(1.)).bg(rgb(EDGE)))
-                        .child(label("或用配对码加入", 13., MUTED))
-                        .child(spacer().h(px(1.)).bg(rgb(EDGE))),
+                        .child(spacer().h(px(1.)).bg(rgb(skin().edge)))
+                        .child(label("或用配对码加入", 13., skin().muted))
+                        .child(spacer().h(px(1.)).bg(rgb(skin().edge))),
                 )
                 .child(
                     row()
@@ -199,8 +208,12 @@ impl Desktop {
                 )
                 .child(button(cx, "加入对局", command(Command::Join), Tone::Selected).h(px(42.)))
                 .child(
-                    label("双方需选择相同的标准环境，并能通过网络直连。", 13., MUTED)
-                        .whitespace_normal(),
+                    label(
+                        "双方需选择相同的标准环境，并能通过网络直连。",
+                        13.,
+                        skin().muted,
+                    )
+                    .whitespace_normal(),
                 ),
         )
     }
@@ -216,19 +229,19 @@ impl Desktop {
             .border_t_1()
             .border_color(rgb(0x233958))
             .bg(rgba(0x071128e8))
-            .child(tag("对局记录", GOLD, 0x403224))
+            .child(tag("对局记录", skin().gold, 0x403224))
             .child(
                 col()
                     .gap(px(4.))
                     .child(bold(
                         "房主会保存双方牌表、随机种子和操作，可以还原双方手牌。",
                         15.,
-                        INK,
+                        skin().ink,
                     ))
                     .child(label(
                         "仅与可信好友联机。配对码包含连接地址和入场凭证，请私下分享。",
                         13.,
-                        SLATE,
+                        skin().slate,
                     )),
             )
     }
@@ -249,16 +262,23 @@ impl Desktop {
             .child(
                 row()
                     .gap_2()
-                    .child(div().size(px(8.)).rounded_full().bg(rgb(TEAL)))
-                    .child(bold(status, 16., INK)),
+                    .child(div().size(px(8.)).rounded_full().bg(rgb(skin().teal)))
+                    .child(bold(status, 16., skin().ink)),
             )
-            .child(label(&self.lib.entries[self.lib.selected[0]].name, 14., SLATE).truncate());
+            .child(
+                label(
+                    &self.lib.entries[self.lib.selected[0]].name,
+                    14.,
+                    skin().slate,
+                )
+                .truncate(),
+            );
         if let Some(code) = &conn.code {
-            let mut display = col().w_full().rounded(px(9.)).p_3().bg(rgb(NAV));
+            let mut display = col().w_full().rounded(px(9.)).p_3().bg(rgb(skin().nav));
             // Wrap by code point, leaving separators and letter case intact.
             let chars: Vec<char> = code.chars().collect();
             for line in chars.chunks(36) {
-                display = display.child(bold(line.iter().collect::<String>(), 15., TEAL));
+                display = display.child(bold(line.iter().collect::<String>(), 15., skin().teal));
             }
             body = body
                 .child(display)
@@ -278,10 +298,10 @@ impl Desktop {
                 .child(label(
                     "配对码在 10 分钟内有效。好友加入后将自动开始对局。",
                     13.,
-                    SLATE,
+                    skin().slate,
                 ));
         } else {
-            body = body.child(label("连接成功后会自动进入牌桌。", 13., MUTED));
+            body = body.child(label("连接成功后会自动进入牌桌。", 13., skin().muted));
         }
         body
     }
