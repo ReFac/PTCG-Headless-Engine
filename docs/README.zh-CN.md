@@ -9,6 +9,7 @@
 | 想做什么 | 先读这里 | 打开相关文件 |
 |---|---|---|
 | 双人直连与录像校验 | [配对、联机和导出](engine/pair.zh-CN.md) | [独立服务器](../net/) · [启动脚本](../scripts/server.sh) |
+| 在 macOS 上构建和打包 | [macOS 使用说明](macos.zh-CN.md) | [打包脚本](../scripts/package_macos.py) |
 | 在 Windows x64 上构建与打包 | [Windows 使用说明](windows.zh-CN.md) | [原生检查](../scripts/check.cmd) · [便携包](../scripts/package_windows.py) |
 | 本地人机对战、观战和组牌 | [桌面端使用说明](engine/desktop.zh-CN.md) | [启动脚本](../scripts/gui.sh) · [GPUI 源码](../gui/src/) |
 | 无窗口组牌、换图、检视和回看 | [本地 JSONL 接口](engine/local-client.zh-CN.md) | [共享逻辑](../src/client/) · [命令行入口](../src/bin/local-client.rs) |
