@@ -39,13 +39,22 @@ impl Layout {
     pub(in crate::table) fn anchor(&self, view: &Value, zone: Zone) -> Spot {
         let cx = self.board_width() * 0.5;
         let cy = self.height * 0.5;
-        let sign = |seat| if seat == 0 { 1. } else { -1. };
+        let sign = |seat| if seat == self.bottom { 1. } else { -1. };
         let half = |seat| cy + sign(seat) * (DIVIDER + self.side) * 0.5;
         let bench_y = |seat| half(seat) + sign(seat) * (self.active / CARD_RATIO + ROW_GAP) * 0.5;
         let places = |seat: usize| Field::from_board(&view["boards"][seat]).places;
         let active_y =
             |seat, n| half(seat) - sign(seat) * (self.bench_width(n) / CARD_RATIO + ROW_GAP) * 0.5;
         match zone {
+            Zone::Prize(seat, index) => {
+                let w = self.prize_width();
+                Spot {
+                    x: cx - sign(seat) * (cx - self.rail * 0.5) + (index % 2) as f32 * (w + 5.)
+                        - (w + 5.) * 0.5,
+                    y: half(seat) + 11. + ((index / 2) as f32 - 1.) * (w / CARD_RATIO + 4.),
+                    w,
+                }
+            }
             Zone::Deck(seat) | Zone::Discard(seat) => {
                 let w = self.pile_width();
                 let toward_centre = if matches!(zone, Zone::Deck(_)) {
