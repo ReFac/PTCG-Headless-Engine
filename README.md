@@ -4,7 +4,7 @@
 
 A Pokémon Trading Card Game (PTCG) battle engine written in Rust. **No GUI required.** Run offline matches from the terminal, compare decks across batches of games, or control each move from a script.
 
-Supports Linux, macOS and [Windows x64](docs/windows.md).
+Supports Linux, [macOS](docs/macos.md) and [Windows x64](docs/windows.md).
 
 ## Features
 
