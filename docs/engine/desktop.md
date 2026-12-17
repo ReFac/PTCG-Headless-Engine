@@ -18,6 +18,8 @@ The desktop has its own Cargo manifest and lockfile. It shares [deck editing, ba
 sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev fonts-noto-cjk
 ```
 
+Hover to inspect an enlarged face, including Energy and Tools attached to a Pokémon. Choose sleeves in the Mod manager. The result animation shows the outcome when a match ends.
+
 ## Choose decks
 
 In 对战中心 (Battle Center), 01 is on the left and 02 on the right. Cycle with the arrows or search by name with 更换卡组 (Change deck). Click a card or 牌表 (Deck list) to inspect the list. Covers prioritize Pokémon mentioned in the deck name and draw other display cards from the actual list. This display order is independent of shuffling, opening hands and draws.
