@@ -89,8 +89,8 @@ impl Render for Preview {
             .child(
                 row()
                     .gap(px(6.))
-                    .child(tag(face.group.name(), NAV, color))
-                    .child(label(face.number, 12., SLATE).flex_1().truncate()),
+                    .child(tag(face.group.name(), skin().nav, color))
+                    .child(label(face.number, 12., skin().slate).flex_1().truncate()),
             )
             .child(
                 bold(face.name, 19., WHITE)
@@ -103,15 +103,24 @@ impl Render for Preview {
                     .gap(px(7.))
                     .child(bold(face.subtype, 13., color))
                     .when(face.kind != face.subtype, |r| {
-                        r.child(energy_token(face.kind, 17.))
-                            .child(label(face.kind, 13., SLATE))
+                        r.child(energy_token(face.kind, 17.)).child(label(
+                            face.kind,
+                            13.,
+                            skin().slate,
+                        ))
                     })
                     .child(spacer())
                     .when(!face.mark.is_empty(), |r| {
-                        r.child(tag(face.mark, SLATE, RAISED).py_0())
+                        r.child(tag(face.mark, skin().slate, skin().raised).py_0())
                     }),
             )
-            .child(div().w_full().h(px(1.)).bg(rgb(EDGE)).flex_shrink_0());
+            .child(
+                div()
+                    .w_full()
+                    .h(px(1.))
+                    .bg(rgb(skin().edge))
+                    .flex_shrink_0(),
+            );
         if let Some(unit) = unit {
             let condition = unit.condition();
             let (energy, tools) = unit.equipment();
@@ -133,20 +142,27 @@ impl Render for Preview {
                         ))
                         .when(unit.remaining < unit.hp, |r| {
                             r.child(label(
-                                format!("伤害 {}", unit.hp - unit.remaining),
+                                ui_format!("伤害 {}", "{} damage", unit.hp - unit.remaining),
                                 12.,
-                                DANGER,
+                                skin().danger,
                             ))
                         }),
                 )
                 .child(unit.health())
                 .when(!condition.is_empty(), |d| {
-                    d.child(bold(condition, 12., GOLD))
+                    d.child(bold(condition, 12., skin().gold))
                 })
                 .child(equipment(&app.lib, &energy, true))
                 .child(equipment(&app.lib, &tools, false))
                 .when_some(prior, |d, card| {
-                    d.child(label(format!("进化自  {}", card.name), 12., MUTED).truncate())
+                    d.child(
+                        label(
+                            ui_format!("进化自  {}", "Evolves from  {}", card.name),
+                            12.,
+                            skin().muted,
+                        )
+                        .truncate(),
+                    )
                 });
         }
         details = details.child(face.brief(in_play));
@@ -157,7 +173,7 @@ impl Render for Preview {
             .rounded(px(16.))
             .border_1()
             .border_color(rgb(0x46638b))
-            .bg(gradient(0x162f51, NAV, 150.))
+            .bg(gradient(0x162f51, skin().nav, 150.))
             .shadow_xl()
             .font_family(Theme::global(cx).font_family.clone())
             .flex()
@@ -195,10 +211,10 @@ fn equipment(lib: &Library, ids: &[usize], energy: bool) -> Div {
                 if ids.is_empty() {
                     "无".to_string()
                 } else {
-                    format!("{} 张", ids.len())
+                    ui_format!("{} 张", "{} cards", ids.len())
                 },
                 12.,
-                SLATE,
+                skin().slate,
             )),
     );
     let rows = counts(ids);
@@ -222,17 +238,26 @@ fn equipment(lib: &Library, ids: &[usize], energy: bool) -> Div {
             line.child(sigils::emblem("道具", 16., color))
         };
         body = body.child(
-            line.child(label(&card.name, 13., INK).flex_1().min_w_0().truncate())
-                .when(count > 1, |r| {
-                    r.child(bold(format!("×{count}"), 13., color))
-                }),
+            line.child(
+                label(&card.name, 13., skin().ink)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate(),
+            )
+            .when(count > 1, |r| {
+                r.child(bold(format!("×{count}"), 13., color))
+            }),
         );
     }
     if rows.len() > limit {
         body = body.child(label(
-            format!("另有 {} 种，点附着栏查看", rows.len() - limit),
+            ui_format!(
+                "另有 {} 种，点附着栏查看",
+                "+{} more · View attachments",
+                rows.len() - limit
+            ),
             12.,
-            MUTED,
+            skin().muted,
         ));
     }
     body
@@ -253,23 +278,29 @@ impl CardFace<'_> {
                 rules
             };
             return body.child(
-                label(text, 14., INK)
+                label(text, 14., skin().ink)
                     .line_height(px(21.))
                     .whitespace_normal()
                     .line_clamp(11),
             );
         }
         if in_play {
-            body = body.child(div().w_full().h(px(1.)).bg(rgb(EDGE)).flex_shrink_0());
+            body = body.child(
+                div()
+                    .w_full()
+                    .h(px(1.))
+                    .bg(rgb(skin().edge))
+                    .flex_shrink_0(),
+            );
         } else {
             body = body.child(
                 row()
                     .child(bold(format!("HP  {}", num(&self.raw["hp"])), 16., WHITE))
                     .child(spacer())
                     .child(label(
-                        format!("撤退  {}", num(&self.raw["retreat"])),
+                        ui_format!("撤退  {}", "Retreat  {}", num(&self.raw["retreat"])),
                         13.,
-                        SLATE,
+                        skin().slate,
                     )),
             );
         }
@@ -279,7 +310,7 @@ impl CardFace<'_> {
                 if key == "abilities" {
                     cost = cost.child(tag("特性", WHITE, ABILITY).py_0());
                 } else if list(&part["cost"]).is_empty() {
-                    cost = cost.child(label("无需能量", 12., MUTED));
+                    cost = cost.child(label("无需能量", 12., skin().muted));
                 } else {
                     for energy in list(&part["cost"]) {
                         cost = cost.child(energy_token(read(energy), 16.))
@@ -295,17 +326,17 @@ impl CardFace<'_> {
                     title
                         .flex_shrink_0()
                         .child(
-                            bold(read(&part["name"]), 14., INK)
+                            bold(read(&part["name"]), 14., skin().ink)
                                 .min_w_0()
                                 .flex_1()
                                 .truncate(),
                         )
-                        .child(bold(read(&part["damage"]), 14., GOLD)),
+                        .child(bold(read(&part["damage"]), 14., skin().gold)),
                 );
                 let text = read(&part["text"]);
                 if !in_play && !text.is_empty() {
                     body = body.child(
-                        label(text, 13., SLATE)
+                        label(text, 13., skin().slate)
                             .line_height(px(19.))
                             .whitespace_normal()
                             .line_clamp(3),
