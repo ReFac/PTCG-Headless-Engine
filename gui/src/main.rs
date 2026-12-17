@@ -2,7 +2,19 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+// Keep the engine's Chinese protocol and card catalog independent of UI language.
+macro_rules! ui_format {
+    ($zh:literal,$en:literal $(, $value:expr)* $(,)?) => {
+        if crate::i18n::english() {format!($en $(,$value)*)} else {format!($zh $(,$value)*)}
+    }
+}
 mod art_mod;
+mod audio;
+mod i18n;
+mod preferences;
+use audio::{Audio, Sound};
+use i18n::tr;
+use preferences::{Prefs, Setting};
 mod card_face;
 mod collection;
 mod lobby;
@@ -91,6 +103,14 @@ fn save_intent(existing: Option<usize>, confirmed: Option<usize>) -> Result<Save
 
 #[derive(Clone, Debug)]
 enum Modal {
+    Preferences,
+    Opening,
+    Toss {
+        heads: bool,
+        called: bool,
+        winner: usize,
+        start: std::time::Instant,
+    },
     Result(std::time::Instant),
     ArtMods(ArtTab),
     Pairing,
@@ -101,16 +121,23 @@ enum Modal {
     Confirm(Confirmation),
     Cards(String, Vec<(String, Vec<usize>)>),
     Prints(Option<usize>, usize),
-    Drop { frame: usize, actions: Vec<usize> },
+    Drop {
+        frame: usize,
+        actions: Vec<usize>,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Cmd {
+    Preferences,
+    Set(Setting),
+    Toss(bool),
     ShowResult,
     ArtMods(ArtTab),
     RefreshArt,
     OpenArtDir(ArtTab),
     ChooseBack(Option<usize>),
+    Style(ArtTab, Option<usize>),
     ChooseArt(Option<usize>),
     ToggleCardText,
     ToggleSidebar,
@@ -174,6 +201,8 @@ struct Desktop {
     root: PathBuf,
     lib: Library,
     art: ArtMods,
+    prefs: Prefs,
+    audio: Audio,
     page: Page,
     modal: Option<Modal>,
     mode: Mode,
@@ -216,18 +245,22 @@ fn set_text(
 
 impl Desktop {
     fn new(root: PathBuf, lib: Library, win: &mut Window, cx: &mut Cx) -> Self {
-        let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder("粘贴好友的配对码"));
+        let prefs = Prefs::load(&root);
+        i18n::set(prefs.english);
+        win.set_window_title(tr("PTCG  ·  对战室"));
+        let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder(tr("粘贴好友的配对码")));
         cx.subscribe_in(&pair_code, win, |app, _, e: &InputEvent, win, cx| {
             if matches!(e, InputEvent::PressEnter { .. }) && app.modal.is_none() {
                 app.dispatch(Cmd::Pair(pair::Command::Join), win, cx);
             }
         })
         .detach();
-        let query = cx.new(|cx| InputState::new(win, cx).placeholder("搜索卡名、编号、招式或效果"));
-        let filter = cx.new(|cx| InputState::new(win, cx).placeholder("搜索卡组名称"));
-        let picker_filter = cx.new(|cx| InputState::new(win, cx).placeholder("搜索卡组名称"));
-        let name = cx.new(|cx| InputState::new(win, cx).placeholder("给卡组命名"));
-        let seed = cx.new(|cx| InputState::new(win, cx).default_value("42"));
+        let query =
+            cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡名、编号、招式或效果")));
+        let filter = cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡组名称")));
+        let picker_filter = cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡组名称")));
+        let name = cx.new(|cx| InputState::new(win, cx).placeholder(tr("给卡组命名")));
+        let seed = cx.new(|cx| InputState::new(win, cx).placeholder(tr("随机")));
         cx.subscribe(&query, |app, _, e: &InputEvent, cx| {
             if matches!(e, InputEvent::Change) {
                 app.page_no = 0;
@@ -239,8 +272,10 @@ impl Desktop {
             cx.subscribe(field, |_, _, _: &InputEvent, cx| cx.notify())
                 .detach();
         }
+        let art = ArtMods::open(&root, &lib);
+        art.apply_skin();
         Self {
-            art: ArtMods::open(&root, &lib),
+            art,
             root,
             lib,
             page: Page::Setup,
@@ -249,7 +284,9 @@ impl Desktop {
             pair_code,
             connection: None,
             wide_mat: false,
-            motion_enabled: !cx.reduce_motion(),
+            motion_enabled: prefs.motion && !cx.reduce_motion(),
+            audio: Audio::open(&prefs),
+            prefs,
             policy: [0, 0],
             seed,
             query,
@@ -314,7 +351,7 @@ impl Desktop {
                 if d.custom {
                     d.name.clone()
                 } else {
-                    format!("{} 副本", d.name)
+                    ui_format!("{} 副本", "{} copy", d.name)
                 },
             )
         });
@@ -349,16 +386,31 @@ impl Desktop {
         set_text(&self.name, name.clone(), win, cx);
         self.draft = self.lib.entries[index].deck.clone();
         self.draft_base = Some(index);
-        self.notice = Some((true, format!("已保存「{name}」")));
+        self.notice = Some((true, ui_format!("已保存「{name}」", "Saved “{name}”")));
         Ok(())
     }
     fn reload_art(&mut self, win: &mut Window, cx: &mut Cx) {
         self.art.sweep(true, win, cx);
         self.art = ArtMods::open(&self.root, &self.lib);
+        self.art.apply_skin();
     }
     fn dispatch(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) {
         let (page, had_modal) = (self.page, self.modal.is_some());
         self.notice = None;
+        match cmd {
+            Cmd::Jump(_)
+            | Cmd::Previous
+            | Cmd::Live
+            | Cmd::Ask(_)
+            | Cmd::Preferences
+            | Cmd::ArtMods(_) => self.audio.stop(),
+            Cmd::Act(..)
+            | Cmd::DropAction(..)
+            | Cmd::Advance
+            | Cmd::Set(Setting::Test | Setting::Mute | Setting::Level(..))
+            | Cmd::Toss(_) => {}
+            _ => self.audio.play(Sound::Tap),
+        }
         if let Err(e) = self.execute(cmd, win, cx) {
             self.notice = Some((false, e))
         }
@@ -375,6 +427,19 @@ impl Desktop {
     }
     fn execute(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) -> Result<(), String> {
         match cmd {
+            Cmd::Preferences => {
+                self.modal = Some(Modal::Preferences);
+                self.stop_timer()
+            }
+            Cmd::Set(setting) => self.change_setting(setting, win, cx)?,
+            Cmd::Toss(heads) if self.mode == Mode::Pair => {
+                self.modal = None;
+                self.pair_command(pair::Command::Host(heads), win, cx)?;
+            }
+            Cmd::Start if self.mode.human() => {
+                self.modal = Some(Modal::Opening);
+                self.stop_timer()
+            }
             Cmd::ShowResult => {
                 if self.session.as_ref().is_some_and(Session::showing_outcome) {
                     self.modal = Some(Modal::Result(std::time::Instant::now()));
@@ -386,6 +451,7 @@ impl Desktop {
             }
             Cmd::RefreshArt => self.reload_art(win, cx),
             Cmd::OpenArtDir(tab) => ArtMods::open_folder(&self.root, tab, cx)?,
+            Cmd::Style(tab, choice) => self.art.select_style(&self.root, tab, choice)?,
             Cmd::ChooseBack(choice) => self.art.choose_back(&self.root, choice)?,
             Cmd::ChooseArt(choice) => {
                 self.art.choose(&self.root, choice)?;
@@ -398,6 +464,8 @@ impl Desktop {
             }
             Cmd::ToggleMotion => {
                 self.motion_enabled = !self.motion_enabled;
+                self.prefs.motion = self.motion_enabled;
+                self.prefs.save(&self.root)?;
                 if let Some(s) = self.session.as_mut() {
                     s.stop_motion();
                 }
@@ -513,9 +581,19 @@ impl Desktop {
 
 impl Render for Desktop {
     fn render(&mut self, win: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        self.audio.release_failed_device();
         if let Some(session) = &mut self.session {
             session.tick(win);
+            session.play_sounds(&self.audio, self.lib.c, self.prefs.dice);
             if self.modal.is_none() && !cx.has_active_drag() && session.take_result() {
+                let winner = session.frame().view["outcome"]["winner"].as_u64();
+                self.audio.play(
+                    if winner == Some(0) || (self.mode == Mode::Watch && winner.is_some()) {
+                        Sound::Victory
+                    } else {
+                        Sound::Defeat
+                    },
+                );
                 self.modal = Some(Modal::Result(std::time::Instant::now()));
                 win.blur(cx);
             }
@@ -530,9 +608,9 @@ impl Render for Desktop {
         col()
             .size_full()
             .relative()
-            .bg(rgb(BG))
+            .bg(rgb(skin().bg))
             .font_family(Theme::global(cx).font_family.clone())
-            .text_color(rgb(INK))
+            .text_color(rgb(skin().ink))
             .text_size(px(14.))
             .line_height(px(21.))
             .child(self.nav(cx))
@@ -542,8 +620,12 @@ impl Render for Desktop {
                         .flex_shrink_0()
                         .px(px(28.))
                         .py(px(5.))
-                        .bg(rgb(if *ok { MINT } else { LILAC }))
-                        .child(label(s.clone(), 13., if *ok { TEAL } else { DANGER }))
+                        .bg(rgb(if *ok { skin().mint } else { skin().lilac }))
+                        .child(label(
+                            i18n::event(s),
+                            13.,
+                            if *ok { skin().teal } else { skin().danger },
+                        ))
                         .child(spacer())
                         .child(button(cx, "关闭", Cmd::Close, Tone::Plain)),
                 )
