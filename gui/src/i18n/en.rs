@@ -1,0 +1,496 @@
+//! UI copy only. Card names, deck names and printed rules belong to their card pool.
+pub(super) fn lookup(zh: &str) -> &str {
+    match zh {
+        "PTCG  ·  对战室" => "PTCG  ·  Battle Room",
+        "设置" => "Settings",
+        "界面语言" => "Interface language",
+        "界面语言与卡牌环境独立，可随时切换。" => {
+            "Changing the interface language keeps the same card pool."
+        }
+        "对战动效" => "Battle animations",
+        "动效开" => "Motion on",
+        "动效关" => "Motion off",
+        "判定方式" => "Coin flips",
+        "音效" => "Sound effects",
+        "取消静音" => "Unmute",
+        "静音" => "Mute",
+        "试听" => "Test sound",
+        "总音量" => "Master",
+        "卡牌" => "Cards",
+        "战斗与效果" => "Battle effects",
+        "界面与判定" => "UI & rolls",
+        "未连接音频输出，连接后点试听重试。" => {
+            "No output device. Connect one and press Test sound."
+        }
+        "无法保存设置" => "Could not save settings",
+        "硬币" => "Coin",
+        "骰子" => "Die",
+        "正面" => "Heads",
+        "反面" => "Tails",
+        "开局判定" => "Opening toss",
+        "选择正面或反面，猜中的一方决定先攻或后攻。" => {
+            "Call heads or tails. The winner chooses who goes first."
+        }
+        "偶数 · 2 / 4 / 6" => "Even · 2 / 4 / 6",
+        "奇数 · 1 / 3 / 5" => "Odd · 1 / 3 / 5",
+        "星徽" => "Star",
+        "弯月" => "Moon",
+        "抛币中…" => "Flipping…",
+        "掷骰中…" => "Rolling…",
+        "01 决定先后攻" => "01 chooses who goes first",
+        "02 决定先后攻" => "02 chooses who goes first",
+        "由你决定先后攻" => "You choose who goes first",
+        "对手决定先后攻" => "Opponent chooses who goes first",
+        "继续" => "Continue",
+        "跳过" => "Skip",
+        "自动" => "Auto",
+        "固定 01" => "Lock 01",
+        "固定 02" => "Lock 02",
+        "奖赏 +1" => "Prize +1",
+        "对战中心" => "Battle",
+        "卡组管理" => "Decks",
+        "全宽牌桌" => "Full table",
+        "显示侧栏" => "Sidebar",
+        "离开对局" => "Leave",
+        "离开" => "Leave",
+        "好友" => "Friend",
+        "我方" => "You",
+        "对手" => "Opponent",
+        "玩家" => "Player",
+        "我的卡组" => "My deck",
+        "AI 一" => "AI 01",
+        "AI 二" => "AI 02",
+        "AI 对手" => "AI opponent",
+        "开始对战" => "Start battle",
+        "开始观战" => "Watch match",
+        "人机对战" => "Play vs AI",
+        "AI 观战" => "Watch AI",
+        "双人联机" => "Multiplayer",
+        "贪心策略" => "Greedy",
+        "随机策略" => "Random",
+        "随机种子" => "Seed",
+        "标准环境" => "Card pool",
+        "简中标准" => "CN Standard",
+        "英文标准" => "EN Standard",
+        "简中" => "CN",
+        "更换卡组" => "Change deck",
+        "牌表" => "Deck list",
+        "编辑" => "Edit",
+        "预设与赛事" => "Presets & events",
+        "符合标准赛制" => "Standard legal",
+        "自定义" => "Custom",
+        "水系示例" => "Water starter",
+        "火系示例" => "Fire starter",
+        "保存" => "Save",
+        "关闭" => "Close",
+        "取消" => "Cancel",
+        "返回" => "Back",
+        "返回牌表" => "Deck list",
+        "给卡组命名" => "Name your deck",
+        "搜索卡组名称" => "Search decks",
+        "搜索卡名、编号、招式或效果" => "Search name, ID, attack or effect",
+        "粘贴好友的配对码" => "Paste a pairing code",
+        "请先保存当前卡组" => "Save your deck first.",
+        "保存目标已更改，请重新确认卡组名称" => {
+            "The target changed. Check the deck name again."
+        }
+        "Mod 管理器" => "Mod manager",
+        "卡面" => "Card art",
+        "卡背" => "Sleeves",
+        "界面" => "Interface",
+        "对战背景" => "Playmats",
+        "刷新" => "Refresh",
+        "启用" => "Use",
+        "已启用" => "Active",
+        "原版卡背" => "Original",
+        "原版卡面" => "Original",
+        "标准赛实卡" => "Standard scans",
+        "添加本地卡背" => "Add a sleeve",
+        "添加本地卡图包" => "Add an art pack",
+        "添加界面皮肤" => "Add a theme",
+        "添加对战背景" => "Add a playmat",
+        "仅改变界面配色，卡面、卡背和对战背景各自独立。" => {
+            "Theme colors are independent of card art, sleeves and playmats."
+        }
+        "对战背景会自动裁切，建议使用 16∶9 横图。" => {
+            "Playmats are cropped to fit. Use a 16∶9 landscape image."
+        }
+        "在 JSON 中设置 panel 和 teal 等十六进制颜色，保存后刷新。" => {
+            "Use hex colors for panel and teal in theme.json. Save and refresh."
+        }
+        "打开目录" => "Open folder",
+        "牌库、暗手牌和背面朝上的奖赏卡共用一个卡背。" => {
+            "One sleeve covers decks, hidden hands and face-down Prize cards."
+        }
+        "英文环境缺图时使用原版卡面。" => {
+            "Missing English prints use the default art."
+        }
+        "简中环境缺图时使用原版卡面。" => {
+            "Missing Chinese prints use the default art."
+        }
+        "支持 PNG、WebP、JPEG。放入后点击刷新，选择即可启用。" => {
+            "Add PNG, WebP or JPEG files, then refresh and select a pack."
+        }
+        "使用项目内置的卡文和图案" => "Use bundled rules text and artwork.",
+        "卡图包已变更，请刷新" => "Art pack changed. Please refresh.",
+        "卡背包已变更，请刷新" => "Sleeve changed. Please refresh.",
+        "请刷新后重新选择" => "Refresh and select again.",
+        "先后攻选择" => "Turn order",
+        "开局布置" => "Setup",
+        "重抽补牌" => "Mulligan",
+        "主要阶段" => "Main phase",
+        "检索卡牌" => "Search",
+        "效果结算" => "Resolving",
+        "选择战斗宝可梦" => "Promote",
+        "对局结束" => "Game over",
+        "准备中" => "Preparing",
+        "种子应为非负整数" => "Enter a non-negative integer for the seed.",
+        "对战准备" => "Setup",
+        "历史回看" => "Replay",
+        "认输" => "Concede",
+        "上一步" => "Back",
+        "回到现场" => "Go live",
+        "单步" => "Step",
+        "暂停" => "Pause",
+        "播放" => "Play",
+        "结算" => "Result",
+        "回看全局" => "Replay",
+        "再来一局" => "Rematch",
+        "轮到你了" => "Your turn",
+        "我的手牌" => "My hand",
+        "滚动查看更多" => "Scroll for more",
+        "查看卡牌" => "View cards",
+        "检视手牌" => "Inspect hand",
+        "可检索卡牌" => "Search deck",
+        "暂无手牌" => "Empty hand",
+        "查看全部" => "View all",
+        "选择行动" => "Choose action",
+        "对手行动" => "Opponent's turn",
+        "点击行动记录可回看每一步的场面。" => {
+            "Select a log entry to review that step."
+        }
+        "操作记录已写入本机 recordings 目录。" => {
+            "Saved in the local recordings folder."
+        }
+        "操作记录已保存在房主端。" => "The host saved the match log.",
+        "仅显示对手的公开动作" => "Only public actions are shown.",
+        "已选" => "Picked",
+        "行动记录" => "History",
+        "开局" => "Start",
+        "等待首次行动" => "Waiting for the first move",
+        "行动中" => "Acting",
+        "已选中" => "Selected",
+        "我方获胜" => "You win",
+        "对手获胜" => "You lose",
+        "好友获胜" => "Friend wins",
+        "01 获胜" => "01 wins",
+        "02 获胜" => "02 wins",
+        "01 认输" => "01 conceded",
+        "02 认输" => "02 conceded",
+        "我方认输" => "You conceded",
+        "对手认输" => "Opponent conceded",
+        "同时达成胜利条件" => "Both players met a win condition",
+        "对方场上没有宝可梦" => "No opposing Pokémon in play",
+        "对方无法抽牌" => "Opponent could not draw",
+        "拿完全部奖赏卡" => "All Prize cards taken",
+        "时间到" => "Time expired",
+        "达到步数上限" => "Move limit reached",
+        "达成特殊胜利条件" => "Special win condition",
+        "需要加赛" => "Tiebreaker required",
+        "需要裁判判定" => "Judge required",
+        "剩余奖赏卡" => "Prizes left",
+        "对战回合" => "Turns",
+        "行动步数" => "Actions",
+        "查看牌桌" => "View table",
+        "中毒" => "Poisoned",
+        "公开 ›" => "Reveals ›",
+        "右" => "R",
+        "左" => "L",
+        "备战" => "Bench",
+        "奖赏区" => "Prizes",
+        "弃牌" => "Discard",
+        "待换上" => "Promote",
+        "战斗位" => "Active",
+        "手牌" => "Hand",
+        "松开使用" => "Release to play",
+        "混乱" => "Confused",
+        "灼伤" => "Burned",
+        "牌库" => "Deck",
+        "睡眠" => "Asleep",
+        "联机对手" => "Remote player",
+        "麻痹" => "Paralyzed",
+        "昏厥" => "Knocked Out",
+        "可拖动右侧候选卡" => "Drag an option onto the board",
+        "把奖赏卡拖到手牌区" => "Drag a Prize card to your hand",
+        "拖到高亮区松开  ·  Esc 取消" => "Drop on a highlighted zone · Esc to cancel",
+        "拖动出牌  ·  单击查看" => "Drag to play · Click to inspect",
+        "只能回看已收到的对局记录" => "Only received moves can be replayed.",
+        "当前不是联机对局" => "No network match is active.",
+        "当前不能提交操作" => "You cannot act right now.",
+        "正在提交" => "Sending",
+        "等待好友行动" => "Waiting for friend",
+        "联机对局缺少初始画面" => "Initial match frame missing.",
+        "联机记录缺少操作说明" => "Missing move description.",
+        "连接已断开" => "Disconnected",
+        "宝可梦" => "Pokémon",
+        "训练家" => "Trainer",
+        "能量" => "Energy",
+        "道具" => "Tool",
+        "宝可梦道具" => "Pokémon Tool",
+        "竞技场" => "Stadium",
+        "竞技场·右" => "Stadium · R",
+        "竞技场·左" => "Stadium · L",
+        "物品" => "Item",
+        "支援者" => "Supporter",
+        "特殊能量" => "Special Energy",
+        "基本能量" => "Basic Energy",
+        "基础" => "Basic",
+        "1 阶" => "Stage 1",
+        "2 阶" => "Stage 2",
+        "草" => "Grass",
+        "火" => "Fire",
+        "水" => "Water",
+        "雷" => "Lightning",
+        "超" => "Psychic",
+        "斗" => "Fighting",
+        "恶" => "Darkness",
+        "钢" => "Metal",
+        "龙" => "Dragon",
+        "无色" => "Colorless",
+        "无" => "None",
+        "特性" => "Ability",
+        "无需能量" => "Free",
+        "附着能量" => "Attached Energy",
+        "弱" => "W",
+        "抗" => "R",
+        "撤" => "Ret.",
+        "弱点" => "Weakness",
+        "抵抗" => "Resistance",
+        "撤退" => "Retreat",
+        "看卡图" => "Artwork",
+        "看卡文" => "Card text",
+        "卡图读取失败" => "Art unavailable",
+        "发行日期未确认" => "Date unavailable",
+        "换 1 张" => "Swap one",
+        "正在加载卡图" => "Loading artwork",
+        "仅更改本侧对战用牌，预设保持不变" => {
+            "Applies to this side only. The preset is unchanged."
+        }
+        "保存卡组后保留所选版本" => "Save the deck to keep this print.",
+        "上一页" => "Prev",
+        "下一页" => "Next",
+        "从卡牌库拖入卡牌，或点击 ＋ 添加" => "Drag here or click + to add cards.",
+        "全部" => "All",
+        "分组" => "Group",
+        "列表" => "List",
+        "卡牌库" => "Collection",
+        "属性" => "Type",
+        "类别" => "Class",
+        "系列" => "Set",
+        "当前卡组" => "Current deck",
+        "拖到右侧添加" => "Drag right to add",
+        "拖回卡牌库移除" => "Drag back to remove",
+        "换图" => "Prints",
+        "未保存" => "Unsaved",
+        "还没有卡牌" => "No cards yet",
+        "这里还没有卡牌" => "No cards here",
+        "选择操作" => "Choose action",
+        "设为右侧卡组" => "Use on right",
+        "设为左侧卡组" => "Use on left",
+        "设为联机卡组" => "Use online",
+        "没有匹配的卡牌，请更换关键词或分类" => {
+            "No cards found. Try another keyword or filter."
+        }
+        "没有匹配的卡组" => "No matching decks",
+        "＋  新建卡组" => "＋  New deck",
+        "放弃更改" => "Discard",
+        "放弃未保存的更改？" => "Discard changes?",
+        "切换后，当前卡组的草稿将被替换。" => {
+            "Switching will replace your current deck draft."
+        }
+        "本局的对战进度与逐步回看记录会被清除。" => {
+            "Your progress and the replay will be cleared."
+        }
+        "确认覆盖" => "Replace",
+        "确认认输" => "Concede",
+        "确认认输？" => "Concede the match?",
+        "离开后将关闭本局回看，房主保存的操作记录会保留。" => {
+            "Leaving closes the replay. The host keeps the log."
+        }
+        "离开后无法恢复连接。若尚未分出胜负，建议先认输，让本局以完整结果保存。" => {
+            "You cannot reconnect. Concede first to save a complete result."
+        }
+        "离开对局？" => "Leave match?",
+        "离开联机对局？" => "Leave online match?",
+        "覆盖同名卡组？" => "Replace existing deck?",
+        "认输后将结束本局，仍可回看已发生的动作。" => {
+            "This ends the game. You can still review it."
+        }
+        "返回对战中心？" => "Return to lobby?",
+        "仅与可信好友联机。配对码包含连接地址和入场凭证，请私下分享。" => {
+            "Play with trusted friends only. The code contains your address and access token. Share it privately."
+        }
+        "创建对局" => "Host match",
+        "剪贴板中没有配对码" => "No pairing code on the clipboard.",
+        "剪贴板中的内容不像配对码，请重新复制" => {
+            "Invalid pairing code. Copy it again."
+        }
+        "加入对局" => "Join match",
+        "双方需选择相同的标准环境，并能通过网络直连。" => {
+            "Both players need the same card pool and a direct connection."
+        }
+        "复制配对码" => "Copy code",
+        "对局记录" => "Match log",
+        "已复制配对码" => "Code copied",
+        "或用配对码加入" => "or join with a code",
+        "房主会保存双方牌表、随机种子和操作，可以还原双方手牌。" => {
+            "The host records decks, seed and moves. These can reconstruct hands."
+        }
+        "正在创建对局…" => "Creating match…",
+        "正在连接房主…" => "Connecting to host…",
+        "等待好友加入" => "Waiting for friend",
+        "粘贴" => "Paste",
+        "请先粘贴好友发来的配对码" => "Paste a pairing code first.",
+        "连接成功后会自动进入牌桌。" => "The match opens when connected.",
+        "选好左侧卡组，创建对局并把配对码发给好友。" => {
+            "Choose your deck on the left and send your friend the code."
+        }
+        "邀请好友" => "Invite friend",
+        "配对码在 10 分钟内有效。好友加入后将自动开始对局。" => {
+            "The code expires in 10 minutes. Play starts when your friend joins."
+        }
+        "取消连接" => "Disconnect",
+        "准备" => "Setup",
+        "对方" => "Opponent",
+        "选择先攻" => "Go first",
+        "选择后攻" => "Go second",
+        "完成准备" => "Ready",
+        "不额外抽牌" => "Draw none",
+        "结束回合" => "End turn",
+        "使用招式学习器" => "Use Technical Machine",
+        "结束检索" => "Done searching",
+        "没有基础宝可梦，重抽" => "No Basic Pokémon. Mulligan.",
+        "确认已查看" => "Done viewing",
+        "继续结算" => "Continue",
+        "检索牌库" => "Search deck",
+        "处理效果" => "Resolve effect",
+        "进行开局准备" => "Setting up",
+        "备战区" => "Bench",
+        "背面" => "Face down",
+        "尝试发动特性" => "Try Ability",
+        "重新抛币" => "Flip again",
+        "先结算特殊状态" => "Special Conditions first",
+        "先结算力之沙漏" => "Powerglass first",
+        "先结算扬沙" => "Sand Stream first",
+        "先结算护具" => "Armor first",
+        "先结算森林瘴气" => "Forest Miasma first",
+        "先结算特性" => "Ability first",
+        "先结算 Amarys" => "Amarys first",
+        "回复 90 HP" => "Heal 90 HP",
+        "发动特性" => "Use Ability",
+        "从牌库检索" => "Search deck",
+        "开始检索" => "Start search",
+        "抽 1 张牌" => "Draw 1 card",
+        "放置 2 个伤害指示物" => "Place 2 damage counters",
+        "放置 8 个伤害指示物" => "Place 8 damage counters",
+        "查看牌库顶" => "Look at top cards",
+        "确认效果" => "Confirm effect",
+        "已处理必要选择" => "Required choices made",
+        "开局准备" => "Setup",
+        "上场" => "Promote",
+        "攻击" => "Attack",
+        "进化" => "Evolve",
+        "放置竞技场" => "Play Stadium",
+        "组合竞技场" => "Play split Stadium",
+        "使用竞技场" => "Use Stadium",
+        "先结算祝福" => "Blessing first",
+        "先结算冰霜" => "Frost first",
+        "先结算昏厥" => "Knock Out first",
+        "复制" => "Copy",
+        "选择能量" => "Choose Energy",
+        "对局已经结束" => "Match over.",
+        "不能替电脑对手执行动作" => "You cannot act for the AI.",
+        "请选择一个合法动作" => "Select a legal action.",
+        "这个动作已不可用" => "This action is no longer available.",
+        "回看时无法提交动作" => "You cannot play while reviewing.",
+        "请先回到实时对局" => "Return to the live match.",
+        "历史操作与当前玩家的选项不符" => {
+            "The recorded action does not match your choices."
+        }
+        "对战记录序号不连续" => "Missing match frame.",
+        "公开检索记录" => "Revealed searches",
+        "公开的牌库顶" => "Revealed top cards",
+        "公开返回记录" => "Revealed returns",
+        "可查看的卡牌" => "Visible cards",
+        "宝可梦与进化叠牌" => "Pokémon & evolution stack",
+        "明置奖赏卡" => "Face-up Prizes",
+        "检视的手牌" => "Inspected hand",
+        "正在检索" => "Search",
+        "裁判公开的卡牌" => "Judge reveals",
+        "进化叠牌与附着卡" => "Evolution & attachments",
+        "公开记录" => "Reveals",
+        "弃牌区" => "Discard pile",
+        "套牌已满，请先移除一张卡" => "Deck full. Remove a card first.",
+        "原版本数量不足" => "Not enough copies of this print.",
+        "请选择卡牌" => "Choose a card.",
+        "至少加入 1 张基础宝可梦" => "Add at least one Basic Pokémon.",
+        "每副套牌最多 1 张 ACE SPEC" => "One ACE SPEC per deck.",
+        "请输入 1 到 48 个字符的套牌名称" => "Enter a deck name with 1–48 characters.",
+        "请避开 Windows 保留的设备名称和文件名字符" => {
+            "Avoid reserved names and filename characters."
+        }
+        "卡组不存在" => "Deck not found.",
+        "无效座位" => "Invalid seat.",
+        "套牌地区和卡库不匹配" => "This deck uses a different card pool.",
+        "套牌中有当前环境不可用的卡牌" => {
+            "This deck contains cards outside this format."
+        }
+        "只能换为当前环境中同一张卡的其他印刷" => {
+            "Choose another print of this card in this format."
+        }
+        "已有同名套牌，请更换名称或覆盖原套牌" => {
+            "A deck already uses that name. Rename or replace it."
+        }
+        "套牌名称不能以点开头或包含路径分隔符、冒号或控制字符" => {
+            "Use a valid file name without a leading period."
+        }
+        "配对验证失败，或对方发送了无效消息" => {
+            "Pairing failed or the peer sent an invalid message."
+        }
+        "连接已中断" => "Connection lost.",
+        "无法直连房主，请检查配对码、网络和监听端口" => {
+            "Cannot reach the host. Check the pairing code, network and port."
+        }
+        "配对码已过期，请重新开房" => "Code expired. Host another match.",
+        "连接超时" => "Connection timed out.",
+        "联机局面无效或与本地卡库不兼容" => {
+            "Invalid match frame or incompatible card library."
+        }
+        "请提供可访问的地址和端口" => "Enter a reachable address and port.",
+        "已取消配对" => "Pairing canceled.",
+        "此席位已有人使用" => "Seat already taken.",
+        "双方须使用相同语言的标准环境" => "Both players must use the same card pool.",
+        "双方卡库版本不一致" => "Card library versions differ.",
+        "套牌未通过标准环境校验" => "Deck failed Standard validation.",
+        "对局尚未开始" => "The match has not started.",
+        "服务器无法创建对局记录，请检查保存目录" => {
+            "The host could not create a recording. Check the output folder."
+        }
+        "房主已离开" => "The host left.",
+        "联机协议错误" => "Network protocol error.",
+        "正在等待服务器确认" => "Waiting for confirmation.",
+        "当前不是你的行动，或局面已更新" => {
+            "Not your turn or the board has changed."
+        }
+        "未能提交操作" => "Could not submit the move.",
+        "无法保存套牌" => "Unable to save deck",
+        "无法新建套牌" => "Unable to create deck",
+        "无法读取赛事牌表" => "Unable to open event decks",
+        "赛事牌表格式错误" => "Invalid event deck list",
+        "无效的配对码，请完整复制房主提供的代码" => {
+            "Invalid code. Copy the entire pairing code from the host."
+        }
+        "随机" => "Random",
+        other => other,
+    }
+}
