@@ -38,6 +38,7 @@ pub(crate) struct Session {
     pub(super) motion: Option<motion::Motion>,
     pub(super) playing: bool,
     pub(super) speed: usize,
+    result_seen: bool,
 }
 
 impl std::ops::Deref for Session {
@@ -62,6 +63,7 @@ impl Session {
             motion: None,
             playing: true,
             speed: 1,
+            result_seen: false,
         }
     }
 
@@ -79,6 +81,7 @@ impl Session {
             motion: None,
             playing: false,
             speed: 1,
+            result_seen: false,
         })
     }
 
@@ -101,6 +104,20 @@ impl Session {
             Feed::Local { game, .. } => game.battle().log(),
             Feed::Paired { log, .. } => log,
         }
+    }
+
+    pub(crate) fn showing_outcome(&self) -> bool {
+        !self.frame().view["outcome"].is_null()
+    }
+
+    // Wait for the last attack and any open inspector. Scrubbing the timeline
+    // or receiving the result while reviewing must never move the cursor.
+    pub(crate) fn take_result(&mut self) -> bool {
+        if self.result_seen || self.motion.is_some() || !self.live() || !self.showing_outcome() {
+            return false;
+        }
+        self.result_seen = true;
+        true
     }
 
     pub(crate) fn ended(&self) -> bool {
@@ -309,6 +326,28 @@ mod tests {
         assert!(paused.live() && !paused.can_advance());
         assert_eq!(paused.frame().view, game.frame(1).frame.view);
         assert_eq!(game.revision(), 2);
+    }
+
+    #[test]
+    fn outcome_arriving_during_review_waits_for_live_and_only_opens_once() {
+        let mut game = fixture("zh-CN");
+        let mut session = Session::paired(game.frame(0)).unwrap();
+        assert!(!session.take_result());
+        game.apply(game.actor(), 0, Some(0)).unwrap();
+        session.receive(game.frame(0), true).unwrap();
+        session.seek(0);
+        game.apply(1, 1, None).unwrap();
+        session.receive(game.frame(0), true).unwrap();
+        assert!(session.ended());
+        assert!(!session.take_result());
+        assert_eq!(session.cursor(), 0);
+        session.seek(session.latest());
+        assert!(session.take_result());
+        assert!(!session.take_result());
+        session.seek(0);
+        session.seek(session.latest());
+        assert!(session.showing_outcome());
+        assert!(!session.take_result());
     }
 
     #[test]
