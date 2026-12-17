@@ -364,7 +364,7 @@ impl CardFace<'_> {
             if !kind.is_empty() && kind.is_ascii() {
                 format!("Provides 1 {kind} Energy.")
             } else {
-                format!("提供 1 个【{}】能量。", self.kind)
+                ui_format!("提供 1 个【{}】能量。", "Provides 1 {} Energy.", self.kind)
             }
         } else {
             card_text.to_owned()
@@ -781,7 +781,11 @@ impl CardFace<'_> {
                 header = header.child(line);
                 let from = read(&self.raw["evolves_from"]);
                 if !from.is_empty() {
-                    header = header.child(label(format!("由 {from} 进化"), 12., self.p.ink));
+                    header = header.child(label(
+                        ui_format!("由 {from} 进化", "Evolves from {from}"),
+                        12.,
+                        self.p.ink,
+                    ));
                 }
             }
             Group::Trainer | Group::Energy => {
@@ -860,8 +864,12 @@ impl CardFace<'_> {
                             })
                             .child(spacer())
                             .when_some(self.release, |r, day| {
-                                r.child(label(format!("发行日期 {day}"), 12., FINE_PRINT))
-                                    .child(spacer())
+                                r.child(label(
+                                    ui_format!("发行日期 {day}", "Released {day}"),
+                                    12.,
+                                    FINE_PRINT,
+                                ))
+                                .child(spacer())
                             })
                             .child(bold(self.group.name(), 12., p.ink)),
                     ),
