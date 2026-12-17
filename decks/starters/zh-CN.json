@@ -1,0 +1,102 @@
+[
+  {
+    "name": "新手 · 火箭队的超梦ex（改编）",
+    "deck": {
+      "CSVH6C-016": 2,
+      "CSVH6C-002": 3,
+      "CSVH6C-003": 2,
+      "CSVH6C-017": 2,
+      "CSVH6C-025": 2,
+      "CSVH6C-026": 2,
+      "CSVH6C-028": 3,
+      "CSVH6C-029": 2,
+      "CSVH6C-038": 4,
+      "CSVH6C-039": 3,
+      "CSVH6C-049": 2,
+      "CSVH6C-050": 2,
+      "CSVH6C-051": 3,
+      "CSVH6C-052": 2,
+      "CSVH6C-053": 3,
+      "CSVH6C-035": 2,
+      "CSVH6C-036": 2,
+      "CSVH6C-037": 2,
+      "CSVH6C-032": 1,
+      "CSVH6C-054": 4,
+      "CSVH6C-PSY": 8,
+      "CSVH6C-GRA": 4
+    }
+  },
+  {
+    "name": "新手 · 竹兰的烈咬陆鲨ex（改编）",
+    "deck": {
+      "CSVH6C-018": 4,
+      "CSVH6C-019": 3,
+      "CSVH6C-020": 2,
+      "CSVH6C-021": 3,
+      "CSVH6C-022": 2,
+      "CSVH6C-023": 2,
+      "CSVH6C-024": 1,
+      "CSVH6C-027": 2,
+      "CSVH6C-034": 4,
+      "CSVH6C-035": 3,
+      "CSVH6C-036": 2,
+      "CSVH6C-037": 2,
+      "CSVH6C-032": 2,
+      "CSVH6C-040": 2,
+      "CSVH6C-041": 2,
+      "CSVH6C-042": 2,
+      "CSVH6C-045": 3,
+      "CSVH6C-046": 3,
+      "CSVH6C-048": 2,
+      "CSVH6C-FIG": 14
+    }
+  },
+  {
+    "name": "新手 · 小霞的暴鲤龙（改编）",
+    "deck": {
+      "CSVH6C-009": 4,
+      "CSVH6C-010": 3,
+      "CSVH6C-011": 2,
+      "CSVH6C-012": 4,
+      "CSVH6C-013": 3,
+      "CSVH6C-014": 3,
+      "CSVH6C-034": 4,
+      "CSVH6C-035": 3,
+      "CSVH6C-036": 2,
+      "CSVH6C-037": 2,
+      "CSVH6C-032": 2,
+      "CSVH6C-033": 2,
+      "CSVH6C-040": 2,
+      "CSVH6C-042": 2,
+      "CSVH6C-043": 2,
+      "CSVH6C-045": 3,
+      "CSVH6C-046": 3,
+      "CSVH6C-WAT": 14
+    }
+  },
+  {
+    "name": "新手 · 阿响的火暴兽（改编）",
+    "deck": {
+      "CSVH6C-004": 4,
+      "CSVH6C-005": 3,
+      "CSVH6C-006": 3,
+      "CSVH6C-001": 2,
+      "CSVH6C-007": 3,
+      "CSVH6C-008": 2,
+      "CSVH6C-015": 2,
+      "CSVH6C-034": 4,
+      "CSVH6C-035": 3,
+      "CSVH6C-036": 2,
+      "CSVH6C-037": 2,
+      "CSVH6C-032": 2,
+      "CSVH6C-030": 2,
+      "CSVH6C-031": 1,
+      "CSVH6C-040": 2,
+      "CSVH6C-042": 2,
+      "CSVH6C-045": 1,
+      "CSVH6C-046": 2,
+      "CSVH6C-047": 4,
+      "CSVH6C-FIR": 14
+    }
+  }
+]
