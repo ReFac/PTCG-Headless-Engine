@@ -197,6 +197,8 @@ enum Msg {
     Play(Sound, usize),
     Levels([u8; 4]),
     Stop,
+    Track(Option<music::Track>),
+    MusicLevel(u8),
 }
 struct Voice {
     sound: Sound,
@@ -207,6 +209,9 @@ struct Mixer {
     waves: Vec<Vec<f32>>,
     voices: Vec<Voice>,
     levels: [f32; 4],
+    track: Option<music::Track>,
+    position: f64,
+    music_level: f32,
 }
 
 impl Mixer {
@@ -216,6 +221,9 @@ impl Mixer {
             waves: BANK.map(|s| synth(s, rate)).into(),
             voices: Vec::with_capacity(24),
             levels: [0.; 4],
+            track: None,
+            position: 0.,
+            music_level: 0.,
         }
     }
     fn command(&mut self, msg: Msg) {
@@ -226,6 +234,11 @@ impl Mixer {
                     self.voices.clear();
                 }
             }
+            Msg::Track(t) => {
+                self.track = t;
+                self.position = 0.;
+            }
+            Msg::MusicLevel(n) => self.music_level = n.min(100) as f32 / 100.,
             Msg::Stop => self.voices.clear(),
             Msg::Play(sound, delay) => {
                 if self.voices.len() >= 24 {
@@ -240,6 +253,14 @@ impl Mixer {
     }
     fn next(&mut self) -> f32 {
         let mut mix = 0.;
+        if let Some(track) = &self.track {
+            let n = track.samples.len();
+            let i = self.position as usize;
+            let t = self.position.fract() as f32;
+            mix +=
+                self.music_level * (track.samples[i] * (1. - t) + track.samples[(i + 1) % n] * t);
+            self.position = (self.position + track.rate as f64 / self.rate as f64) % (n as f64);
+        }
         self.voices.retain_mut(|v| {
             let wave = &self.waves[v.sound as usize];
             if v.index >= 0 {
@@ -290,7 +311,12 @@ fn output<T: SizedSample + FromSample<f32>>(
 }
 
 #[derive(Default)]
-pub struct Audio(Option<(SyncSender<Msg>, Stream)>, Arc<AtomicBool>);
+pub struct Audio(
+    Option<(SyncSender<Msg>, Stream)>,
+    Arc<AtomicBool>,
+    Arc<AtomicBool>,
+    Arc<std::sync::atomic::AtomicUsize>,
+);
 impl Audio {
     pub fn open(p: &Prefs) -> Self {
         let mut device = Self::default();
@@ -298,6 +324,7 @@ impl Audio {
             device.connect();
         }
         device.levels(p);
+        device.select_music(p);
         device
     }
     fn connect(&mut self) {
@@ -336,6 +363,31 @@ impl Audio {
             return;
         }
         self.send(Msg::Levels(p.volume));
+        self.send(Msg::MusicLevel(p.music_level));
+    }
+    pub fn music_failed(&self) -> bool {
+        self.2.load(Ordering::Acquire)
+    }
+    pub fn select_music(&self, p: &Prefs) {
+        let Some((tx, _)) = &self.0 else { return };
+        let generation = self.3.clone();
+        let token = generation.fetch_add(1, Ordering::AcqRel) + 1;
+        self.2.store(false, Ordering::Release);
+        self.send(Msg::Track(None));
+        if p.music.is_empty() {
+            return;
+        }
+        let name = p.music.clone();
+        let tx = tx.clone();
+        let failed = self.2.clone();
+        std::thread::spawn(move || {
+            let songs = music::tracks(&cardlab::library::project_root());
+            let music = songs.get(&name).and_then(|path| music::decode(path));
+            if generation.load(Ordering::Acquire) == token {
+                failed.store(music.is_none(), Ordering::Release);
+                let _ = tx.try_send(Msg::Track(music));
+            }
+        });
     }
     pub fn play(&self, s: Sound) {
         self.after(s, 0);
