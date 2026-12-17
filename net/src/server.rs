@@ -12,13 +12,16 @@ const PAIR_LIFETIME: Duration = Duration::from_secs(600);
 const PING: Duration = Duration::from_secs(10);
 
 /// One room, two independent capabilities. The listener closes when both
-/// seats are filled. No service discovery, accounts or third-party relay.
+/// seats are filled. Optional LAN discovery stops as soon as both seats are filled.
 pub struct Room {
     region: &'static str,
     listener: TcpListener,
     tickets: Arc<[Ticket; 2]>,
     created: Instant,
     directory: PathBuf,
+    pub(super) pin: Option<String>,
+    pub(super) seconds: u32,
+    pub(super) name: String,
     pub(super) host_heads: Option<bool>,
 }
 
@@ -43,9 +46,16 @@ impl Room {
             region,
             tickets,
             directory: dir.into(),
+            pin: None,
+            seconds: 0,
+            name: String::new(),
             host_heads: None,
             created: Instant::now(),
         })
+    }
+
+    pub(super) fn address(&self) -> SocketAddr {
+        self.tickets[1].addr
     }
 
     pub fn codes(&self) -> [String; 2] {
@@ -76,6 +86,10 @@ impl Room {
         table: &Table,
         cancel: &AtomicBool,
     ) -> Result<[(Link, Deck, String); 2], String> {
+        let beacon = self.pin.as_ref().and_then(|_| {
+            lan::Beacon::bind(self.address(), self.region, &self.name, self.seconds).ok()
+        });
+        let attempts = Arc::new(std::sync::atomic::AtomicUsize::default());
         let mut seats: [Option<(Link, Deck, String)>; 2] = [None, None];
         let (tx, rx) = mpsc::sync_channel(6);
         let mut pending: Vec<thread::JoinHandle<()>> = Vec::new();
@@ -87,15 +101,27 @@ impl Room {
             if self.created.elapsed() > PAIR_LIFETIME {
                 return Err("配对码已过期，请重新开房".into());
             }
+            if let Some(beacon) = &beacon {
+                beacon.answer();
+            }
+            if attempts.load(Ordering::Relaxed) > 8 {
+                return Err("PIN 尝试次数过多，请重新开房".into());
+            }
             pending.retain(|t| !t.is_finished());
             if pending.len() < 6 {
                 match self.listener.accept() {
                     Ok((s, _)) => {
+                        let pin = self.pin.clone();
+                        let attempts = attempts.clone();
                         let tickets = self.tickets.clone();
                         let tx = tx.clone();
                         // A slow or unauthenticated connection never reserves a seat.
                         pending.push(thread::spawn(move || {
-                            if let Ok((seat, mut link)) = Link::accept(s, &tickets) {
+                            if let Ok((seat, mut link)) = Link::accept_room(
+                                s,
+                                &tickets,
+                                pin.as_deref().map(|p| (p, &*attempts)),
+                            ) {
                                 if let Ok(join) = link.read::<Join>(wire::JOIN_LIMIT) {
                                     let _ = tx.try_send((seat, link, join));
                                 }
@@ -164,7 +190,15 @@ impl Room {
         // Pick a public die face of the correct parity from an independent
         // stream. The random order chooser and recorded shuffle are unchanged.
         let opening = self.host_heads.map(|heads| (heads, OsRng.next_u32()));
-        let result = play(&mut game, &mut links, &mut log, cancel, opening, [one, two]);
+        let result = play(
+            &mut game,
+            &mut links,
+            &mut log,
+            cancel,
+            opening,
+            [one, two],
+            self.seconds,
+        );
         if result.is_err() && !log.is_finished() {
             log.abort(if cancel.load(Ordering::Acquire) {
                 "shutdown"
@@ -184,8 +218,10 @@ fn play(
     cancel: &AtomicBool,
     opening: Option<(bool, u32)>,
     players: [String; 2],
+    seconds: u32,
 ) -> Result<(), String> {
     let mut ping = Instant::now();
+    let mut timeout = false;
     loop {
         // Only send each seat its own projection. Try both sends on the last
         // step even if one peer exits while its final frame is in flight.
@@ -193,6 +229,10 @@ fn play(
         let mut actions = [0; 2];
         for (seat, link) in links.iter_mut().enumerate() {
             let mut frame = game.frame(seat);
+            if seconds > 0 {
+                frame.frame.view["seconds"] = seconds.into();
+                frame.frame.view["timed_out"] = timeout.into();
+            }
             if frame.revision == 0 {
                 frame.frame.view["players"] = serde_json::json!([players[seat], players[1 - seat]]);
             }
@@ -207,7 +247,13 @@ fn play(
             return Ok(());
         }
         sent?;
+        let start = Instant::now();
         'next: loop {
+            if seconds > 0 && start.elapsed() >= Duration::from_secs(seconds as u64) {
+                timeout = true;
+                log.apply(game, game.actor(), game.revision(), None)?;
+                break 'next;
+            }
             if cancel.load(Ordering::Acquire) {
                 return Err("房主已离开".into());
             }
@@ -219,6 +265,10 @@ fn play(
             }
             for (seat, link) in links.iter_mut().enumerate() {
                 let (revision, choice) = match link.poll::<Input>(512)? {
+                    Some(Input::Probe(n)) => {
+                        link.send(&Output::Echo(n))?;
+                        continue;
+                    }
                     None | Some(Input::Pong) => continue,
                     Some(Input::Act { revision, index }) => (revision, Some(index)),
                     Some(Input::Concede { revision }) => (revision, None),
