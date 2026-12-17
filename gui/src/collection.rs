@@ -46,10 +46,10 @@ impl EditorPane {
                     let app = desktop.read(cx);
                     // Preview the same copy and deck limits as the + button.
                     if decks::add(app.lib.c, &mut app.draft.clone(), i).is_err() {
-                        return style.border_color(rgb(DANGER)).bg(rgb(LILAC));
+                        return style.border_color(rgb(skin().danger)).bg(rgb(skin().lilac));
                     }
                 }
-                style.border_color(rgb(TEAL)).bg(rgb(MINT))
+                style.border_color(rgb(skin().teal)).bg(rgb(skin().mint))
             })
             .on_drop(cx.listener(move |app, card: &EditorCard, win, cx| {
                 if let Some(cmd) = self.command(card) {
@@ -77,7 +77,7 @@ impl Desktop {
             .h(px(6.))
             .rounded_full()
             .overflow_hidden()
-            .bg(rgb(EDGE));
+            .bg(rgb(skin().edge));
         let mut legend = row().gap(px(13.));
         for (g, count) in GROUPS.into_iter().zip(counts) {
             let color = group_color(g);
@@ -93,7 +93,11 @@ impl Desktop {
                 row()
                     .gap(px(5.))
                     .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
-                    .child(label(format!("{}  {count}", g.name()), 12., SLATE)),
+                    .child(label(
+                        format!("{}  {count}", tr(g.name())),
+                        12.,
+                        skin().slate,
+                    )),
             );
         }
         col()
@@ -103,14 +107,18 @@ impl Desktop {
             .child(legend.child(spacer()).child(bold(
                 format!("{total} / 60"),
                 13.,
-                if total == 60 { TEAL } else { MUTED },
+                if total == 60 {
+                    skin().teal
+                } else {
+                    skin().muted
+                },
             )))
     }
 
     pub(super) fn layout_choice(&self, cx: &mut Cx) -> Div {
         row()
             .p(px(3.))
-            .bg(rgb(BG))
+            .bg(rgb(skin().bg))
             .rounded(px(9.))
             .flex_shrink_0()
             .child(option(cx, "卡面", Cmd::Grid(true), self.grid))
@@ -153,8 +161,8 @@ impl Desktop {
             .flex_shrink_0()
             .gap(px(6.))
             .border_b_1()
-            .border_color(rgb(EDGE))
-            .hover(|s| s.bg(rgb(RAISED)));
+            .border_color(rgb(skin().edge))
+            .hover(|s| s.bg(rgb(skin().raised)));
         let details = match editor {
             Some(pane) => pane.details(i, 90., cx),
             None => hit(cx, Cmd::Detail(i)),
@@ -170,16 +178,16 @@ impl Desktop {
         .child(
             col()
                 .flex_1()
-                .child(bold(&card.name, 14., INK).truncate())
+                .child(bold(&card.name, 14., skin().ink).truncate())
                 .when(edit && !library, |d| {
-                    d.child(label(ix.printing(i), 11., MUTED).truncate())
+                    d.child(label(ix.printing(i), 11., skin().muted).truncate())
                 }),
         )
         .when(library || !edit, |d| {
-            d.child(label(ix.printing(i), 11., MUTED).whitespace_nowrap())
+            d.child(label(ix.printing(i), 11., skin().muted).whitespace_nowrap())
         })
         .child(
-            label(ix.subtype(i), 12., MUTED)
+            label(ix.subtype(i), 12., skin().muted)
                 .whitespace_nowrap()
                 .min_w(px(32.))
                 .text_right(),
@@ -208,7 +216,7 @@ impl Desktop {
                         format!("× {n}")
                     },
                     14.,
-                    INK,
+                    skin().ink,
                 )
                 .w(px(if edit { 22. } else { 44. }))
                 .text_center(),
@@ -238,8 +246,8 @@ impl Desktop {
                     .py(px(46.))
                     .items_center()
                     .gap_2()
-                    .child(bold("还没有卡牌", 16., SLATE))
-                    .child(label("从卡牌库拖入卡牌，或点击 ＋ 添加", 13., MUTED)),
+                    .child(bold("还没有卡牌", 16., skin().slate))
+                    .child(label("从卡牌库拖入卡牌，或点击 ＋ 添加", 13., skin().muted)),
             );
         }
         let ix = &self.lib.index;
@@ -253,7 +261,7 @@ impl Desktop {
                 continue;
             };
             let accent = match order {
-                Arrangement::Set => TEAL,
+                Arrangement::Set => skin().teal,
                 Arrangement::Element if !ix.element(first).is_empty() => element_color(name),
                 _ => group_color(ix.group(first)),
             };
@@ -265,8 +273,12 @@ impl Desktop {
                     .mb(px(3.))
                     .gap(px(8.))
                     .child(div().w(px(3.)).h(px(14.)).rounded_full().bg(rgb(accent)))
-                    .child(bold(name, 13., SLATE))
-                    .child(label(format!("{total} 张"), 12., MUTED)),
+                    .child(bold(name, 13., skin().slate))
+                    .child(label(
+                        ui_format!("{total} 张", "{total} cards"),
+                        12.,
+                        skin().muted,
+                    )),
             );
             if let Some((seat, space)) = area.filter(|_| self.grid) {
                 body = body.child(self.card_grid(&cards, space, Tiles::Deck(seat), cx));
@@ -315,7 +327,7 @@ impl Desktop {
                                 "预设与赛事"
                             },
                             12.,
-                            MUTED,
+                            skin().muted,
                         )
                         .flex_shrink_0()
                         .px(px(9.))
@@ -338,30 +350,39 @@ impl Desktop {
                         .py(px(7.))
                         .px(px(6.))
                         .rounded(px(7.))
-                        .when(active, |d| d.bg(rgb(MINT)))
-                        .hover(|s| s.bg(rgb(RAISED)))
+                        .when(active, |d| d.bg(rgb(skin().mint)))
+                        .hover(|s| s.bg(rgb(skin().raised)))
                         .when_some(front, |row, id| {
                             row.child(self.face(id).thumbnail().id(("cover", id)).card_tip(id, cx))
                         })
                         .child(
-                            bold(d.name.as_str(), 13., if active { TEAL } else { INK })
-                                .whitespace_normal()
-                                .flex_1()
-                                .min_w_0(),
+                            bold(
+                                d.name.as_str(),
+                                13.,
+                                if active { skin().teal } else { skin().ink },
+                            )
+                            .whitespace_normal()
+                            .flex_1()
+                            .min_w_0(),
                         )
                         .when(side.is_some(), |r| {
                             let [a, b, c] = self.lib.index.totals(&d.deck);
                             r.child(label(
-                                format!("宝可梦 {a}   训练家 {b}   能量 {c}"),
+                                ui_format!(
+                                    "宝可梦 {a}   训练家 {b}   能量 {c}",
+                                    "Pokémon {a}   Trainers {b}   Energy {c}"
+                                ),
                                 12.,
-                                MUTED,
+                                skin().muted,
                             ))
                         })
-                        .when(active, |r| r.child(bold("✓", 14., TEAL))),
+                        .when(active, |r| r.child(bold("✓", 14., skin().teal))),
                 );
             }
         }
-        rows.when(!any, |r| r.child(label("没有匹配的卡组", 13., MUTED).p_3()))
+        rows.when(!any, |r| {
+            r.child(label("没有匹配的卡组", 13., skin().muted).p_3())
+        })
     }
 
     fn browse_cards(&self, area: f32, cx: &mut Cx) -> impl IntoElement {
@@ -397,7 +418,7 @@ impl Desktop {
             }
         }
         if ids.is_empty() {
-            body = body.child(label("没有匹配的卡牌，请更换关键词或分类", 14., MUTED).py_5())
+            body = body.child(label("没有匹配的卡牌，请更换关键词或分类", 14., skin().muted).py_5())
         }
         let mut groups = row().gap(px(5.)).flex_shrink_0().child(option(
             cx,
@@ -440,19 +461,23 @@ impl Desktop {
                         .rounded(px(7.))
                         .w(px(if e == "无色" { 39. } else { 29. }))
                         .h(px(29.))
-                        .bg(rgb(if active { color } else { BG }))
-                        .hover(|s| s.bg(rgb(RAISED)))
-                        .child(bold(e, 12., if active { NAV } else { color })),
+                        .bg(rgb(if active { color } else { skin().bg }))
+                        .hover(|s| s.bg(rgb(skin().raised)))
+                        .child(bold(e, 12., if active { skin().nav } else { color })),
                 );
             }
         }
         let footer = row()
             .flex_shrink_0()
             .gap(px(8.))
-            .child(label(format!("{} 个印刷版本", ids.len()), 12., MUTED))
+            .child(label(
+                ui_format!("{} 个印刷版本", "{} prints", ids.len()),
+                12.,
+                skin().muted,
+            ))
             .child(spacer())
             .child(button(cx, "上一页", Cmd::Browse(n.saturating_sub(1)), Tone::Plain).id("prev"))
-            .child(label(format!("{} / {pages}", n + 1), 12., SLATE))
+            .child(label(format!("{} / {pages}", n + 1), 12., skin().slate))
             .child(
                 button(
                     cx,
@@ -471,8 +496,8 @@ impl Desktop {
             .child(
                 row()
                     .flex_shrink_0()
-                    .child(bold("卡牌库", 17., INK))
-                    .child(label("拖到右侧添加", 12., MUTED).ml(px(10.)))
+                    .child(bold("卡牌库", 17., skin().ink))
+                    .child(label("拖到右侧添加", 12., skin().muted).ml(px(10.)))
                     .child(spacer())
                     .child(self.layout_choice(cx)),
             )
@@ -494,7 +519,7 @@ impl Desktop {
                     .p(px(14.))
                     .gap(px(12.))
                     .flex_shrink_0()
-                    .child(bold("我的卡组", 17., INK))
+                    .child(bold("我的卡组", 17., skin().ink))
                     .child(button(
                         cx,
                         "＋  新建卡组",
@@ -512,7 +537,7 @@ impl Desktop {
             .gap(px(8.))
             .flex_shrink_0()
             .border_t_1()
-            .border_color(rgb(EDGE));
+            .border_color(rgb(skin().edge));
         if !dirty && self.draft_base.is_some() {
             let actions = if self.mode == Mode::Pair {
                 row().child(button(cx, "设为联机卡组", Cmd::UseDraft(0), Tone::Selected).flex_1())
@@ -525,12 +550,16 @@ impl Desktop {
             footer = footer.child(actions);
         } else {
             footer = footer.child(label(
-                valid.as_ref().err().map_or("符合标准赛制", String::as_str),
+                i18n::event(valid.as_ref().err().map_or("符合标准赛制", String::as_str)),
                 13.,
-                if valid.is_ok() { TEAL } else { MUTED },
+                if valid.is_ok() {
+                    skin().teal
+                } else {
+                    skin().muted
+                },
             ));
         }
-        let mut arrangement = row().gap(px(6.)).child(label("分组", 12., MUTED));
+        let mut arrangement = row().gap(px(6.)).child(label("分组", 12., skin().muted));
         for (key, title) in [
             (Arrangement::Category, "类别"),
             (Arrangement::Element, "属性"),
@@ -549,14 +578,16 @@ impl Desktop {
                     .p(px(15.))
                     .gap(px(11.))
                     .border_b_1()
-                    .border_color(rgb(EDGE))
+                    .border_color(rgb(skin().edge))
                     .flex_shrink_0()
                     .child(
                         row()
-                            .child(bold("当前卡组", 17., INK))
-                            .child(label("拖回卡牌库移除", 12., MUTED).ml(px(10.)))
+                            .child(bold("当前卡组", 17., skin().ink))
+                            .child(label("拖回卡牌库移除", 12., skin().muted).ml(px(10.)))
                             .child(spacer())
-                            .when(dirty, |d| d.child(label("未保存", 12., MUTED).mr_2()))
+                            .when(dirty, |d| {
+                                d.child(label("未保存", 12., skin().muted).mr_2())
+                            })
                             .child(button(cx, "保存", Cmd::Save, Tone::Primary)),
                     )
                     .child(input(&self.name).disabled(self.modal.is_some()))
@@ -606,9 +637,25 @@ impl Desktop {
             640.
         };
         let (title, body, large) = match modal {
+            Modal::Preferences => (
+                "设置".to_owned(),
+                self.preferences(cx).into_any_element(),
+                false,
+            ),
+            Modal::Toss {
+                heads,
+                called,
+                winner,
+                start,
+            } => return self.toss_screen(*heads, *called, *winner, *start, win, cx),
+            Modal::Opening => (
+                "开局判定".to_owned(),
+                self.opening_choice(cx).into_any_element(),
+                false,
+            ),
             Modal::Result(start) => return self.result_screen(*start, win, cx),
             Modal::ArtMods(tab) => (
-                "卡图 Mod".to_owned(),
+                "Mod 管理器".to_owned(),
                 self.art_picker(*tab, cx).into_any_element(),
                 true,
             ),
@@ -618,12 +665,20 @@ impl Desktop {
                 false,
             ),
             Modal::Prints(side, from) => (
-                format!("选择卡图  ·  {}", self.lib.c.cards[*from].name),
+                ui_format!(
+                    "选择卡图  ·  {}",
+                    "Prints  ·  {}",
+                    self.lib.c.cards[*from].name
+                ),
                 self.print_picker(*side, *from, cx).into_any_element(),
                 true,
             ),
             Modal::Settings(side) => (
-                format!("{} · 选择策略", side_name(self.mode.human(), *side)),
+                ui_format!(
+                    "{} · 选择策略",
+                    "{} · AI policy",
+                    tr(side_name(self.mode.human(), *side))
+                ),
                 self.strategies(*side, cx).into_any_element(),
                 false,
             ),
@@ -633,7 +688,7 @@ impl Desktop {
                 (
                     format!(
                         "{}  ·  {}",
-                        side_name(self.mode.human(), *side),
+                        tr(side_name(self.mode.human(), *side)),
                         self.lib.entries[id].name
                     ),
                     col()
@@ -658,7 +713,11 @@ impl Desktop {
                 )
             }
             Modal::Pick(side) => (
-                format!("选择卡组  ·  {}", side_name(self.mode.human(), *side)),
+                ui_format!(
+                    "选择卡组  ·  {}",
+                    "Choose deck  ·  {}",
+                    tr(side_name(self.mode.human(), *side))
+                ),
                 col()
                     .flex_1()
                     .child(div().px_5().pb_2().child(input(&self.picker_filter)))
@@ -672,12 +731,13 @@ impl Desktop {
             Modal::Cards(name, groups) => {
                 let mut items = scroll("visible-cards").px_5().pb_4();
                 if groups.is_empty() {
-                    items = items.child(label("这里还没有卡牌", 14., MUTED));
+                    items = items.child(label("这里还没有卡牌", 14., skin().muted));
                 }
                 for (index, (heading, cards)) in groups.iter().enumerate() {
                     let mut section = col().id(("section", index)).flex_shrink_0();
                     if !heading.is_empty() {
-                        section = section.child(bold(heading, 13., TEAL).py_2());
+                        section =
+                            section.child(bold(i18n::event(heading), 13., skin().teal).py_2());
                     }
                     let numbered = cards
                         .iter()
@@ -688,7 +748,7 @@ impl Desktop {
                         section.child(self.card_grid(&numbered, zone_width - 46., Tiles::Zone, cx));
                     items = items.child(section);
                 }
-                (name.clone(), items.into_any_element(), true)
+                (i18n::event(name), items.into_any_element(), true)
             }
             Modal::Drop { frame, actions } => (
                 "选择操作".to_string(),
@@ -731,8 +791,9 @@ impl Desktop {
                         "确认认输",
                     ),
                     Confirmation::Replace(index) => {
-                        target = format!(
+                        target = ui_format!(
                             "保存后将替换自定义卡组「{}」。",
+                            "Saving will replace the custom deck “{}”.",
                             self.lib.entries[*index].name
                         );
                         ("覆盖同名卡组？", target.as_str(), "确认覆盖")
@@ -744,7 +805,7 @@ impl Desktop {
                         .px_6()
                         .pb_5()
                         .gap_5()
-                        .child(label(detail, 14., SLATE).whitespace_normal())
+                        .child(label(detail, 14., skin().slate).whitespace_normal())
                         .child(
                             row()
                                 .justify_end()
@@ -769,15 +830,21 @@ impl Desktop {
                 panel()
                     .id("modal")
                     .shadow_lg()
-                    .w(px(if matches!(modal, Modal::Pairing) {
-                        548.
-                    } else if is_zone {
-                        zone_width
-                    } else if large {
-                        555.
-                    } else {
-                        418.
-                    }))
+                    .w(px(
+                        if matches!(modal, Modal::Opening | Modal::Preferences) {
+                            500.
+                        } else if matches!(modal, Modal::ArtMods(_)) {
+                            626.
+                        } else if matches!(modal, Modal::Pairing) {
+                            548.
+                        } else if is_zone {
+                            zone_width
+                        } else if large {
+                            555.
+                        } else {
+                            418.
+                        },
+                    ))
                     .when(large, |d| {
                         d.h(px((f32::from(win.viewport_size().height) - 90.).min(height)))
                     })
@@ -787,7 +854,7 @@ impl Desktop {
                             .py_4()
                             .gap_2()
                             .flex_shrink_0()
-                            .child(bold(title, 18., INK).truncate().flex_1())
+                            .child(bold(title, 18., skin().ink).truncate().flex_1())
                             .child(button(
                                 cx,
                                 if matches!(modal, Modal::Pairing) {
