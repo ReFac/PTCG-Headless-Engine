@@ -267,7 +267,19 @@ fn facets(seat: usize) -> impl IntoElement {
     .size_full()
 }
 
-pub(super) fn back(width: f32, seat: usize) -> Div {
+pub(crate) fn card_back(width: f32, seat: usize, photo: Option<art_mod::Photo>) -> Div {
+    // Only the selected sleeve and seat are inputs. Never use a hidden card ID.
+    let native = original_back(width, seat);
+    let Some(photo) = photo else {
+        return native;
+    };
+    let radius = (width * 0.055).clamp(2., 10.);
+    card_box(width)
+        .rounded(px(radius))
+        .child(photo.or(native, gpui::ObjectFit::Cover, radius))
+}
+
+fn original_back(width: f32, seat: usize) -> Div {
     let (light, shadow) = if seat == 0 {
         (0x126299, 0x0d244c)
     } else {
@@ -289,16 +301,16 @@ pub(super) fn back(width: f32, seat: usize) -> Div {
         )
 }
 
-struct InPlay<'a> {
-    unit: &'a Value,
+pub(crate) struct InPlay<'a> {
+    pub(crate) unit: &'a Value,
     seat: usize,
     slot: usize,
-    id: usize,
-    hp: usize,
-    remaining: usize,
+    pub(crate) id: usize,
+    pub(crate) hp: usize,
+    pub(crate) remaining: usize,
 }
 impl<'a> InPlay<'a> {
-    fn at(v: &'a Value, seat: usize, slot: usize) -> Option<Self> {
+    pub(crate) fn at(v: &'a Value, seat: usize, slot: usize) -> Option<Self> {
         let unit = &v["boards"][seat]["field"][slot];
         let id = list(&unit["stack"]).last()?.as_u64()? as usize;
         let hp = num(&v["max_hp"][seat][slot]);
@@ -311,7 +323,7 @@ impl<'a> InPlay<'a> {
             remaining: hp.saturating_sub(num(&unit["damage"])),
         })
     }
-    fn condition(&self) -> String {
+    pub(crate) fn condition(&self) -> String {
         let status = &self.unit["status"];
         let mut conditions = vec![];
         if status["poisoned"] == true {
@@ -334,7 +346,14 @@ impl<'a> InPlay<'a> {
     fn attached(&self) -> Cmd {
         Cmd::Zone(Zone::Unit(self.seat, self.slot))
     }
-    fn health(&self) -> Div {
+    pub(crate) fn equipment(&self) -> (Vec<usize>, Vec<usize>) {
+        let mut tools = ids(&self.unit["extra_tools"]);
+        if let Some(id) = self.unit["tool"].as_u64() {
+            tools.insert(0, id as usize);
+        }
+        (ids(&self.unit["energy"]), tools)
+    }
+    pub(crate) fn health(&self) -> Div {
         let portion = (self.remaining as f32 / self.hp.max(1) as f32).min(1.);
         let fill = if portion <= 0.25 {
             shade(0xff5435, 0xff9267, 90.)
@@ -420,12 +439,13 @@ impl Desktop {
                         .child(face.portrait((w * 0.46).min(24.)).flex_1())
                         .child(bold(format!("#{}", slot + 1), 10., CARD_TEXT).text_center())
                 } else {
-                    back(w, seat)
+                    self.back(w, seat)
                 };
                 let node = div()
                     .id(("prize", slot))
-                    .when(face_up.is_some(), |d| {
-                        d.cursor_pointer()
+                    .when_some(face_up.filter(|_| slot < n), |d, id| {
+                        d.card_tip(id, cx)
+                            .cursor_pointer()
                             .hover(|h| h.opacity(0.78))
                             .on_click(cx.listener(move |app, _, win, cx| {
                                 app.dispatch(Cmd::Zone(Zone::Prizes(seat)), win, cx)
@@ -483,7 +503,7 @@ impl Desktop {
                         .absolute()
                         .top(px(offset))
                         .left(px(offset))
-                        .child(back(w, seat)),
+                        .child(self.back(w, seat)),
                 );
             }
         } else {
@@ -529,6 +549,16 @@ impl Desktop {
             (deck, trash)
         };
         let discard = hit(cx, Cmd::Zone(Zone::Discard(seat)))
+            .id((
+                "discard",
+                discard
+                    .last()
+                    .and_then(Value::as_u64)
+                    .map_or(0, |id| id as usize + 1),
+            ))
+            .when_some(discard.last().and_then(Value::as_u64), |d, id| {
+                d.card_tip(id as usize, cx)
+            })
             .hover(|s| s.opacity(0.8))
             .child(trash);
         let area = col()
@@ -639,6 +669,7 @@ impl Desktop {
         };
         let energy = ids(&u.unit["energy"]);
         let mut attachments = hit(cx, u.attached())
+            .unit_tip(u.seat, u.slot, cx)
             .flex()
             .gap(px(3.))
             .items_center()
@@ -708,6 +739,7 @@ impl Desktop {
         if let Some(u) = &active {
             let card = hit(cx, Cmd::Detail(u.id))
                 .id(("active", seat))
+                .unit_tip(seat, u.slot, cx)
                 .hover(|s| s.opacity(0.82))
                 .child(s.pose(
                     motion::Zone::Active(seat),
@@ -830,7 +862,10 @@ impl Desktop {
             .w_full()
             .flex_shrink_0();
         for i in 0..field.places {
-            let mut place = col().id(("bench", i)).relative().flex_shrink_0();
+            let mut place = col()
+                .id(("bench", field.start + i))
+                .relative()
+                .flex_shrink_0();
             if let Some(unit) = InPlay::at(v, seat, field.start + i) {
                 let card = s.pose(
                     motion::Zone::Bench(seat, i),
@@ -838,6 +873,7 @@ impl Desktop {
                     width,
                 );
                 place = place
+                    .unit_tip(seat, unit.slot, cx)
                     .child(s.target(card, Target::Unit(seat, unit.slot), cx))
                     .child(
                         bold((i + 1).to_string(), 10., NIGHT)
@@ -881,7 +917,7 @@ impl Desktop {
             for j in 0..shown {
                 let dy = (j as f32 - (shown - 1) as f32 * 0.5).abs() * 1.15;
                 backs = backs.child(
-                    back(w, seat)
+                    self.back(w, seat)
                         .absolute()
                         .left(px(j as f32 * pitch))
                         .top(px(dy)),
@@ -989,7 +1025,8 @@ impl Desktop {
             };
             let card = s.pose(zone, card, card_width);
             let card = hit(cx, Cmd::Detail(id))
-                .id(("venue", slot))
+                .id(("venue", id))
+                .card_tip(id, cx)
                 .hover(|d| d.opacity(0.85))
                 .child(card);
             strip = strip.child(s.draggable(card, Source::Stadium, Some(id), card_width, cx));
@@ -1121,6 +1158,27 @@ mod tests {
         assert!(!Field::awaiting_promotion(&board, &json!({"winner":1})));
         let empty = json!({"needs_promotion": true, "field": []});
         assert!(!Field::awaiting_promotion(&empty, &Value::Null));
+    }
+
+    #[test]
+    fn preview_uses_the_exact_stack_and_all_public_equipment() {
+        let view = json!({
+            "boards": [{"field": [
+                {"stack":[1,9], "energy":[6,6,8], "tool":0, "extra_tools":[12,14],
+                 "damage":50, "status":{"poisoned":true,"special":"Confused"}},
+                {"stack":[9], "energy":[], "tool":null, "damage":300}
+            ]}, {"field":[]}],
+            "max_hp": [[210,190], []]
+        });
+        let a = InPlay::at(&view, 0, 0).unwrap();
+        let b = InPlay::at(&view, 0, 1).unwrap();
+        assert_eq!(a.id, b.id);
+        assert_eq!((a.remaining, a.hp, b.remaining), (160, 210, 0));
+        assert_eq!(a.equipment(), (vec![6, 6, 8], vec![0, 12, 14]));
+        assert_eq!(b.equipment(), (vec![], vec![]));
+        assert_eq!(a.condition(), "中毒 · 混乱");
+        assert!(InPlay::at(&view, 1, 0).is_none());
+        assert!(InPlay::at(&json!({"hand":[9]}), 0, 0).is_none());
     }
 
     #[test]
