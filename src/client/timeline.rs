@@ -23,6 +23,10 @@ pub struct History {
     routes: Vec<Route>,
     frames: Vec<Frame>,
     cursor: usize,
+    // Each player may select several prize positions before the simultaneous
+    // award. These *local* masks never enter the wire format or a bot input.
+    pending_prizes: [u16; 2],
+    claims: Vec<[u16; 2]>,
 }
 
 impl History {
@@ -35,6 +39,8 @@ impl History {
             routes,
             frames: vec![frame],
             cursor: 0,
+            pending_prizes: [0; 2],
+            claims: vec![[0; 2]],
         }
     }
 
@@ -57,9 +63,40 @@ impl History {
         if self.live() {
             self.cursor += 1;
         }
+        let before = &self.frames.last().unwrap().view;
+        let actor = num(&before["actor"]);
+        if let Some(i) = selected {
+            let slot = self
+                .routes
+                .iter()
+                .find_map(|r| match r.source {
+                    Source::Prize(slot) if r.action == i => Some(slot),
+                    _ => None,
+                })
+                .or_else(|| {
+                    before["pending"].get("Claim")?;
+                    before["actions"][i]["index"].as_u64().map(|n| n as usize)
+                });
+            if let Some(slot) = slot.filter(|&j| j < 16 && actor < 2) {
+                self.pending_prizes[actor] |= 1 << slot;
+            }
+        }
+        let taken = std::array::from_fn(|seat| {
+            if num(&before["boards"][seat]["prize_count"])
+                > num(&frame.view["boards"][seat]["prize_count"])
+            {
+                std::mem::take(&mut self.pending_prizes[seat])
+            } else {
+                0
+            }
+        });
+        self.claims.push(taken);
         self.frames.last_mut().unwrap().selected = selected;
         self.frames.push(frame);
         self.routes = routes;
+    }
+    pub fn claimed_slots(&self) -> [u16; 2] {
+        self.claims[self.cursor]
     }
     pub fn live(&self) -> bool {
         self.cursor == self.latest()
@@ -109,6 +146,7 @@ impl History {
 pub struct Timeline<'a> {
     game: Battle<'a>,
     history: History,
+    other: Vec<Frame>,
 }
 
 impl std::ops::Deref for Timeline<'_> {
@@ -121,10 +159,41 @@ impl std::ops::Deref for Timeline<'_> {
 impl<'a> Timeline<'a> {
     pub fn open(game: Battle<'a>) -> Self {
         let (frame, routes) = Self::snapshot(&game, vec![]);
+        let other = Self::other_snapshot(&game).into_iter().collect();
         Self {
             game,
             history: History::new(frame, routes),
+            other,
         }
+    }
+
+    /// Only bot-vs-bot games can opt in. Each side is observed at step time,
+    /// so changing the viewer during review never replays policy decisions.
+    pub fn spectate(mut game: Battle<'a>) -> Self {
+        game.enable_spectator();
+        Self::open(game)
+    }
+
+    fn other_snapshot(game: &Battle<'_>) -> Option<Frame> {
+        Some(Frame {
+            view: game.other_view()?,
+            labels: vec![],
+            selected: None,
+            cues: vec![],
+        })
+    }
+
+    pub fn view_at(&self, index: usize, seat: Option<usize>) -> Option<&Frame> {
+        let frame = self.history.frames.get(index)?;
+        if let Some(seat) = seat {
+            if num(&frame.view["viewer"]) != seat {
+                return self
+                    .other
+                    .get(index)
+                    .filter(|f| num(&f.view["viewer"]) == seat);
+            }
+        }
+        Some(frame)
     }
 
     fn snapshot(game: &Battle<'_>, cues: Vec<Cue>) -> (Frame, Vec<Route>) {
@@ -160,6 +229,9 @@ impl<'a> Timeline<'a> {
             let mut cues = vec![];
             let selected = self.game.step_traced(choice, Some(&mut cues))?;
             let (frame, routes) = Self::snapshot(&self.game, cues);
+            if let Some(other) = Self::other_snapshot(&self.game) {
+                self.other.push(other);
+            }
             self.history.append(selected, frame, routes);
         }
         Ok(())
