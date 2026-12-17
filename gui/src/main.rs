@@ -13,6 +13,7 @@ mod art_mod;
 mod audio;
 mod i18n;
 mod manager;
+mod music;
 mod preferences;
 use audio::{Audio, Sound};
 use i18n::tr;
@@ -65,7 +66,7 @@ impl Mode {
     fn label(self) -> &'static str {
         match self {
             Self::Human => "Player VS Computer",
-            Self::Watch => "Computer vs Computer",
+            Self::Watch => "Computer VS Computer",
             Self::Pair => "Player VS Player",
         }
     }
@@ -106,6 +107,7 @@ fn save_intent(existing: Option<usize>, confirmed: Option<usize>) -> Result<Save
 #[derive(Clone, Debug)]
 enum Modal {
     Preferences,
+    Gallery(usize),
     Opening,
     Toss {
         heads: bool,
@@ -157,6 +159,8 @@ enum Cmd {
     Preview(usize),
     Settings(usize),
     Choose(usize, usize),
+    Blind(usize),
+    Rematch,
     SelectPolicy(usize, usize),
     Seed,
     Start,
@@ -196,7 +200,7 @@ fn catalog(region: &str) -> Result<&'static Catalog, String> {
 
 type Library = decks::Library<'static>;
 fn open_library(root: &std::path::Path, region: &'static str) -> Result<Library, String> {
-    Library::open(root, region, catalog(region)?)
+    Library::desktop(root, region, catalog(region)?)
 }
 
 struct Desktop {
@@ -211,10 +215,15 @@ struct Desktop {
     frame_pacer: preferences::FramePacer,
     original_lib: Option<Library>,
     audio: Audio,
+    songs: Vec<String>,
     page: Page,
     modal: Option<Modal>,
     mode: Mode,
+    pair_address: Entity<InputState>,
     pair_code: Entity<InputState>,
+    lan: pair::Lobby,
+    blind: [bool; 2],
+    meter: preferences::Meter,
     connection: Option<pair::Connection>,
     wide_mat: bool,
     motion_enabled: bool,
@@ -268,7 +277,7 @@ impl Desktop {
             }
         })
         .detach();
-        let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder(tr("粘贴好友的配对码")));
+        let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder(tr("输入 6 位 PIN")));
         cx.subscribe_in(&pair_code, win, |app, _, e: &InputEvent, win, cx| {
             if matches!(e, InputEvent::PressEnter { .. }) && app.modal.is_none() {
                 app.dispatch(Cmd::Pair(pair::Command::Join), win, cx);
@@ -303,6 +312,10 @@ impl Desktop {
             modal: None,
             mode: Mode::Human,
             pair_code,
+            pair_address: cx.new(|cx| InputState::new(win, cx).placeholder(tr("房主 IP:端口"))),
+            lan: Default::default(),
+            blind: [false; 2],
+            meter: Default::default(),
             nickname,
             card_query,
             original_lib: None,
@@ -313,6 +326,7 @@ impl Desktop {
             wide_mat: false,
             motion_enabled: prefs.motion && !cx.reduce_motion(),
             audio: Audio::open(&prefs),
+            songs: Vec::new(),
             prefs,
             policy: [0, 0],
             seed,
@@ -341,6 +355,31 @@ impl Desktop {
             timer: 0,
         }
     }
+    fn player(&self) -> &str {
+        if self.prefs.nickname.is_empty() {
+            "Player"
+        } else {
+            &self.prefs.nickname
+        }
+    }
+    fn deck_label(&self, side: usize) -> String {
+        if self.blind[side] {
+            tr("随机卡组").into()
+        } else {
+            self.lib.entries[self.lib.selected[side]].name.clone()
+        }
+    }
+    fn deal(&self, side: usize) -> Result<&Deck, String> {
+        use rand::seq::IteratorRandom;
+        if !self.blind[side] {
+            return Ok(&self.lib.lineups[side]);
+        }
+        self.lib
+            .tournament_pool()
+            .choose(&mut rand::thread_rng())
+            .map(|entry| &entry.deck)
+            .ok_or_else(|| tr("没有可用的赛事卡组").into())
+    }
     fn dirty(&self, cx: &Cx) -> bool {
         self.name.read(cx).value().as_ref() != self.draft_title
             || self.draft_base.map_or(!self.draft.is_empty(), |i| {
@@ -351,6 +390,12 @@ impl Desktop {
         let source = match what {
             Switch::Region(lang) => {
                 self.lib = open_library(&self.root, lang)?;
+                self.lan = Default::default();
+                self.blind = [false; 2];
+                self.managers.set = None;
+                self.managers.cards_page = 0;
+                set_text(&self.pair_address, "", win, cx);
+                set_text(&self.pair_code, "", win, cx);
                 self.reload_art(win, cx);
                 self.spreads = Default::default();
                 self.group = None;
@@ -465,6 +510,10 @@ impl Desktop {
                 self.modal = None;
                 self.pair_command(pair::Command::Host(heads), win, cx)?;
             }
+            Cmd::Rematch => {
+                set_text(&self.seed, "", win, cx);
+                return self.execute(Cmd::Start, win, cx);
+            }
             Cmd::Start if self.mode.human() => {
                 self.modal = Some(Modal::Opening);
                 self.stop_timer()
@@ -516,7 +565,12 @@ impl Desktop {
                 set_text(&self.picker_filter, "", win, cx);
                 self.modal = Some(Modal::Pick(side))
             }
+            Cmd::Blind(side) => {
+                self.blind[side] = true;
+                self.modal = None
+            }
             Cmd::Choose(side, id) => {
+                self.blind[side] = false;
                 self.lib.choose(side, id)?;
                 self.modal = None
             }
@@ -555,6 +609,7 @@ impl Desktop {
                 }
                 let i = self.draft_base.ok_or("请先保存当前卡组")?;
                 self.lib.choose(side, i)?;
+                self.blind[side] = false;
                 self.page = Page::Setup;
             }
             Cmd::Prints(side, i) => self.modal = Some(Modal::Prints(side, i)),
@@ -577,6 +632,7 @@ impl Desktop {
                         self.connection = None;
                         None
                     }
+                    Some(Modal::Gallery(_)) => Some(Modal::Preferences),
                     Some(Modal::Detail(_, Some(parent), _)) => Some(*parent),
                     Some(Modal::Prints(Some(side), _)) => Some(Modal::Preview(side)),
                     _ => None,
@@ -615,6 +671,10 @@ impl Desktop {
 impl Render for Desktop {
     fn render(&mut self, win: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.audio.release_failed_device();
+        if self.prefs.stats {
+            self.meter.sample();
+            self.frame_pacer.request(self.prefs.fps, win, cx);
+        }
         if let Some(session) = &mut self.session {
             if session.tick() {
                 self.frame_pacer.request(self.prefs.fps, win, cx);
