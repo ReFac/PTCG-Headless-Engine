@@ -33,6 +33,7 @@ pub(super) fn hand_lift(j: usize, count: usize) -> f32 {
 
 pub(super) struct Layout {
     pub(super) hand: f32,
+    pub(super) bottom: usize,
     pub(super) sidebar: f32,
     height: f32,
     rail: f32,
@@ -68,6 +69,7 @@ impl Layout {
             .min(144.);
         let bench = ((side - ROW_GAP - active / CARD_RATIO) * CARD_RATIO).min(112.);
         Self {
+            bottom: 0,
             sidebar,
             hand,
             height,
@@ -112,7 +114,7 @@ fn shade(a: u32, b: u32, angle: f32) -> Background {
     )
 }
 fn accent(seat: usize) -> u32 {
-    if seat == 0 { 0x41dffa } else { 0xff697e }
+    colors(seat).0
 }
 
 fn tint(seat: usize, alpha: u32) -> gpui::Rgba {
@@ -127,7 +129,8 @@ fn paint(win: &mut Window, path: PathBuilder, color: impl Into<Background>) {
 
 // The court markings follow the two live card rows, including on a resized
 // board. This canvas sits behind the interactive zones and carries no hitboxes.
-fn court(m: &Layout) -> impl IntoElement + use<> {
+fn court(m: &Layout, grid_visible: bool) -> impl IntoElement + use<> {
+    let bottom = m.bottom;
     let rail = m.rail;
     let radius = m.active * 1.33;
     canvas(
@@ -152,7 +155,9 @@ fn court(m: &Layout) -> impl IntoElement + use<> {
                     grid.line_to(pos(x + pitch * 0.5, y + size * 0.5));
                 }
             }
-            paint(win, grid, rgba(0x99c8ff12));
+            if grid_visible {
+                paint(win, grid, rgba(0x99c8ff12));
+            }
 
             for (seat, side) in [(0, 1.), (1, -1.)] {
                 let mut tracks = PathBuilder::stroke(px(1.2));
@@ -202,6 +207,7 @@ fn court(m: &Layout) -> impl IntoElement + use<> {
                         polar(radius, deg + 20.),
                     );
                 }
+                let seat = seat ^ bottom;
                 paint(win, tracks, tint(seat, 0x58));
                 paint(win, markers, tint(seat, 0x9c));
                 paint(win, lights, tint(seat, 0xdd));
@@ -338,7 +344,11 @@ impl<'a> InPlay<'a> {
             "Confused" => conditions.push("混乱"),
             _ => {}
         }
-        conditions.join(" · ")
+        conditions
+            .into_iter()
+            .map(tr)
+            .collect::<Vec<_>>()
+            .join(" · ")
     }
     fn tools(&self) -> usize {
         usize::from(self.unit["tool"].is_number()) + list(&self.unit["extra_tools"]).len()
@@ -358,7 +368,7 @@ impl<'a> InPlay<'a> {
         let fill = if portion <= 0.25 {
             shade(0xff5435, 0xff9267, 90.)
         } else if portion <= 0.5 {
-            shade(0xff982d, GOLD, 90.)
+            shade(0xff982d, skin().gold, 90.)
         } else {
             shade(0x2ce0a8, 0xa3f9a6, 90.)
         };
@@ -568,7 +578,7 @@ impl Desktop {
             .items_center()
             .justify_center()
             .gap(px(PILE_GAP));
-        if seat == 0 {
+        if seat == m.bottom {
             area.child(deck).child(discard)
         } else {
             area.child(discard).child(deck)
@@ -616,14 +626,14 @@ impl Desktop {
             .when(acting, |d| {
                 if m.flank() - m.stadium_width() >= 190. {
                     d.child(
-                        bold("行动中", 10., GOLD)
+                        bold("行动中", 10., skin().gold)
                             .px(px(4.))
                             .rounded(px(4.))
                             .bg(rgba(0xffc74720))
                             .whitespace_nowrap(),
                     )
                 } else {
-                    d.child(div().size(px(7.)).rounded_full().bg(rgb(GOLD)))
+                    d.child(div().size(px(7.)).rounded_full().bg(rgb(skin().gold)))
                 }
             });
         col()
@@ -640,7 +650,7 @@ impl Desktop {
                     .px(px(9.))
                     .py(px(6.))
                     .border_l_2()
-                    .border_color(if acting { rgb(GOLD) } else { rgb(tone) })
+                    .border_color(if acting { rgb(skin().gold) } else { rgb(tone) })
                     .bg(linear_gradient(
                         90.,
                         linear_color_stop(rgba(0x071633eb), 0.),
@@ -679,7 +689,11 @@ impl Desktop {
             .py(px(3.))
             .bg(rgba(0xffffff14))
             .hover(|h| h.bg(rgba(0xffffff27)))
-            .child(bold(format!("能量 {}", energy.len()), 11., WHITE));
+            .child(bold(
+                ui_format!("能量 {}", "Energy {}", energy.len()),
+                11.,
+                WHITE,
+            ));
         let limit = if m.flank() > 235. { 4 } else { 2 };
         for &i in energy.iter().take(limit) {
             let ix = &self.lib.index;
@@ -693,8 +707,14 @@ impl Desktop {
         if energy.len() > limit {
             attachments = attachments.child(label("…", 10., SUBTLE))
         }
-        attachments = attachments
-            .child(label(format!("  道具 {}  ›", u.tools()), 11., WHITE).whitespace_nowrap());
+        attachments = attachments.child(
+            label(
+                ui_format!("  道具 {}  ›", "  Tool {}  ›", u.tools()),
+                11.,
+                WHITE,
+            )
+            .whitespace_nowrap(),
+        );
         let max_info_width = (m.flank() - 24.).min(242.);
         let info = col()
             .w(px(max_info_width))
@@ -702,7 +722,7 @@ impl Desktop {
             .rounded(px(8.))
             .px(px(9.))
             .py(px(if m.active < 80. { 3. } else { 7. }))
-            .bg(rgba(0x071633d4))
+            .bg(rgba((skin().nav << 8) | 0xd4))
             .child(
                 row()
                     .justify_between()
@@ -830,9 +850,9 @@ impl Desktop {
             .hover(|d| d.bg(rgb(WHITE)))
             .child(bold(
                 if width > 73. {
-                    format!("能量 {energy}")
+                    ui_format!("能量 {energy}", "E {energy}")
                 } else {
-                    format!("能{energy}")
+                    ui_format!("能{energy}", "E{energy}")
                 },
                 10.,
                 0x304266,
@@ -932,8 +952,12 @@ impl Desktop {
                     .gap(px(BACK_GAP))
                     .child(backs)
                     .child(
-                        label(format!("0{} 手牌  × {n}", seat + 1), 11., SUBTLE)
-                            .line_height(px(BACK_CAPTION)),
+                        label(
+                            ui_format!("0{} 手牌  × {n}", "0{} hand  × {n}", seat + 1),
+                            11.,
+                            SUBTLE,
+                        )
+                        .line_height(px(BACK_CAPTION)),
                     ),
             );
         }
@@ -960,7 +984,7 @@ impl Desktop {
             .w_full()
             .h(px(m.side))
             .flex_shrink_0();
-        if seat == 0 {
+        if seat == m.bottom {
             row_.child(prizes)
                 .child(rail())
                 .child(middle.child(active).child(bench))
@@ -1043,7 +1067,7 @@ impl Desktop {
 
     pub(super) fn mat(&self, s: &Session, m: &Layout, cx: &mut Cx) -> Div {
         let center = row().flex_shrink_0().justify_center().h(px(DIVIDER)).child(
-            bold("VS", 12., GOLD)
+            bold("VS", 12., skin().gold)
                 .font_weight(gpui::FontWeight::EXTRA_BOLD)
                 .text_center()
                 .rounded(px(5.))
@@ -1052,6 +1076,8 @@ impl Desktop {
                 .border_1()
                 .border_color(rgba(0xc5d9ff78)),
         );
+        let scene = self.art.playmat();
+        let grid_visible = scene.is_none();
         col()
             .relative()
             .rounded(px(14.))
@@ -1061,10 +1087,11 @@ impl Desktop {
             .h(px(m.height))
             .py(px(MAT_INSET))
             .bg(shade(0x3e203c, 0x093c66, 180.))
-            .child(court(m))
-            .child(self.half(s, 1, m, cx))
+            .children(scene)
+            .child(court(m, grid_visible))
+            .child(self.half(s, 1 - m.bottom, m, cx))
             .child(center)
-            .child(self.half(s, 0, m, cx))
+            .child(self.half(s, m.bottom, m, cx))
             .child(self.stadium(s, m, cx))
             .when(s.accepts(Target::Play), |mat| {
                 let w = (m.middle - 2. * m.stadium_width() - 32.).min(310.);
