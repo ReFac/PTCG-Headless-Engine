@@ -224,9 +224,11 @@ pub(super) fn lookup(zh: &str) -> &str {
             "Use hex colors for panel and teal in theme.json. Save and refresh."
         }
         "打开目录" => "Open folder",
-        "牌库、暗手牌和背面朝上的奖赏卡共用一个卡背。" => {
-            "One sleeve covers decks, hidden hands and face-down Prize cards."
+        "先选上方席位，再选卡背。双方的卡背只在本机生效。" => {
+            "Choose a seat and then its sleeve. Both choices are local."
         }
+        "保存本局" => "Save match",
+        "本局已保存" => "Match saved",
         "英文环境缺图时使用原版卡面。" => {
             "Missing English prints use the default art."
         }
