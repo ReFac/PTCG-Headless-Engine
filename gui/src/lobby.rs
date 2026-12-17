@@ -74,7 +74,7 @@ impl Desktop {
         let playing = self.page == Page::Match;
         let mods = button(
             cx,
-            "卡图 Mod",
+            "Mod 管理器",
             Cmd::ArtMods(ArtTab::Faces),
             if self.art.enabled() {
                 Tone::Selected
@@ -85,11 +85,11 @@ impl Desktop {
         let mut bar = row()
             .h(px(if playing { 52. } else { 68. }))
             .flex_shrink_0()
-            .px(px(25.))
-            .gap(px(12.))
-            .bg(rgb(NAV))
+            .px(px(16.))
+            .gap(px(8.))
+            .bg(rgb(skin().nav))
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(rgb(skin().edge))
             .child(
                 img(svg(include_bytes!("../assets/brand.svg").as_slice()))
                     .w(px(152.))
@@ -99,6 +99,19 @@ impl Desktop {
         if playing {
             bar = bar
                 .child(bold(self.mode.label(), 15., WHITE))
+                .when(self.mode == Mode::Watch, |d| {
+                    d.when_some(self.session.as_ref().and_then(Session::seed), |d, seed| {
+                        d.child(
+                            label(
+                                ui_format!("种子  {seed}", "Seed  {seed}"),
+                                12.,
+                                skin().muted,
+                            )
+                            .truncate()
+                            .max_w(px(112.)),
+                        )
+                    })
+                })
                 .child(spacer())
                 .child(label(
                     if self.lib.region == "en" {
@@ -107,7 +120,7 @@ impl Desktop {
                         "简中标准"
                     },
                     13.,
-                    SLATE,
+                    skin().slate,
                 ))
                 .child(mods)
                 .child(button(
@@ -152,7 +165,7 @@ impl Desktop {
                 ("卡组管理", Page::Editor, Icon::Deck),
             ] {
                 let on = self.page == page;
-                let color = if on { TEAL } else { SLATE };
+                let color = if on { skin().teal } else { skin().slate };
                 bar = bar.child(
                     hit(cx, Cmd::Page(page))
                         .h_full()
@@ -161,22 +174,26 @@ impl Desktop {
                         .px(px(18.))
                         .gap(px(9.))
                         .border_b_2()
-                        .border_color(if on { rgb(TEAL) } else { rgb(NAV) })
+                        .border_color(if on {
+                            rgb(skin().teal)
+                        } else {
+                            rgb(skin().nav)
+                        })
                         .when(on, |d| {
                             d.bg(linear_gradient(
                                 180.,
-                                linear_color_stop(rgb(NAV), 0.),
-                                linear_color_stop(rgb(0x103051), 1.),
+                                linear_color_stop(rgb(skin().nav), 0.),
+                                linear_color_stop(rgb(skin().mint), 1.),
                             ))
                         })
-                        .hover(|s| s.bg(rgb(PANEL)))
+                        .hover(|s| s.bg(rgb(skin().panel)))
                         .child(icon(glyph, 18., color))
                         .child(bold(title, 16., color)),
                 );
             }
             let mut switch = row()
                 .rounded(px(8.))
-                .bg(rgb(0x132542))
+                .bg(rgb(skin().panel))
                 .p(px(3.))
                 .gap(px(2.));
             for (lang, r) in [("简中", "zh-CN"), ("EN", "en")] {
@@ -186,19 +203,19 @@ impl Desktop {
                         .px(px(15.))
                         .py(px(5.))
                         .rounded(px(6.))
-                        .when(on, |d| d.bg(rgb(0x245182)))
-                        .hover(|s| s.bg(rgb(0x2c5481)))
-                        .child(bold(lang, 13., if on { WHITE } else { MUTED })),
+                        .when(on, |d| d.bg(rgb(skin().raised)))
+                        .hover(|s| s.bg(rgb(skin().raised)))
+                        .child(bold(lang, 13., if on { WHITE } else { skin().muted })),
                 );
             }
             bar = bar
                 .child(spacer())
                 .child(mods)
-                .child(icon(Icon::Globe, 17., MUTED))
-                .child(label("标准环境", 13., SLATE))
+                .child(icon(Icon::Globe, 17., skin().muted))
+                .child(label("标准环境", 13., skin().slate))
                 .child(switch)
         }
-        bar
+        bar.child(button(cx, "设置", Cmd::Preferences, Tone::Dark))
     }
 }
 
@@ -305,7 +322,7 @@ impl Desktop {
                         color,
                     )),
             )
-            .child(bold(label, 18., INK));
+            .child(bold(label, 18., skin().ink));
         if !manual {
             plate = plate.child(
                 hit(cx, Cmd::Settings(side))
@@ -316,9 +333,9 @@ impl Desktop {
                     .py(px(6.))
                     .rounded(px(7.))
                     .border_1()
-                    .border_color(rgb(EDGE))
-                    .bg(rgb(PANEL))
-                    .hover(|s| s.bg(rgb(RAISED)))
+                    .border_color(rgb(skin().edge))
+                    .bg(rgb(skin().panel))
+                    .hover(|s| s.bg(rgb(skin().raised)))
                     .child(bold(POLICIES[self.policy[side]].1, 13., color))
                     .child(icon(Icon::Down, 14., color)),
             );
@@ -331,7 +348,7 @@ impl Desktop {
             .bg(rgb(0x050e24))
             .rounded(px(12.))
             .border_1()
-            .border_color(rgb(EDGE))
+            .border_color(rgb(skin().edge))
             .p(px(4.));
         for (mode, glyph) in [
             (Mode::Human, Icon::Person),
@@ -340,7 +357,7 @@ impl Desktop {
         ] {
             let title = mode.label();
             let on = self.mode == mode;
-            let color = if on { WHITE } else { MUTED };
+            let color = if on { WHITE } else { skin().muted };
             buttons = buttons.child(
                 hit(cx, Cmd::Mode(mode))
                     .flex()
@@ -351,15 +368,15 @@ impl Desktop {
                     .h(px(41.))
                     .w(px(139.))
                     .border_1()
-                    .border_color(rgb(if on { 0x46c9fc } else { 0x050e24 }))
+                    .border_color(rgb(if on { skin().teal } else { 0x050e24 }))
                     .when(on, |d| {
                         d.bg(linear_gradient(
                             180.,
-                            linear_color_stop(rgb(0x208ad4), 0.),
-                            linear_color_stop(rgb(0x1259ae), 1.),
+                            linear_color_stop(rgb(skin().raised), 0.),
+                            linear_color_stop(rgb(skin().mint), 1.),
                         ))
                     })
-                    .when(!on, |d| d.hover(|s| s.bg(rgb(PANEL))))
+                    .when(!on, |d| d.hover(|s| s.bg(rgb(skin().panel))))
                     .child(icon(glyph, 19., color))
                     .child(bold(title, 15., color)),
             );
@@ -447,7 +464,7 @@ impl Desktop {
                 .border_1()
                 .border_color(rgba(0xa7d5ff66))
                 .bg(rgba(0x0a193d9e))
-                .hover(move |s| s.bg(rgb(RAISED)).border_color(rgb(accent)))
+                .hover(move |s| s.bg(rgb(skin().raised)).border_color(rgb(accent)))
                 .child(icon(
                     if dir == 0 { Icon::Left } else { Icon::Right },
                     22.,
@@ -463,7 +480,7 @@ impl Desktop {
                 row()
                     .gap(px(6.))
                     .child(div().size(px(7.)).rounded_full().bg(rgb(group_color(g))))
-                    .child(label(g.name(), 13., SLATE))
+                    .child(label(g.name(), 13., skin().slate))
                     .child(bold(n.to_string(), 14., WHITE)),
             );
         }
@@ -483,10 +500,10 @@ impl Desktop {
                     .rounded(px(8.))
                     .border_1()
                     .border_color(rgba(0x9dc3ea57))
-                    .bg(rgba(0x0e2244dd))
-                    .hover(move |s| s.bg(rgb(RAISED)).border_color(rgb(accent)))
+                    .bg(rgba((skin().panel << 8) | 0xdd))
+                    .hover(move |s| s.bg(rgb(skin().raised)).border_color(rgb(accent)))
                     .child(icon(glyph, 16., accent))
-                    .child(bold(title, 13., INK)),
+                    .child(bold(title, 13., skin().ink)),
             );
         }
         col()
@@ -533,18 +550,25 @@ impl Desktop {
             .h(px(if compact { 48. } else { 58. }))
             .rounded(px(13.))
             .border_2()
-            .border_color(rgb(0xffe598))
+            .border_color(rgb(skin().gold))
             .bg(linear_gradient(
                 180.,
-                linear_color_stop(rgb(0xffe478), 0.),
-                linear_color_stop(rgb(0xffae21), 1.),
+                linear_color_stop(rgb(skin().gold), 0.),
+                linear_color_stop(
+                    rgb(if skin() == CLASSIC {
+                        0xffae21
+                    } else {
+                        skin().teal
+                    }),
+                    1.,
+                ),
             ))
             .shadow(vec![
                 BoxShadow::new(px(0.), px(4.), rgb(0xa9580e).into()),
                 glow(0xffb01f40, 25.),
             ])
             .hover(|s| s.bg(rgb(0xffdc64)))
-            .active(|s| s.bg(rgb(GOLD)))
+            .active(|s| s.bg(rgb(skin().gold)))
             .child(icon(Icon::Play, 21., 0x36220b))
             .child(bold(
                 if self.mode.human() {
@@ -562,20 +586,21 @@ impl Desktop {
             .px(px(34.))
             .border_t_1()
             .border_color(rgb(0x233958))
-            .bg(rgba(0x071128d0))
+            .bg(rgba((skin().nav << 8) | 0xd0))
             .child(
                 row()
                     .flex_1()
                     .gap(px(10.))
-                    .child(icon(Icon::Deck, 18., TEAL))
+                    .child(icon(Icon::Deck, 18., skin().teal))
                     .child(label(
-                        format!(
+                        ui_format!(
                             "{} 副卡组   ·   {} 个印刷版本",
+                            "{} decks   ·   {} prints",
                             self.lib.entries.len(),
                             self.lib.c.cards.len()
                         ),
                         13.,
-                        SLATE,
+                        skin().slate,
                     )),
             )
             .child(play)
@@ -584,7 +609,7 @@ impl Desktop {
                     .flex_1()
                     .gap(px(9.))
                     .justify_end()
-                    .child(label("随机种子", 13., SLATE))
+                    .child(label("随机种子", 13., skin().slate))
                     .child(
                         div()
                             .w(px(125.))
@@ -597,9 +622,9 @@ impl Desktop {
                             .justify_center()
                             .size(px(36.))
                             .rounded(px(8.))
-                            .bg(rgb(RAISED))
+                            .bg(rgb(skin().raised))
                             .hover(|s| s.bg(rgb(0x294972)))
-                            .child(icon(Icon::Dice, 20., INK)),
+                            .child(icon(Icon::Dice, 20., skin().ink)),
                     ),
             )
     }
@@ -627,6 +652,13 @@ impl Desktop {
                     .size_full()
                     .object_fit(ObjectFit::Fill),
             )
+            .when(skin() != CLASSIC, |d| {
+                d.child(div().absolute().inset_0().bg(linear_gradient(
+                    180.,
+                    linear_color_stop(rgb(skin().nav).opacity(0.83), 0.),
+                    linear_color_stop(rgb(skin().mint).opacity(0.58), 1.),
+                )))
+            })
             .child(
                 row()
                     .relative()
