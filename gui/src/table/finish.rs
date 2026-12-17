@@ -150,7 +150,7 @@ impl Desktop {
         };
         let celebrating = result.celebrate && t < 2.45;
         if celebrating || t < 0.48 {
-            win.request_animation_frame();
+            self.frame_pacer.request(self.prefs.fps, win, cx);
         }
         let (ink, caption) = if result.celebrate {
             (skin().gold, "V I C T O R Y")
@@ -201,7 +201,7 @@ impl Desktop {
             .gap_3()
             .child(button(cx, "查看牌桌", Cmd::Close, Tone::Dark))
             .child(button(cx, "回看全局", Cmd::Jump(0), Tone::Outline))
-            .when(self.mode != Mode::Pair, |r| {
+            .when(self.mode != Mode::Pair && !s.is_replay(), |r| {
                 r.child(button(cx, "再来一局", Cmd::Start, Tone::Primary))
             });
         let card = col()
