@@ -48,7 +48,11 @@ impl Desktop {
         }
         let deck = &self.lib.lineups[0];
         let peer = match command {
-            Command::Host => Peer::host(self.lib.region, deck, &self.root.join("recordings"))?,
+            Command::Host => Peer::host(
+                self.lib.region,
+                deck,
+                &cardlab::library::user_root(&self.root).join("recordings"),
+            )?,
             Command::Join => {
                 let code = self.pair_code.read(cx).value();
                 if code.trim().is_empty() {
@@ -222,7 +226,7 @@ impl Desktop {
                         INK,
                     ))
                     .child(label(
-                        "请仅与可信房主联机。配对码包含连接地址和入场凭证，请私下分享。",
+                        "仅与可信好友联机。配对码包含连接地址和入场凭证，请私下分享。",
                         13.,
                         SLATE,
                     )),
