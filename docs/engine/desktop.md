@@ -26,13 +26,17 @@ Choose a coin or die, toggle motion and adjust the master and effects volumes. T
 
 Call heads or tails at the start. Spectators can follow the active seat or lock either camera.
 
+Use Settings to edit your nickname, toggle full screen and select resolution, texture quality and frame rate. Card manager lets you search and locate files.
+
+Open Recordings to play, locate or delete replays. Direct matches save each player’s own view automatically. Enable auto-save separately for solo matches and computer matches. Keep `recordings/` and the matching catalog version to replay a game.
+
 ## Choose decks
 
 In 对战中心 (Battle Center), 01 is on the left and 02 on the right. Cycle with the arrows or search by name with 更换卡组 (Change deck). Click a card or 牌表 (Deck list) to inspect the list. Covers prioritize Pokémon mentioned in the deck name and draw other display cards from the actual list. This display order is independent of shuffling, opening hands and draws.
 
-Choose 人机对战 (Play a bot), AI 观战 (Spectate) or [双人联机 (Multiplayer)](pair.md) at the top. Online, each player picks their own left deck. One hosts and the other joins by code.
+Choose Player VS Computer, Computer VS Computer or [Player VS Player](pair.md). Each player chooses their left-hand deck in a direct match.
 
-Locally, click the strategy button next to each bot's name. Enter a seed at the bottom or roll the dice for a new one. Start with the central gold button.
+Click a computer’s strategy button to select Greedy or Random, then click Start.
 
 ## Inspect cards
 
@@ -51,8 +55,8 @@ The layout follows [page 7 of the rulebook](https://www.pokemon.com/static-asset
 Bench size follows card effects. When the Active Spot empties, Benched cards stay put until promotion. Click the Energy and Tool strip beside the Active or below a Benched Pokémon to inspect attachments. Hover to raise an overlapping hand card, scroll, or click 查看全部 (Show all). Space permitting, the opponent's hand shows up to ten backs plus the actual count.
 
 1. Choose lists from the selected region. Each includes Fire and Water examples, plus Fuzhou lists in Chinese or Las Vegas lists in English.
-2. In 人机对战 you control 01. Legal actions appear on the right. Click the discard pile, face-up Prizes or search button to inspect cards. 公开 (Revealed) shows cards exposed during mulligans, searches and other effects.
-3. In AI 观战 choose greedy or random independently. Keep decks, policies, seed and actions fixed to reproduce a match.
+2. In Player VS Computer you control 01. Legal actions appear on the right. Click the discard pile, face-up Prizes or search button to inspect cards. 公开 (Revealed) shows cards exposed during mulligans, searches and other effects.
+3. In Computer VS Computer choose greedy or random independently. Keep decks, policies, seed and actions fixed to reproduce a match.
 4. 全宽牌桌 (Full width) hides the sidebar. 显示侧栏 (Show sidebar) restores it without pausing. Pause, step or change speed to inspect decisions. Click a progress segment or log entry to jump to the resulting position. 上一步 (Previous) shows the options before that action. 回到现场 (Live) returns to play. Click 播放 (Play) to resume bot turns.
 
 Animations show deals, draws, plays, attacks and Knock Outs. Net damage appears above the card. Knocked Out cards shatter in place and simultaneous Knock Outs leave together. Opposing draws show card backs only. Toggle 动效开 or 动效关 at the top right. The default respects the system's reduced-motion preference.
