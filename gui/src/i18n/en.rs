@@ -1,7 +1,81 @@
 //! UI copy only. Card names, deck names and printed rules belong to their card pool.
 pub(super) fn lookup(zh: &str) -> &str {
     match zh {
-        "PTCG  ·  对战室" => "PTCG  ·  Battle Room",
+        "房主日志" => "Host journals",
+        "房主日志不完整或校验失败" => "Incomplete or invalid host journal.",
+        "保存昵称" => "Save name",
+        "输入昵称，最多 16 字" => "Nickname, up to 16 characters",
+        "昵称已保存" => "Nickname saved.",
+        "联机昵称" => "Nickname",
+        "最多 16 字，创建或加入对局时自动保存。" => {
+            "Up to 16 characters. Saved when you host or join a game."
+        }
+        "记录损坏或卡库版本不匹配" => "Damaged recording or incompatible card pool.",
+        "无法读写对战记录" => "Could not read or write a recording",
+        "记录已更改，请刷新" => "The recording changed. Refresh the list.",
+        "没有可用的卡图文件" => "No card art file found.",
+        "对战仍在进行" => "This match is still in progress.",
+        "请先离开当前对局" => "Leave the current game first.",
+        "离开当前对局后可播放记录。" => "Leave this match to watch a saved game.",
+        "暂无对战记录" => "No recordings yet.",
+        "无法读取记录" => "Unreadable recording",
+        "删除这条记录？" => "Delete this replay?",
+        "确认删除" => "Delete",
+        "删除" => "Delete",
+        "定位文件" => "Show in folder",
+        "回放" => "Replay",
+        "对战记录" => "Recordings",
+        "自动保存" => "Auto-save",
+        "自动保存对战记录" => "Auto-save replays",
+        "查看" => "View",
+        "未找到匹配的卡牌" => "No matching cards.",
+        "卡牌管理器" => "Card manager",
+        "通用" => "General",
+        "画面" => "Graphics",
+        "始终开启" => "Always on",
+        "已开启" => "On",
+        "已关闭" => "Off",
+        "跟随屏幕" => "Display sync",
+        "节省 · 256 px" => "Low · 256 px",
+        "标准 · 512 px" => "Medium · 512 px",
+        "高清 · 原图" => "High · Original",
+        "窗口分辨率" => "Window resolution",
+        "退出全屏" => "Exit fullscreen",
+        "全屏" => "Fullscreen",
+        "按系统逻辑像素调整，窗口大小受屏幕可用空间限制。" => {
+            "Logical pixels. Window size is limited to your available screen area."
+        }
+        "退出全屏后可以调整窗口大小。" => "Exit fullscreen to resize the window.",
+        "动画帧率上限" => "Animation frame limit",
+        "只影响对战动画，不改变出牌速度或对局结果。" => {
+            "This affects battle animations only. Game speed and results stay the same."
+        }
+        "卡面材质质量" => "Card texture quality",
+        "调整实卡贴图的显示精度，保留本地原图。" => {
+            "Choose display quality for card art. Your original files are preserved."
+        }
+        "末尾" => "End",
+        "回到记录列表？" => "Return to recordings?",
+        "关闭回放不会删除已保存的记录。" => {
+            "Closing the replay keeps the saved file."
+        }
+        "对战记录已保存。" => "Match recording saved.",
+        "已保存的对战记录会保留，可以稍后回放。" => {
+            "You can watch this recording later."
+        }
+        "对战记录将从下一局开始自动保存。" => {
+            "Auto-save starts with your next match."
+        }
+        "更改从下一局生效。" => "Changes apply to the next match.",
+        "返回记录" => "Recordings",
+        "当前仅支持字母、数字、汉字、空格和常见分隔符。" => {
+            "Use letters, numbers, spaces, periods, hyphens or underscores."
+        }
+        "已关闭自动保存，本局离开后将无法回放。" => {
+            "Auto-save was off for this match. Leaving will discard the replay."
+        }
+        "结束回放" => "Close replay",
+
         "设置" => "Settings",
         "界面语言" => "Interface language",
         "界面语言与卡牌环境独立，可随时切换。" => {
@@ -58,14 +132,9 @@ pub(super) fn lookup(zh: &str) -> &str {
         "对手" => "Opponent",
         "玩家" => "Player",
         "我的卡组" => "My deck",
-        "AI 一" => "AI 01",
-        "AI 二" => "AI 02",
-        "AI 对手" => "AI opponent",
-        "开始对战" => "Start battle",
-        "开始观战" => "Watch match",
-        "人机对战" => "Play vs AI",
-        "AI 观战" => "Watch AI",
-        "双人联机" => "Multiplayer",
+        "双方会自动保存对战记录。" => {
+            "Both players automatically save a match recording."
+        }
         "贪心策略" => "Greedy",
         "随机策略" => "Random",
         "随机种子" => "Seed",
@@ -169,10 +238,6 @@ pub(super) fn lookup(zh: &str) -> &str {
         "点击行动记录可回看每一步的场面。" => {
             "Select a log entry to review that step."
         }
-        "操作记录已写入本机 recordings 目录。" => {
-            "Saved in the local recordings folder."
-        }
-        "操作记录已保存在房主端。" => "The host saved the match log.",
         "仅显示对手的公开动作" => "Only public actions are shown.",
         "已选" => "Picked",
         "行动记录" => "History",
@@ -308,15 +373,9 @@ pub(super) fn lookup(zh: &str) -> &str {
         "切换后，当前卡组的草稿将被替换。" => {
             "Switching will replace your current deck draft."
         }
-        "本局的对战进度与逐步回看记录会被清除。" => {
-            "Your progress and the replay will be cleared."
-        }
         "确认覆盖" => "Replace",
         "确认认输" => "Concede",
         "确认认输？" => "Concede the match?",
-        "离开后将关闭本局回看，房主保存的操作记录会保留。" => {
-            "Leaving closes the replay. The host keeps the log."
-        }
         "离开后无法恢复连接。若尚未分出胜负，建议先认输，让本局以完整结果保存。" => {
             "You cannot reconnect. Concede first to save a complete result."
         }
@@ -327,9 +386,6 @@ pub(super) fn lookup(zh: &str) -> &str {
             "This ends the game. You can still review it."
         }
         "返回对战中心？" => "Return to lobby?",
-        "仅与可信好友联机。配对码包含连接地址和入场凭证，请私下分享。" => {
-            "Play with trusted friends only. The code contains your address and access token. Share it privately."
-        }
         "创建对局" => "Host match",
         "剪贴板中没有配对码" => "No pairing code on the clipboard.",
         "剪贴板中的内容不像配对码，请重新复制" => {
@@ -343,9 +399,6 @@ pub(super) fn lookup(zh: &str) -> &str {
         "对局记录" => "Match log",
         "已复制配对码" => "Code copied",
         "或用配对码加入" => "or join with a code",
-        "房主会保存双方牌表、随机种子和操作，可以还原双方手牌。" => {
-            "The host records decks, seed and moves. These can reconstruct hands."
-        }
         "正在创建对局…" => "Creating match…",
         "正在连接房主…" => "Connecting to host…",
         "等待好友加入" => "Waiting for friend",
