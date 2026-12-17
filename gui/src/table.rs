@@ -1,6 +1,7 @@
 //! The timeline stores observations, never an omniscient game snapshot.
 //! Reviewing a frame does not advance the policy RNG or re-submit an action.
 pub(super) mod drag;
+mod finish;
 mod motion;
 mod playmat;
 mod session;
@@ -19,6 +20,7 @@ const INSPECTOR_GAP: f32 = 12.;
 const CONTROLS: f32 = 38.;
 
 pub use cardlab::client::Zone;
+pub(crate) use playmat::{InPlay, card_back};
 pub(super) use session::Session;
 
 fn ids(v: &Value) -> Vec<usize> {
@@ -40,31 +42,6 @@ fn phase(v: &Value) -> &'static str {
         _ => "准备中",
     }
 }
-fn result(v: &Value, paired: bool) -> String {
-    let o = &v["outcome"];
-    let winner = match o["winner"].as_u64() {
-        Some(0) if paired => "我方获胜",
-        Some(1) if paired => "好友获胜",
-        Some(0) => "01 获胜",
-        Some(1) => "02 获胜",
-        _ => "对局结束",
-    };
-    let reason = match read(&o["reason"]) {
-        "prizes" => "拿完奖赏卡",
-        "empty_field" => "对方场上没有宝可梦",
-        "deck_out" => "对方无法抽牌",
-        "simultaneous" => "同时达成胜利条件",
-        "conceded" => "主动认输",
-        "step_limit" => "达到步数上限",
-        "judge_required" => "需要裁判判定",
-        "time" => "时间到",
-        "tiebreak_required" => "需要加赛",
-        "victory_symbol" => "特殊胜利条件",
-        s => s,
-    };
-    format!("{winner}  ·  {reason}")
-}
-
 // Leave at least 76% of a card exposed. Larger hands scroll by complete rows,
 // preserving the observation's hand slots even when prints repeat.
 fn row_capacity(area: f32, width: f32) -> usize {
@@ -154,6 +131,7 @@ impl Desktop {
                 seed,
             ));
             self.page = Page::Match;
+            self.modal = None;
         } else if let Some(s) = &mut self.session {
             match cmd {
                 Cmd::Act(frame, i) | Cmd::DropAction(frame, i)
@@ -181,7 +159,10 @@ impl Desktop {
                     s.step(None, self.motion_enabled)?;
                 }
                 Cmd::Previous => s.seek(s.cursor().saturating_sub(1)),
-                Cmd::Jump(n) => s.seek(n),
+                Cmd::Jump(n) => {
+                    s.seek(n);
+                    self.modal = None;
+                }
                 Cmd::Live => s.seek(s.latest()),
                 Cmd::Play if s.can_advance() => s.playing = !s.playing,
                 Cmd::Speed(n) => s.speed = n,
@@ -278,6 +259,7 @@ impl Desktop {
                 );
         } else if finished {
             controls = controls
+                .child(button(cx, "结算", Cmd::ShowResult, Tone::Outline))
                 .child(button(cx, "回看全局", Cmd::Jump(0), Tone::Selected))
                 .when(self.mode != Mode::Pair, |d| {
                     d.child(button(cx, "再来一局", Cmd::Start, Tone::Primary))
@@ -358,6 +340,7 @@ impl Desktop {
                 // Keep the hitbox stationary when the card lifts.
                 let card = hit(cx, Cmd::Detail(id))
                     .id(("held", slot))
+                    .card_tip(id, cx)
                     .group("hand-card")
                     .when(s.dragging.is_none(), |d| d.occlude())
                     .w(px(width))
@@ -416,7 +399,7 @@ impl Desktop {
         let mut finish = None;
         if ended {
             body = body
-                .child(bold(result(v, self.mode == Mode::Pair), 18., GOLD).mt_2())
+                .child(bold(finish::verdict(v, self.mode).summary(), 18., GOLD).mt_2())
                 .child(label("点击行动记录可回看每一步的场面。", 13., SLATE));
             if let Some(conn) = &self.connection {
                 let text = if conn.host {
@@ -472,6 +455,7 @@ impl Desktop {
                     );
                 if choose {
                     let choice = hit(cx, Cmd::Act(s.cursor(), i))
+                        .when_some(offers.get(&i), |node, &id| node.card_tip(id, cx))
                         .w_full()
                         .min_w_0()
                         .flex_shrink_0()
