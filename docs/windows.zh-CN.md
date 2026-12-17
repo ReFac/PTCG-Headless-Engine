@@ -6,6 +6,8 @@
 
 把自用卡图放在 `mods/card-art`，在桌面端刷新并启用本机卡图包。
 
+自用卡背放在 `mods/card-backs/款式名/back.png`。
+
 ## 使用便携版
 
 建议使用 Windows 10 22H2 或 Windows 11 的 64 位版本。桌面使用 Direct3D 11 和 DirectWrite，界面优先选用微软雅黑。若出现方框字，可在 Windows 的语言设置中安装简体中文补充字体。命令行和独立服务器无需打开桌面窗口。
