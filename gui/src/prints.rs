@@ -30,7 +30,7 @@ impl Desktop {
             for &i in chunk {
                 let print = c.printing(i).expect("versions come from the print index");
                 let path = self.root.join(&print.image);
-                let thumbnail = if path.is_file() {
+                let thumbnail = if self.art.photo(i).is_none() && path.is_file() {
                     img(path)
                         .with_loading(|| {
                             row()
@@ -50,7 +50,7 @@ impl Desktop {
                         .h(px(138. / card_face::CARD_RATIO))
                         .into_any_element()
                 } else {
-                    self.lib.face(i).held(138.).into_any_element()
+                    self.face(i).held(138.).into_any_element()
                 };
                 let copies = deck.get(&print.key).copied().unwrap_or(0);
                 let current = from == i;
