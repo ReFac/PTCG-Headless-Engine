@@ -18,6 +18,8 @@
 sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev fonts-noto-cjk
 ```
 
+悬停查看放大的卡面与基本信息。宝可梦的浮窗会显示已附着的能量和道具。在「Mod 管理器」中可单独更换卡背。对局结束时显示结算动画。
+
 ## 选择套牌
 
 「对战中心」左右两边分别是 01 和 02。点击两侧箭头可以快速轮换套牌，点击「更换卡组」可以按名称搜索。点击卡片或「牌表」查看全部用牌。封面优先展示名称中提及的宝可梦，其他展示卡从本侧实际牌表中选取。展示顺序与起手、洗牌和抽牌顺序无关。
