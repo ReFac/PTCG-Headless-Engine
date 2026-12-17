@@ -356,7 +356,7 @@ impl Desktop {
         let call = if self.mode == Mode::Watch {
             "01"
         } else {
-            tr("我方")
+            self.player()
         };
         div()
             .absolute()
