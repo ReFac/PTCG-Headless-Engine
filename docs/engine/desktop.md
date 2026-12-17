@@ -32,6 +32,10 @@ Open Recordings to play, locate or delete replays. Direct matches save each play
 
 Browse cards by set in Card manager. In Settings → BGM, open the folder, add an MP3, WAV, FLAC or OGG Vorbis file, then refresh and select a track. Graphics settings can show frame rate, plus latency in direct matches.
 
+In Mod manager → Sleeves, select P1 or P2 before choosing a design. P1 is your seat and P2 your opponent in a direct match. Sleeves follow each computer as the spectator camera changes. Each format keeps separate strategies for Computer, Computer I and Computer II.
+
+Choose 0.5×, 1×, 2×, 5× or 10× in local matches and replays. Rematch keeps the last speed and rolls a new seed. Speed has no effect on the live network clock. During a match use Settings → Recordings → Save this match to include all earlier steps and keep recording. The red Leave button in the upper right asks for confirmation.
+
 ## Choose decks
 
 In 对战中心 (Battle Center), 01 is on the left and 02 on the right. Cycle with the arrows or search by name with 更换卡组 (Change deck). Click a card or 牌表 (Deck list) to inspect the list. Covers prioritize Pokémon mentioned in the deck name and draw other display cards from the actual list. This display order is independent of shuffling, opening hands and draws.
