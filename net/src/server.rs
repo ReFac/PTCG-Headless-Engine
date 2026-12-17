@@ -71,8 +71,12 @@ impl Room {
         self.serve(&table, &AtomicBool::new(false))
     }
 
-    fn pair(&self, table: &Table, cancel: &AtomicBool) -> Result<[(Link, Deck); 2], String> {
-        let mut seats: [Option<(Link, Deck)>; 2] = [None, None];
+    fn pair(
+        &self,
+        table: &Table,
+        cancel: &AtomicBool,
+    ) -> Result<[(Link, Deck, String); 2], String> {
+        let mut seats: [Option<(Link, Deck, String)>; 2] = [None, None];
         let (tx, rx) = mpsc::sync_channel(6);
         let mut pending: Vec<thread::JoinHandle<()>> = Vec::new();
         let mut ping = Instant::now();
@@ -117,13 +121,13 @@ impl Room {
                 if let Some(e) = error {
                     let _ = link.send(&Output::Error(e.to_string()));
                 } else if link.send(&Output::Waiting).is_ok() {
-                    seats[seat] = Some((link, join.deck));
+                    seats[seat] = Some((link, join.deck, nickname(&join.nickname)));
                 }
             }
             if seats.iter().all(Option::is_some) {
                 return Ok(seats.map(Option::unwrap));
             }
-            for (link, _) in seats.iter_mut().flatten() {
+            for (link, _, _) in seats.iter_mut().flatten() {
                 if let Some(msg) = link.poll::<Input>(512)? {
                     if !matches!(msg, Input::Pong) {
                         return Err("对局尚未开始".into());
@@ -138,7 +142,7 @@ impl Room {
     }
 
     pub(super) fn serve(self, table: &Table, cancel: &AtomicBool) -> Result<PathBuf, String> {
-        let [(a, left), (b, right)] = self.pair(table, cancel)?;
+        let [(a, left, one), (b, right, two)] = self.pair(table, cancel)?;
         drop(self.listener);
         let mut links = [a, b];
         let seed = OsRng.next_u64();
@@ -160,7 +164,7 @@ impl Room {
         // Pick a public die face of the correct parity from an independent
         // stream. The random order chooser and recorded shuffle are unchanged.
         let opening = self.host_heads.map(|heads| (heads, OsRng.next_u32()));
-        let result = play(&mut game, &mut links, &mut log, cancel, opening);
+        let result = play(&mut game, &mut links, &mut log, cancel, opening, [one, two]);
         if result.is_err() && !log.is_finished() {
             log.abort(if cancel.load(Ordering::Acquire) {
                 "shutdown"
@@ -179,6 +183,7 @@ fn play(
     log: &mut records::Recorder,
     cancel: &AtomicBool,
     opening: Option<(bool, u32)>,
+    players: [String; 2],
 ) -> Result<(), String> {
     let mut ping = Instant::now();
     loop {
@@ -188,6 +193,9 @@ fn play(
         let mut actions = [0; 2];
         for (seat, link) in links.iter_mut().enumerate() {
             let mut frame = game.frame(seat);
+            if frame.revision == 0 {
+                frame.frame.view["players"] = serde_json::json!([players[seat], players[1 - seat]]);
+            }
             if let (0, Some((heads, style))) = (frame.revision, opening) {
                 frame.frame.view["called_heads"] = (heads == (seat == 0)).into();
                 frame.frame.view["roll_style"] = style.into();
