@@ -4,6 +4,8 @@
 
 Extract the entire portable ZIP to a writable folder and double-click **ptcg-desktop.exe**. Keep the executables with the data and decks folders. The archive includes the headless engine, server, Chinese-language desktop client, both card pools and sample decks. Running it requires neither Rust nor Python.
 
+To use local artwork, put your card pack in `mods/card-art` and refresh the list in the desktop client.
+
 ## Use the portable build
 
 Use 64-bit Windows 10 22H2 or Windows 11. The desktop uses Direct3D 11 and DirectWrite, preferring Microsoft YaHei. If characters appear as boxes, install the Simplified Chinese supplemental fonts in Windows language settings. The CLI and server work without opening a window.
