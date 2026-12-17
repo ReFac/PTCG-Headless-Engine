@@ -13,7 +13,7 @@ pub(super) fn error_dialog(message: &str) {
         ) -> i32;
     }
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
-    let title = wide("PTCG Headless Engine · 对战室");
+    let title = wide("PTCG-headless");
     let text = wide(message);
     const MB_ICONERROR: u32 = 0x10;
     // SAFETY: MessageBoxW is synchronous. Both NUL-terminated UTF-16 buffers
