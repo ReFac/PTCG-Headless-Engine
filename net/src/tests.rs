@@ -123,6 +123,31 @@ fn wait(peer: &Peer) -> Update {
 }
 
 #[test]
+fn opening_call_is_mirrored_and_reveals_no_seed() {
+    let temp = Temp::create();
+    let mut room = Room::bind("zh-CN", LOCAL, None, &temp.0).unwrap();
+    room.host_heads = Some(false);
+    let host = Peer::start(room.local_ticket().unwrap(), "zh-CN", &deck(1), Some(room)).unwrap();
+    let Update::Pair(code) = wait(&host) else {
+        panic!()
+    };
+    let guest = Peer::join(&code, "zh-CN", &deck(2)).unwrap();
+    assert!(matches!(wait(&guest), Update::Waiting));
+    let views = [&host, &guest].map(|p| {
+        let Update::Frame(frame) = wait(p) else {
+            panic!()
+        };
+        frame.frame.view
+    });
+    assert_eq!(views[0]["called_heads"], false);
+    assert_eq!(views[1]["called_heads"], true);
+    assert_eq!(views[0]["roll_style"], views[1]["roll_style"]);
+    assert!(views[0]["roll_style"].is_number());
+    assert_ne!(views[0]["actor"], views[1]["actor"]);
+    assert!(views.iter().all(|v| v.get("seed").is_none()));
+}
+
+#[test]
 fn two_clients_play_and_export_only_the_accepted_decision() {
     let temp = Temp::create();
     let a = Peer::host_at("zh-CN", &deck(1), &temp.0, LOCAL, None).unwrap();
