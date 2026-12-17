@@ -20,18 +20,27 @@ fn target(t: Target) -> bool {
 }
 
 pub fn frame(packet: &PeerFrame, revision: usize, n: usize) -> Result<(), String> {
+    if packet.frame.view["viewer"] != 0
+        || (packet.frame.view["actor"] != 0 && !packet.frame.labels.is_empty())
+    {
+        return Err(INVALID.into());
+    }
+    recorded_frame(packet, revision, n)
+}
+
+/// Stored computer games may include the active view for either player.
+pub fn recorded_frame(packet: &PeerFrame, revision: usize, n: usize) -> Result<(), String> {
     let f = &packet.frame;
     let view = &f.view;
     let valid_cards = |v: &Value| list(v).iter().all(|id| bounded(id, n));
     let actions = f.labels.len();
     if packet.revision != revision
         || revision > 1024
-        || view["viewer"] != 0
+        || !bounded(&view["viewer"], 2)
         || !bounded(&view["actor"], 2)
         || list(&view["boards"]).len() != 2
         || (!view["stadium"].is_null() && !bounded(&view["stadium"][1], n))
         || (!view["stadium_partner"].is_null() && !bounded(&view["stadium_partner"], n))
-        || (view["actor"] != 0 && actions != 0)
         || ["hand", "searchable", "visible_top", "inspected_hand"]
             .iter()
             .any(|&k| !valid_cards(&view[k]))
