@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 MIN_OS = "14.0"
 BUNDLE_ID = "local.ptcg.desktop"
 NAME = f"PTCG-{VERSION}-macOS-Universal.pkg"
@@ -106,7 +106,7 @@ def stage(app: Path, universal: Path):
         CFBundleInfoDictionaryVersion="6.0",
         CFBundlePackageType="APPL",
         CFBundleShortVersionString=VERSION,
-        CFBundleVersion="2",
+        CFBundleVersion="3",
         CFBundleDevelopmentRegion="zh-Hans",
         LSApplicationCategoryType="public.app-category.card-games",
         LSMinimumSystemVersion=MIN_OS,
