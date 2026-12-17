@@ -95,6 +95,25 @@ impl History {
         self.frames.push(frame);
         self.routes = routes;
     }
+    /// Snapshot a committed transition without disturbing a review cursor.
+    /// The next choice belongs to the following transition, never this one.
+    pub fn packet_at(&self, revision: usize, line: Option<String>) -> Option<PeerFrame> {
+        let mut frame = self.frames.get(revision)?.clone();
+        frame.selected = None;
+        Some(PeerFrame {
+            revision,
+            frame,
+            line,
+            selected: revision
+                .checked_sub(1)
+                .and_then(|i| self.frames[i].selected),
+            routes: if revision == self.latest() {
+                self.routes.clone()
+            } else {
+                vec![]
+            },
+        })
+    }
     pub fn claimed_slots(&self) -> [u16; 2] {
         self.claims[self.cursor]
     }
