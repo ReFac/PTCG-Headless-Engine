@@ -2,7 +2,7 @@
 
 [English](desktop.md) · **简体中文** · [文档目录](../README.zh-CN.md)
 
-在仓库根目录启动 [GPUI 客户端](../../gui/)。窗口使用中文，右上角的「简中」和「EN」切换标准环境、卡牌文本和可选卡组。
+在仓库根目录启动 [GPUI 客户端](../../gui/)。在「设置」切换界面语言，右上角的卡池开关单独控制标准环境、卡牌文本和可用卡组。
 
 ```sh
 ./scripts/gui.sh
@@ -15,10 +15,16 @@
 - macOS 需要稳定版 Rust、Xcode Command Line Tools 和支持 Metal 的设备。客户端使用运行时着色器编译。
 
 ```sh
-sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev fonts-noto-cjk
+sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev libasound2-dev fonts-noto-cjk
 ```
 
 悬停查看放大的卡面与基本信息。宝可梦的浮窗会显示已附着的能量和道具。在「Mod 管理器」中可单独更换卡背。对局结束时显示结算动画。
+
+## 本地设置
+
+选择硬币或骰子，调整动效、总音量和各类音效。偏好保存在 `mods/desktop.json`。卡面、卡背、界面和牌桌背景可以独立设置。使用本地主题时可在 `theme.json` 填入 `{"panel":"#0d3033","teal":"#55f3bf"}`。
+
+开局时先猜正反面。观战时可自动跟随行动方，或固定在任意一方的视角。
 
 ## 选择套牌
 
@@ -53,7 +59,7 @@ sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev 
 
 自动播放时，动画跟随倍速。单步和向前回看也会播放动效。点击「上一步」、跳转记录或回到现场会直接显示目标局面。动效不改变对局进度、随机数或 AI 计时。
 
-人机对战始终使用玩家视角，对手检索、暗牌和未公开选择不会出现在回看中。AI 观战跟随当前行动方，显示该座位当时可见的手牌与选项。部分复杂效果使用位置和选项编号区分。回看仅保存在当前窗口的内存中，离开本局或重开会清空记录。
+人机对战保持自己的视角，隐藏对手手牌和未公开的选择。观战时，切换视角只会改变可见信息。
 
 每个本地 AI 每回合默认累计计时 10 秒。超时会先结算必要选择，再结束该 AI 的回合，操作记录会标明超时。人类思考和暂停不计时。配置方法见[本地 AI 回合超时](ai-timeout.zh-CN.md)。
 
