@@ -46,20 +46,26 @@ impl Desktop {
         if self.connection.is_some() || self.modal.is_some() {
             return Ok(());
         }
+        if matches!(command, Command::Host(_) | Command::Join) {
+            self.change_setting(Setting::SaveName, win, cx)?;
+            self.notice = None;
+        }
         let deck = &self.lib.lineups[0];
         let peer = match command {
-            Command::Host(heads) => Peer::host_with_call(
+            Command::Host(heads) => Peer::host_named(
                 self.lib.region,
                 deck,
                 &cardlab::library::user_root(&self.root).join("recordings"),
                 heads,
+                &self.prefs.nickname,
             )?,
             Command::Join => {
                 let code = self.pair_code.read(cx).value();
                 if code.trim().is_empty() {
                     return Err("请先粘贴好友发来的配对码".into());
                 }
-                let peer = Peer::join(code.trim(), self.lib.region, deck)?;
+                let peer =
+                    Peer::join_named(code.trim(), self.lib.region, deck, &self.prefs.nickname)?;
                 set_text(&self.pair_code, "", win, cx);
                 peer
             }
@@ -129,6 +135,7 @@ impl Desktop {
                         self.modal = None;
                         self.page = Page::Match;
                         self.session = Some(session);
+                        self.start_archive();
                         let called = self.session.as_ref().unwrap().frame().view["called_heads"]
                             .as_bool()
                             .unwrap_or_else(|| self.connection.as_ref().is_some_and(|c| c.host));
@@ -146,6 +153,7 @@ impl Desktop {
             }
             return false;
         }
+        self.persist_match();
         if self.session.as_ref().is_some_and(Session::ended) {
             if matches!(
                 self.modal,
@@ -169,8 +177,8 @@ impl Desktop {
             panel()
                 .w_full()
                 .max_w(px(445.))
-                .p(px(if compact { 20. } else { 26. }))
-                .gap(px(if compact { 12. } else { 18. }))
+                .p(px(if compact { 15. } else { 24. }))
+                .gap(px(if compact { 8. } else { 14. }))
                 .shadow_lg()
                 .child(
                     row()
@@ -186,6 +194,16 @@ impl Desktop {
                         skin().slate,
                     )
                     .whitespace_normal(),
+                )
+                .child(
+                    row()
+                        .gap_3()
+                        .child(bold("联机昵称", 14., skin().slate))
+                        .child(
+                            div()
+                                .flex_1()
+                                .child(input(&self.nickname).disabled(self.modal.is_some())),
+                        ),
                 )
                 .child(button(cx, "创建对局", Cmd::Start, Tone::Primary).h(px(44.)))
                 .child(
@@ -222,28 +240,12 @@ impl Desktop {
         row()
             .w_full()
             .justify_center()
-            .gap_4()
             .flex_shrink_0()
-            .h(px(if compact { 78. } else { 100. }))
-            .px(px(34.))
+            .h(px(if compact { 66. } else { 84. }))
             .border_t_1()
-            .border_color(rgb(0x233958))
-            .bg(rgba(0x071128e8))
-            .child(tag("对局记录", skin().gold, 0x403224))
-            .child(
-                col()
-                    .gap(px(4.))
-                    .child(bold(
-                        "房主会保存双方牌表、随机种子和操作，可以还原双方手牌。",
-                        15.,
-                        skin().ink,
-                    ))
-                    .child(label(
-                        "仅与可信好友联机。配对码包含连接地址和入场凭证，请私下分享。",
-                        13.,
-                        skin().slate,
-                    )),
-            )
+            .border_color(rgb(skin().edge))
+            .bg(rgba((skin().nav << 8) | 0xd8))
+            .child(bold("双方会自动保存对战记录。", 15., skin().slate))
     }
 
     pub(super) fn pair_status(&self, cx: &mut Cx) -> Div {
