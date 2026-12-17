@@ -32,6 +32,7 @@ struct Release {
 }
 #[derive(Debug, Clone, Copy)]
 pub enum Command {
+    SaveMatch,
     OpenRecords,
     Journals(bool),
     Refresh,
@@ -79,18 +80,27 @@ impl Desktop {
         };
         session.names = names.clone();
         session.decks = decks;
-        if (self.mode == Mode::Human && !self.prefs.record[0])
-            || (self.mode == Mode::Watch && !self.prefs.record[1])
+        if self.prefs.autosave(self.mode)
+            && let Err(e) = self.save_match()
         {
-            return;
+            self.notice = Some((false, e));
         }
-        match archive::Header::new(&self.lib, self.mode, names).and_then(|mut h| {
-            h.decks = session.decks.clone();
-            archive::Writer::create(&archive::folder(&self.root), &h)
-        }) {
-            Ok(w) => session.writer = Some(w),
-            Err(e) => self.notice = Some((false, e)),
+    }
+    fn save_match(&mut self) -> Result<(), String> {
+        let Some(session) = self.session.as_mut() else {
+            return Ok(());
+        };
+        if session.is_replay() || session.recorded || session.writer.is_some() {
+            return Ok(());
         }
+        let mut header = archive::Header::new(&self.lib, self.mode, session.names.clone())?;
+        header.decks = session.decks.clone();
+        session.writer = Some(archive::Writer::create(
+            &archive::folder(&self.root),
+            &header,
+        )?);
+        // Save from the first frame, even while reviewing an earlier turn.
+        session.save_frames()
     }
     pub fn persist_match(&mut self) {
         if let Some(s) = &mut self.session
@@ -193,6 +203,12 @@ impl Desktop {
                 self.managers.journals = on;
                 self.refresh_records()?;
             }
+            SaveMatch => {
+                self.save_match()?;
+                self.managers.journals = false;
+                self.refresh_records()?;
+                self.notice = Some((true, tr("对战记录已保存。").to_owned()));
+            }
             OpenRecords => {
                 let folder = archive::folder(&self.root);
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -230,7 +246,7 @@ impl Desktop {
                 self.original_lib = Some(std::mem::replace(&mut self.lib, lib));
                 self.reload_art(win, cx);
                 self.mode = replay.header.mode;
-                let mut s = Session::from_recording(replay);
+                let mut s = Session::from_recording(replay).with_playback_speed(&self.prefs);
                 if self.mode == Mode::Watch {
                     s.set_viewer(self.prefs.perspective);
                 }
@@ -290,6 +306,27 @@ impl Desktop {
     }
     pub fn records_panel(&self, cx: &mut Cx) -> Div {
         use Command::*;
+        let mut options = row()
+            .gap_2()
+            .flex_shrink_0()
+            .child(bold("自动保存", 14., skin().ink));
+        for (i, mode) in [Mode::Human, Mode::Watch].into_iter().enumerate() {
+            let on = self.prefs.autosave(mode);
+            options = options.child(
+                option(
+                    cx,
+                    format!(
+                        "{}   {}",
+                        mode.label(),
+                        if on { tr("已开启") } else { tr("已关闭") }
+                    ),
+                    Cmd::Set(Setting::Record(i)),
+                    on,
+                )
+                .px(px(9.))
+                .h(px(31.)),
+            );
+        }
         let records = &self.managers.records;
         let page = self.managers.records_page;
         let mut list = scroll("recordings").min_h_0();
@@ -298,8 +335,7 @@ impl Desktop {
                 col()
                     .pt_5()
                     .gap_3()
-                    .child(label("暂无对战记录", 14., skin().muted))
-                    .when(!self.managers.journals, |d| d.child(self.save_options(cx))),
+                    .child(label("暂无对战记录", 14., skin().muted)),
             );
         }
         for (i, item) in records.iter().enumerate().skip(page * ROWS).take(ROWS) {
@@ -393,12 +429,18 @@ impl Desktop {
                         self.managers.journals,
                     ))
                     .child(spacer())
-                    .child(button(
-                        cx,
-                        "自动保存",
-                        Cmd::Set(Setting::Tab(Section::General)),
-                        Tone::Plain,
-                    ))
+                    .when_some(self.session.as_ref().filter(|s| !s.is_replay()), |d, s| {
+                        if s.recorded || s.writer.is_some() {
+                            d.child(tag("本局已保存", skin().teal, skin().mint))
+                        } else {
+                            d.child(button(
+                                cx,
+                                "保存本局",
+                                Cmd::Manage(SaveMatch),
+                                Tone::Primary,
+                            ))
+                        }
+                    })
                     .child(button(cx, "刷新", Cmd::Manage(Refresh), Tone::Dark))
                     .child(button(
                         cx,
@@ -407,9 +449,19 @@ impl Desktop {
                         Tone::Selected,
                     )),
             )
-            .when(self.session.is_some(), |d| {
-                d.child(label("离开当前对局后可播放记录。", 12., skin().muted))
-            })
+            .child(options)
+            .child(
+                row()
+                    .gap_3()
+                    .child(label(
+                        format!("Player VS Player  ·  {}", tr("始终开启")),
+                        12.,
+                        skin().teal,
+                    ))
+                    .when(self.session.is_some(), |d| {
+                        d.child(label("更改从下一局生效。", 12., skin().muted))
+                    }),
+            )
             .child(list)
             .child(self.pager(page, records.len(), ROWS, RecordPage, cx))
     }
