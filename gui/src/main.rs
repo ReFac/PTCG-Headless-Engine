@@ -8,13 +8,15 @@ macro_rules! ui_format {
         if crate::i18n::english() {format!($en $(,$value)*)} else {format!($zh $(,$value)*)}
     }
 }
+mod archive;
 mod art_mod;
 mod audio;
 mod i18n;
+mod manager;
 mod preferences;
 use audio::{Audio, Sound};
 use i18n::tr;
-use preferences::{Prefs, Setting};
+use preferences::{Prefs, Section, Setting};
 mod card_face;
 mod collection;
 mod lobby;
@@ -50,7 +52,7 @@ enum Page {
     Match,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Mode {
     Human,
     Watch,
@@ -62,9 +64,9 @@ impl Mode {
     }
     fn label(self) -> &'static str {
         match self {
-            Self::Human => "人机对战",
-            Self::Watch => "AI 观战",
-            Self::Pair => "双人联机",
+            Self::Human => "Player VS Computer",
+            Self::Watch => "Computer vs Computer",
+            Self::Pair => "Player VS Player",
         }
     }
 }
@@ -112,7 +114,6 @@ enum Modal {
         start: std::time::Instant,
     },
     Result(std::time::Instant),
-    ArtMods(ArtTab),
     Pairing,
     Pick(usize),
     Preview(usize),
@@ -131,6 +132,7 @@ enum Modal {
 enum Cmd {
     Preferences,
     Set(Setting),
+    Manage(manager::Command),
     Toss(bool),
     ShowResult,
     ArtMods(ArtTab),
@@ -202,6 +204,12 @@ struct Desktop {
     lib: Library,
     art: ArtMods,
     prefs: Prefs,
+    section: Section,
+    managers: manager::Managers,
+    nickname: Entity<InputState>,
+    card_query: Entity<InputState>,
+    frame_pacer: preferences::FramePacer,
+    original_lib: Option<Library>,
     audio: Audio,
     page: Page,
     modal: Option<Modal>,
@@ -247,7 +255,19 @@ impl Desktop {
     fn new(root: PathBuf, lib: Library, win: &mut Window, cx: &mut Cx) -> Self {
         let prefs = Prefs::load(&root);
         i18n::set(prefs.english);
-        win.set_window_title(tr("PTCG  ·  对战室"));
+        win.set_window_title(tr("PTCG-headless"));
+        let nickname =
+            cx.new(|cx| InputState::new(win, cx).placeholder(tr("输入昵称，最多 16 字")));
+        set_text(&nickname, prefs.nickname.clone(), win, cx);
+        let card_query =
+            cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡名、编号、招式或效果")));
+        cx.subscribe(&card_query, |app, _, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Change) {
+                app.managers.cards_page = 0;
+                cx.notify();
+            }
+        })
+        .detach();
         let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder(tr("粘贴好友的配对码")));
         cx.subscribe_in(&pair_code, win, |app, _, e: &InputEvent, win, cx| {
             if matches!(e, InputEvent::PressEnter { .. }) && app.modal.is_none() {
@@ -272,7 +292,8 @@ impl Desktop {
             cx.subscribe(field, |_, _, _: &InputEvent, cx| cx.notify())
                 .detach();
         }
-        let art = ArtMods::open(&root, &lib);
+        let mut art = ArtMods::open(&root, &lib);
+        art.texture = prefs.texture;
         art.apply_skin();
         Self {
             art,
@@ -282,6 +303,12 @@ impl Desktop {
             modal: None,
             mode: Mode::Human,
             pair_code,
+            nickname,
+            card_query,
+            original_lib: None,
+            frame_pacer: Default::default(),
+            managers: Default::default(),
+            section: Section::General,
             connection: None,
             wide_mat: false,
             motion_enabled: prefs.motion && !cx.reduce_motion(),
@@ -392,6 +419,7 @@ impl Desktop {
     fn reload_art(&mut self, win: &mut Window, cx: &mut Cx) {
         self.art.sweep(true, win, cx);
         self.art = ArtMods::open(&self.root, &self.lib);
+        self.art.texture = self.prefs.texture;
         self.art.apply_skin();
     }
     fn dispatch(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) {
@@ -414,6 +442,7 @@ impl Desktop {
         if let Err(e) = self.execute(cmd, win, cx) {
             self.notice = Some((false, e))
         }
+        self.persist_match();
         if self.modal.is_some()
             && let Some(s) = self.session.as_mut()
         {
@@ -428,9 +457,9 @@ impl Desktop {
     fn execute(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) -> Result<(), String> {
         match cmd {
             Cmd::Preferences => {
-                self.modal = Some(Modal::Preferences);
-                self.stop_timer()
+                self.go_settings(Section::General, win, cx)?;
             }
+            Cmd::Manage(command) => self.manage(command, win, cx)?,
             Cmd::Set(setting) => self.change_setting(setting, win, cx)?,
             Cmd::Toss(heads) if self.mode == Mode::Pair => {
                 self.modal = None;
@@ -446,8 +475,7 @@ impl Desktop {
                 }
             }
             Cmd::ArtMods(tab) => {
-                self.modal = Some(Modal::ArtMods(tab));
-                self.stop_timer()
+                self.go_settings(Section::Mods(tab), win, cx)?;
             }
             Cmd::RefreshArt => self.reload_art(win, cx),
             Cmd::OpenArtDir(tab) => ArtMods::open_folder(&self.root, tab, cx)?,
@@ -565,10 +593,15 @@ impl Desktop {
                     Confirmation::Replace(index) => self.save(Some(index), win, cx)?,
                     Confirmation::Discard(s) => self.switch(s, win, cx)?,
                     Confirmation::Leave => {
+                        if let Some(lib) = self.original_lib.take() {
+                            self.lib = lib;
+                            self.reload_art(win, cx);
+                        }
                         self.connection = None;
                         self.session = None;
                         self.page = Page::Setup;
-                        self.stop_timer()
+                        self.stop_timer();
+                        self.return_from_replay(win, cx);
                     }
                     Confirmation::Concede => self.forfeit()?,
                 }
@@ -583,7 +616,9 @@ impl Render for Desktop {
     fn render(&mut self, win: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.audio.release_failed_device();
         if let Some(session) = &mut self.session {
-            session.tick(win);
+            if session.tick() {
+                self.frame_pacer.request(self.prefs.fps, win, cx);
+            }
             session.play_sounds(&self.audio, self.lib.c, self.prefs.dice);
             if self.modal.is_none() && !cx.has_active_drag() && session.take_result() {
                 let winner = session.frame().view["outcome"]["winner"].as_u64();
@@ -614,22 +649,27 @@ impl Render for Desktop {
             .text_size(px(14.))
             .line_height(px(21.))
             .child(self.nav(cx))
-            .when_some(self.notice.as_ref(), |d, (ok, s)| {
-                d.child(
-                    row()
-                        .flex_shrink_0()
-                        .px(px(28.))
-                        .py(px(5.))
-                        .bg(rgb(if *ok { skin().mint } else { skin().lilac }))
-                        .child(label(
-                            i18n::event(s),
-                            13.,
-                            if *ok { skin().teal } else { skin().danger },
-                        ))
-                        .child(spacer())
-                        .child(button(cx, "关闭", Cmd::Close, Tone::Plain)),
-                )
-            })
+            .when_some(
+                self.notice
+                    .as_ref()
+                    .filter(|_| !matches!(self.modal, Some(Modal::Preferences))),
+                |d, (ok, s)| {
+                    d.child(
+                        row()
+                            .flex_shrink_0()
+                            .px(px(28.))
+                            .py(px(5.))
+                            .bg(rgb(if *ok { skin().mint } else { skin().lilac }))
+                            .child(label(
+                                i18n::event(s),
+                                13.,
+                                if *ok { skin().teal } else { skin().danger },
+                            ))
+                            .child(spacer())
+                            .child(button(cx, "关闭", Cmd::Close, Tone::Plain)),
+                    )
+                },
+            )
             .child(page)
             .when_some(self.modal.as_ref(), |d, m| {
                 d.child(self.overlay(m, win, cx))
@@ -680,7 +720,12 @@ fn run() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
+        let pref = Prefs::load(&root);
+        let target = preferences::window_size(
+            pref.resolution,
+            cx.primary_display().map(|d| d.visible_bounds().size),
+        );
+        let bounds = Bounds::centered(None, target, cx);
         let minimum = size(px(1080.), px(680.));
         let placement = (WindowBounds::Windowed(bounds), minimum);
         #[cfg(windows)]
@@ -692,7 +737,7 @@ fn run() {
                 window_bounds: Some(placement.0),
                 window_min_size: Some(placement.1),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("PTCG  ·  对战室".into()),
+                    title: Some("PTCG-headless".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
