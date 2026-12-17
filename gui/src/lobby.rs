@@ -152,17 +152,7 @@ impl Desktop {
                             Tone::Dark
                         },
                     ))
-                })
-                .child(button(
-                    cx,
-                    if self.session.as_ref().is_some_and(Session::is_replay) {
-                        "结束回放"
-                    } else {
-                        "离开对局"
-                    },
-                    Cmd::Ask(Confirmation::Leave),
-                    Tone::Dark,
-                ));
+                });
         } else {
             for (title, page, glyph) in [
                 ("对战中心", Page::Setup, Icon::Play),
@@ -243,6 +233,19 @@ impl Desktop {
             );
         }
         bar.child(button(cx, "设置", Cmd::Preferences, Tone::Dark))
+            .when(playing, |bar| {
+                let title = if self.session.as_ref().is_some_and(Session::is_replay) {
+                    "结束回放"
+                } else {
+                    "离开对局"
+                };
+                bar.child(
+                    button(cx, title, Cmd::Ask(Confirmation::Leave), Tone::Red)
+                        .bg(rgb(0xc52c4d))
+                        .border_color(rgb(0xff8396))
+                        .shadow_md(),
+                )
+            })
     }
 }
 
@@ -367,11 +370,15 @@ impl Desktop {
                     .border_color(rgb(skin().edge))
                     .bg(rgb(skin().panel))
                     .hover(|s| s.bg(rgb(skin().raised)))
-                    .child(bold(
-                        POLICIES[self.policy[side]].1,
-                        if narrow { 12. } else { 13. },
-                        color,
-                    ))
+                    .child(
+                        bold(
+                            POLICIES[self.strategy_index(side)].1,
+                            if narrow { 12. } else { 13. },
+                            color,
+                        )
+                        .max_w(px(if narrow { 92. } else { 145. }))
+                        .truncate(),
+                    )
                     .child(icon(Icon::Down, 14., color)),
             );
         }
@@ -757,20 +764,32 @@ impl Desktop {
                 .relative(),
             )
     }
+    pub(super) fn strategy_slot(&self, side: usize) -> (usize, usize) {
+        (
+            usize::from(self.lib.region == "en"),
+            if self.mode == Mode::Watch {
+                side + 1
+            } else {
+                0
+            },
+        )
+    }
+
+    pub(super) fn strategy_index(&self, side: usize) -> usize {
+        let (pool, slot) = self.strategy_slot(side);
+        let selected = &self.prefs.strategies[pool][slot];
+        POLICIES
+            .iter()
+            .position(|(key, _)| *key == selected)
+            .unwrap_or(0)
+    }
 
     pub(super) fn strategies(&self, side: usize, cx: &mut Cx) -> Div {
         let mut body = col().px_5().pb_5().gap(px(6.));
-        for i in 0..POLICIES.len() {
-            let title = POLICIES[i].1;
-            body = body.child(
-                option(
-                    cx,
-                    title,
-                    Cmd::SelectPolicy(side, i),
-                    i == self.policy[side],
-                )
-                .h(px(43.)),
-            );
+        let selected = self.strategy_index(side);
+        for (i, (_, title)) in POLICIES.iter().enumerate() {
+            body =
+                body.child(option(cx, title, Cmd::SelectPolicy(side, i), selected == i).h(px(43.)));
         }
         body
     }
