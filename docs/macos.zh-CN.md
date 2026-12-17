@@ -9,6 +9,8 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 python3 scripts/package_macos.py
 ```
 
-安装包及其 SHA-256 校验文件生成在 `dist/`。在该目录用 `shasum -a 256 -c PTCG-0.1.0-macOS-Universal.pkg.sha256` 核对哈希。安装目标是 macOS 14 或更新版本的「应用程序」目录。应用使用临时签名，安装包没有开发者签名或 Apple 公证。
+安装包及其 SHA-256 校验文件生成在 `dist/`。在该目录用 `shasum -a 256 -c PTCG-0.1.1-macOS-Universal.pkg.sha256` 核对哈希。安装目标是 macOS 14 或更新版本的「应用程序」目录。应用使用临时签名，安装包没有开发者签名或 Apple 公证。
 
 脚本只复制运行所需的卡库、预设牌组、图标与指南。个人文件保存在 `~/Library/Application Support/PTCG/`。升级前可备份这个文件夹。自定义牌组在 `decks/custom`，本机导入的卡图在 `mods/card-art`。公开版使用贪心和随机策略，仓库不包含 Mod 包和模型权重。
+
+在「Mod 管理器」中选择本机卡面和卡背，详细路径见[卡图指南](cards/art.zh-CN.md)。
