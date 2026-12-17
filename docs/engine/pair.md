@@ -4,15 +4,13 @@
 
 ## Play directly between computers
 
-Use matching project versions. Run `./scripts/gui.sh` on Linux or macOS, or `.\scripts\gui.cmd` or the portable `ptcg-desktop.exe` on Windows. In 对战中心 (Battle Center), select the same Chinese or English Standard environment and choose 双人联机 (Multiplayer). Each player chooses the left deck independently. Printings can differ.
+Use matching versions and the same CN or EN format. Launch `./scripts/gui.sh` on Linux or macOS, or `.\scripts\gui.cmd` or `ptcg-desktop.exe` on Windows. Select Player VS Player. Each player chooses their own left-hand deck.
 
-1. The host clicks 创建对局 (Create match), then 复制配对码 (Copy code), and sends the code privately.
-2. The guest clicks 粘贴 (Paste) and 加入对局 (Join). The server checks catalog version, language and both 60-card decks before starting automatically.
-3. Each player controls the cards at the bottom by clicking or dragging. Only the acting player can submit a move. Either can concede or review their own history. During review, updates continue to arrive. Return to the live frame to play.
+1. The host chooses the time allowed per decision, creates a room, calls the toss and privately shares the six-digit PIN. The timer defaults to off. When enabled, running out of time loses the match.
+2. The guest searches the LAN or enters the host address and port, selects the room, enters the PIN and joins. The server checks versions and decks.
+3. Your cards appear at the bottom. Both players can review earlier steps. Return to the live frame to act.
 
-**Play only with a trusted host.** Both players see a recording notice. The server shuffles and resolves the match. It has the decks, seed and actions needed to reconstruct every hand. Each client receives only its own view, but a server on the host's computer still knows the entire game. Keep the code private. Anyone with the address and entry key it contains can claim that seat.
-
-Codes expire after ten minutes. A claimed seat cannot be reused. The listener closes when both players join. Connections use TCP and [Noise NNpsk0](https://noiseprotocol.org/noise.html#pre-shared-symmetric-keys) with independent random keys per seat. The handshake precedes deck and state exchange. No account or central matchmaking service is required.
+Play with a trusted host. The server can reconstruct both hands from the decks, seed and actions in its private journal. LAN discovery uses UDP 48761. The room advertises its name, format, port and timer. The PIN expires after ten minutes. The desktop uses SPAKE2 followed by a Noise handshake. The room stops advertising and accepting connections when both players join.
 
 Set your nickname in Settings. Both players save their own view in `recordings/`. Use Recordings for playback. Hosts can also open complete, verified games in Host journals.
 
@@ -22,13 +20,13 @@ The desktop host selects a local address and temporary port. A shared LAN or exi
 
 On [Windows](../windows.md) replace `./scripts/server.sh` with `.\scripts\server.cmd` in a checkout or `.\ptcg-server.exe` in the portable build.
 
-For multiple interfaces, port forwarding or two separate clients, run a standalone server on a computer both players can reach. Run this from the repository root. Each process hosts one match.
+CLI clients use long pairing codes. Desktop rooms use a six-digit PIN. For multiple interfaces, port forwarding or two separate clients, run a standalone server on a computer both players can reach. Run this from the repository root. Each process hosts one match.
 
 ```sh
 ./scripts/server.sh serve zh-CN --listen 0.0.0.0:48960
 ```
 
-The server prints one JSON line. Send `codes[0]` and `codes[1]` privately to their respective players. Both select Join in the desktop client. Replace `zh-CN` with `en` for English. Keep stdout out of public logs.
+The server prints one JSON line. Send `codes[0]` and `codes[1]` privately to their respective players. Both connect with the CLI join command. Replace `zh-CN` with `en` for English. Keep stdout out of public logs.
 
 - `--listen` sets the local address and port. The default uses all IPv4 interfaces and an OS-assigned port. Use `127.0.0.1:0` for single-machine testing.
 - `--advertise` sets the reachable IP and port in the code. IPv4 and bracketed IPv6 are supported. Configure any forwarding separately.
@@ -37,7 +35,7 @@ The server prints one JSON line. Send `codes[0]` and `codes[1]` privately to the
 
 ## Headless clients
 
-`host` starts a local server and player and prints a guest code. `join` reads the code from the first line of stdin and can connect to desktop, CLI or standalone hosts. Run the commands in separate terminals.
+`host` starts a local server and player and prints a guest code. `join` reads the code from the first line of stdin and can connect to CLI or standalone hosts. Run the commands in separate terminals.
 
 ```sh
 ./scripts/server.sh host zh-CN decks/fuzhou/01.json
