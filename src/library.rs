@@ -38,8 +38,15 @@ pub fn project_root() -> PathBuf {
     if let Some(root) = std::env::var_os("PTCG_HEADLESS_ROOT").filter(|p| !p.is_empty()) {
         return PathBuf::from(root);
     }
-    let local = PathBuf::from(".");
     let manifest = "data/catalog/manifest.json";
+    #[cfg(target_os = "macos")]
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| bundle_resources(&exe))
+    {
+        return dir;
+    }
+    let local = PathBuf::from(".");
     if local.join(manifest).is_file() {
         return local;
     }
@@ -57,6 +64,29 @@ pub fn project_root() -> PathBuf {
         }
     }
     local
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn bundle_resources(exe: &Path) -> Option<PathBuf> {
+    let bin = exe.parent()?;
+    let contents = bin.parent()?;
+    let resources = contents.join("Resources");
+    (bin.ends_with("Contents/MacOS")
+        && contents.join("Info.plist").is_file()
+        && resources.join("data/catalog/manifest.json").is_file())
+    .then_some(resources)
+}
+
+/// Installed macOS bundles are sealed. Keep per-user state across upgrades,
+/// while source trees and portable installs retain their original layout.
+pub fn user_root(root: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if root.ends_with("Contents/Resources") && root.with_file_name("Info.plist").is_file() {
+        if let Some(home) = std::env::var_os("HOME").filter(|p| !p.is_empty()) {
+            return PathBuf::from(home).join("Library/Application Support/PTCG");
+        }
+    }
+    root.to_owned()
 }
 
 pub fn region_name(s: &str) -> Result<&'static str, String> {
@@ -530,4 +560,21 @@ impl Catalog {
         }
         Ok(result)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn mac_bundle_finds_resources_independently_of_working_directory() {
+    let contents = std::env::temp_dir()
+        .join(format!("ptcg-bundle-{}", rand::random::<u64>()))
+        .join("PTCG.app/Contents");
+    let exe = contents.join("MacOS/ptcg-desktop");
+    let root = contents.join("Resources");
+    fs::create_dir_all(root.join("data/catalog")).unwrap();
+    fs::write(contents.join("Info.plist"), b"test").unwrap();
+    assert_eq!(bundle_resources(&exe), None);
+    fs::write(root.join("data/catalog/manifest.json"), b"{}").unwrap();
+    assert_eq!(bundle_resources(&exe).as_deref(), Some(root.as_path()));
+    assert_eq!(bundle_resources(&root.join("ptcg-desktop")), None);
+    fs::remove_dir_all(contents.parent().unwrap().parent().unwrap()).unwrap();
 }
