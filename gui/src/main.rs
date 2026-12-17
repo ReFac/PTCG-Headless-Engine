@@ -2,6 +2,7 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod art_mod;
 mod card_face;
 mod collection;
 mod lobby;
@@ -13,7 +14,7 @@ mod table;
 #[cfg(any(windows, test))]
 mod windows;
 
-use card_face::Faces;
+use art_mod::ArtMods;
 use cardlab::client::decks;
 use cardlab::{Catalog, Deck};
 use decks::{Arrangement, Group};
@@ -89,11 +90,12 @@ fn save_intent(existing: Option<usize>, confirmed: Option<usize>) -> Result<Save
 
 #[derive(Clone, Debug)]
 enum Modal {
+    ArtMods,
     Pairing,
     Pick(usize),
     Preview(usize),
     Settings(usize),
-    Detail(usize, Option<Box<Modal>>),
+    Detail(usize, Option<Box<Modal>>, bool),
     Confirm(Confirmation),
     Cards(String, Vec<(String, Vec<usize>)>),
     Prints(Option<usize>, usize),
@@ -102,6 +104,11 @@ enum Modal {
 
 #[derive(Clone, Copy, Debug)]
 enum Cmd {
+    ArtMods,
+    RefreshArt,
+    OpenArtDir,
+    ChooseArt(Option<usize>),
+    ToggleCardText,
     ToggleSidebar,
     ToggleMotion,
     Arrange(Arrangement),
@@ -162,6 +169,7 @@ fn open_library(root: &std::path::Path, region: &'static str) -> Result<Library,
 struct Desktop {
     root: PathBuf,
     lib: Library,
+    art: ArtMods,
     page: Page,
     modal: Option<Modal>,
     mode: Mode,
@@ -228,6 +236,7 @@ impl Desktop {
                 .detach();
         }
         Self {
+            art: ArtMods::open(&root, &lib),
             root,
             lib,
             page: Page::Setup,
@@ -274,6 +283,7 @@ impl Desktop {
         let source = match what {
             Switch::Region(lang) => {
                 self.lib = open_library(&self.root, lang)?;
+                self.reload_art(win, cx);
                 self.spreads = Default::default();
                 self.group = None;
                 self.subtype = None;
@@ -338,6 +348,10 @@ impl Desktop {
         self.notice = Some((true, format!("已保存「{name}」")));
         Ok(())
     }
+    fn reload_art(&mut self, win: &mut Window, cx: &mut Cx) {
+        self.art.sweep(true, win, cx);
+        self.art = ArtMods::open(&self.root, &self.lib);
+    }
     fn dispatch(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) {
         let (page, had_modal) = (self.page, self.modal.is_some());
         self.notice = None;
@@ -357,6 +371,21 @@ impl Desktop {
     }
     fn execute(&mut self, cmd: Cmd, win: &mut Window, cx: &mut Cx) -> Result<(), String> {
         match cmd {
+            Cmd::ArtMods => {
+                self.modal = Some(Modal::ArtMods);
+                self.stop_timer()
+            }
+            Cmd::RefreshArt => self.reload_art(win, cx),
+            Cmd::OpenArtDir => ArtMods::open_folder(&self.root, cx)?,
+            Cmd::ChooseArt(choice) => {
+                self.art.choose(&self.root, choice)?;
+                self.art.sweep(true, win, cx);
+            }
+            Cmd::ToggleCardText => {
+                if let Some(Modal::Detail(_, _, text)) = &mut self.modal {
+                    *text = !*text;
+                }
+            }
             Cmd::ToggleMotion => {
                 self.motion_enabled = !self.motion_enabled;
                 if let Some(s) = self.session.as_mut() {
@@ -433,7 +462,7 @@ impl Desktop {
             }
             Cmd::Detail(i) => {
                 let parent = self.modal.take().map(Box::new);
-                self.modal = Some(Modal::Detail(i, parent));
+                self.modal = Some(Modal::Detail(i, parent, false));
                 self.stop_timer()
             }
             Cmd::Close => {
@@ -442,7 +471,7 @@ impl Desktop {
                         self.connection = None;
                         None
                     }
-                    Some(Modal::Detail(_, Some(parent))) => Some(*parent),
+                    Some(Modal::Detail(_, Some(parent), _)) => Some(*parent),
                     Some(Modal::Prints(Some(side), _)) => Some(Modal::Preview(side)),
                     _ => None,
                 };
@@ -477,6 +506,7 @@ impl Render for Desktop {
         if let Some(session) = &mut self.session {
             session.tick(win);
         }
+        self.art.sweep(false, win, cx);
         let width = f32::from(win.viewport_size().width);
         let page = match self.page {
             Page::Setup => self.setup(win, cx).into_any_element(),
@@ -566,7 +596,7 @@ fn run() {
                 window_bounds: Some(placement.0),
                 window_min_size: Some(placement.1),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("PTCG Headless Engine  ·  对战室".into()),
+                    title: Some("PTCG  ·  对战室".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
