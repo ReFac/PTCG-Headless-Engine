@@ -34,6 +34,8 @@ sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev 
 
 在牌表或牌桌点击单张卡面可放大查看完整内容。按 Esc 会逐层返回。拖动中按 Esc 只取消拖动。宝可梦卡顶部显示进化阶段、卡名、HP 和属性，中部显示特性、招式费用、招式与伤害，底部显示弱点、抵抗力、撤退费用和编号。规则文字较长时可在中部滚动阅读。对战中的战斗位旁会显示当前 HP 和状态，放大后显示印刷数值。
 
+「Mod 管理器」可启用本地卡面包。未匹配的印刷版本使用原版卡面。目录和命名规则见[卡图说明](../cards/art.zh-CN.md)。
+
 ## 开始对战
 
 牌桌参照[官方规则书第 7 页](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf#page=7)布置。01 在下，使用青色。02 在上，使用珊瑚色。双方的战斗位隔中线相对，备战区在各自后排。01 左侧是奖赏区，右侧是牌库和弃牌区，02 的区域镜像排列。所有卡名均朝向读者。竞技场位于中线左侧，组合竞技场可以分别点开两张卡。
