@@ -34,6 +34,8 @@ Choose 换图 (Change print) in the list or editor's right panel for one or all 
 
 Click a card in the list or on the board to enlarge it. Esc backs out one level or cancels a drag. Pokémon show stage, name, HP and type at the top, Abilities, costs, attacks and damage in the scrollable center, and Weakness, Resistance, Retreat Cost and number below. The table shows current HP and status by the Active Pokémon. The enlarged view shows printed values.
 
+Enable local faces in the Mod manager. Missing printings keep their generated art. See [the folder layout](../cards/art.md).
+
 ## Play and spectate
 
 The layout follows [page 7 of the rulebook](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/ssp_rulebook_en.pdf#page=7). Cyan 01 sits below coral 02. Active Pokémon face across the center with Benches behind them. Player 01's Prizes sit on the left, deck and discard on the right. Player 02's layout mirrors it. All names face the reader. The Stadium is left of center. Inspect each half of a two-card Stadium separately.
