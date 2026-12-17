@@ -28,6 +28,8 @@ pub struct Battle<'a> {
     rng: ChaCha8Rng,
     watchdog: Watchdog,
     log: Vec<String>,
+    // Captured only for local spectators opting in to switching seats.
+    seat_logs: Option<[Vec<String>; 2]>,
 }
 
 impl<'a> Battle<'a> {
@@ -56,7 +58,39 @@ impl<'a> Battle<'a> {
             rng: ChaCha8Rng::seed_from_u64(seed ^ salt),
             watchdog: Watchdog::new(catalog),
             log: vec![],
+            seat_logs: None,
         })
+    }
+
+    pub fn with_opening_call(mut self, heads: bool) -> Result<Self, String> {
+        if self.game.steps() != 0 {
+            return Err("The opening toss is already over".into());
+        }
+        if !heads {
+            self.game.call_tails();
+        }
+        Ok(self)
+    }
+
+    pub(super) fn enable_spectator(&mut self) {
+        if self.policies.iter().all(Option::is_some) {
+            self.seat_logs = Some(Default::default());
+        }
+    }
+
+    pub(super) fn other_view(&self) -> Option<Value> {
+        self.seat_logs.as_ref()?;
+        let other = 1 - self.actor();
+        let mut view = self.game.seat_view(other);
+        view["viewer"] = json!(other);
+        Some(view)
+    }
+
+    pub fn seat_log(&self, seat: usize) -> &[String] {
+        self.seat_logs
+            .as_ref()
+            .and_then(|logs| logs.get(seat))
+            .map_or(&self.log, Vec::as_slice)
     }
 
     pub fn actor(&self) -> usize {
@@ -154,8 +188,13 @@ impl<'a> Battle<'a> {
                     } else {
                         "已处理必要选择"
                     };
-                    self.log
-                        .push(format!("{stage} · 0{} AI 超时 · {outcome}", seat + 1));
+                    let line = format!("{stage} · 0{} AI 超时 · {outcome}", seat + 1);
+                    if let Some(logs) = &mut self.seat_logs {
+                        for log in logs {
+                            log.push(line.clone());
+                        }
+                    }
+                    self.log.push(line);
                     return Ok(None);
                 };
                 index
@@ -171,6 +210,10 @@ impl<'a> Battle<'a> {
         } else {
             display.describe(action)
         };
+        let public = self
+            .seat_logs
+            .as_ref()
+            .map(|_| display.opponent_action(action));
         let turn = before.turn;
         let prizes = before.boards.each_ref().map(|board| board.prize_count);
         if let Some(ref mut out) = out {
@@ -183,8 +226,12 @@ impl<'a> Battle<'a> {
         } else {
             ["01", "02"]
         };
-        self.log
-            .push(action_line(&after, turn, prizes, names, seat, &text));
+        let line = action_line(&after, turn, prizes, names, seat, &text);
+        if let (Some(logs), Some(public)) = (&mut self.seat_logs, public) {
+            logs[seat].push(line.clone());
+            logs[1 - seat].push(action_line(&after, turn, prizes, names, seat, &public));
+        }
+        self.log.push(line);
         Ok((!player || seat == 0).then_some(index))
     }
 }
