@@ -13,7 +13,7 @@ impl Render for DragPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let face = match self.card {
             Some(id) => self.desktop.read(cx).face(id).held(self.width),
-            None => playmat::back(self.width, 0),
+            None => self.desktop.read(cx).back(self.width, 0),
         };
         // GPUI uses the source's top left as the origin. Keep the cursor near
         // the corner of the preview, even when dragging from a wide list row.
