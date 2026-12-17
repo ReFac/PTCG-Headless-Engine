@@ -4680,11 +4680,12 @@ dependencies = [
 
 [[package]]
 name = "ptcg-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui",
  "gpui-component",
  "gpui_platform",
+ "image",
  "ptcg-headless",
  "ptcg-pair",
  "rand 0.8.8",
