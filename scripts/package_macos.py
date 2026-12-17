@@ -1,4 +1,4 @@
-"""Build the offline Universal 2 macOS app and its Installer package."""
+"""Build the offline Apple Silicon macOS app and its Installer package."""
 
 import argparse
 import hashlib
@@ -10,16 +10,16 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 MIN_OS = "14.0"
 BUNDLE_ID = "local.ptcg.desktop"
-NAME = f"PTCG-headless-{VERSION}-macOS-Universal.pkg"
+NAME = f"PTCG-headless-{VERSION}-macOS-AppleSilicon.pkg"
 BINARIES = {
     "": ("ptcg-headless", "local-client", "card-images", "cardlab"),
     "net": ("ptcg-server",),
     "gui": ("ptcg-desktop",),
 }
-ARCHES = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+ARCH = "aarch64-apple-darwin"
 
 
 def run(*args, **kwargs):
@@ -32,23 +32,21 @@ def build(out: Path):
     for crate, names in BINARIES.items():
         manifest = ROOT / crate / "Cargo.toml"
         targets = ROOT / crate / "target"
-        for arch in ARCHES:
-            run(
-                "cargo",
-                "build",
-                "--locked",
-                "--release",
-                "--bins",
-                "--target",
-                arch,
-                "--manifest-path",
-                manifest,
-                "--target-dir",
-                targets,
-            )
+        run(
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "--bins",
+            "--target",
+            ARCH,
+            "--manifest-path",
+            manifest,
+            "--target-dir",
+            targets,
+        )
         for name in names:
-            paths = [targets / arch / "release" / name for arch in ARCHES]
-            run("lipo", "-create", *paths, "-output", out / name)
+            shutil.copyfile(targets / ARCH / "release" / name, out / name)
 
 
 def copy_resources(dest: Path):
@@ -81,22 +79,19 @@ def copy_resources(dest: Path):
     shutil.copyfile(dest / "gui/assets/PTCG.icns", dest / "PTCG.icns")
 
 
-def stage(app: Path, universal: Path):
+def stage(app: Path, arm64: Path):
     contents = app / "Contents"
     bin_dir = contents / "MacOS"
     bin_dir.mkdir(parents=True)
     for names in BINARIES.values():
         for name in names:
             exe = bin_dir / name
-            shutil.copyfile(universal / name, exe)
+            shutil.copyfile(arm64 / name, exe)
             exe.chmod(0o755)
-            run(
-                shutil.which("lipo") or "llvm-lipo",
-                exe,
-                "-verify_arch",
-                "arm64",
-                "x86_64",
-            )
+            # Require a thin, little-endian ARM64 Mach-O for every helper too.
+            with exe.open("rb") as f:
+                if f.read(8) != bytes.fromhex("cffaedfe0c000001"):
+                    raise ValueError(f"Expected a thin arm64 executable: {exe}")
     plist = dict(
         CFBundleDisplayName="PTCG-headless",
         CFBundleName="PTCG-headless",
@@ -106,7 +101,7 @@ def stage(app: Path, universal: Path):
         CFBundleInfoDictionaryVersion="6.0",
         CFBundlePackageType="APPL",
         CFBundleShortVersionString=VERSION,
-        CFBundleVersion="5",
+        CFBundleVersion="6",
         CFBundleDevelopmentRegion="zh-Hans",
         LSApplicationCategoryType="public.app-category.card-games",
         LSMinimumSystemVersion=MIN_OS,
@@ -132,7 +127,7 @@ def package(app: Path, output: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--universal-dir", type=Path, help="Use prebuilt universal binaries"
+        "--arm64-dir", type=Path, help="Use prebuilt arm64 binaries"
     )
     parser.add_argument(
         "--stage-only", type=Path, help="Write an unsigned .app here and stop"
@@ -140,13 +135,13 @@ def main():
     args = parser.parse_args()
     output = ROOT / "dist" / NAME
     with tempfile.TemporaryDirectory(prefix="ptcg-mac-") as work:
-        universal = args.universal_dir or Path(work) / "universal"
-        if args.universal_dir is None:
-            build(universal)
+        arm64 = args.arm64_dir or Path(work) / "arm64"
+        if args.arm64_dir is None:
+            build(arm64)
         app = (args.stage_only or Path(work)) / "PTCG-headless.app"
         if app.exists():
             raise FileExistsError(app)
-        stage(app, universal)
+        stage(app, arm64)
         if args.stage_only:
             print(app)
             return
