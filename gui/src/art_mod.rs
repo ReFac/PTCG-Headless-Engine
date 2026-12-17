@@ -128,6 +128,7 @@ impl Pack {
 
 #[derive(Default)]
 pub(super) struct ArtMods {
+    pub(super) texture: u32,
     styles: Styles,
     packs: Vec<Pack>,
     active: Option<usize>,
@@ -222,16 +223,19 @@ impl ArtMods {
         Some(Photo {
             path: back.path.clone(),
             cache: self.cache.clone(),
-            back_width: Some(width),
+            width: Resolution::Logical(width),
         })
     }
 
+    pub(super) fn file(&self, id: usize) -> Option<PathBuf> {
+        Some(self.packs.get(self.active?)?.images.get(&id)?.to_path_buf())
+    }
     pub(super) fn photo(&self, id: usize) -> Option<Photo> {
         let path = self.packs.get(self.active?)?.images.get(&id)?;
         Some(Photo {
             path: path.clone(),
             cache: self.cache.clone(),
-            back_width: None,
+            width: Resolution::Physical(self.texture),
         })
     }
 
@@ -275,9 +279,14 @@ fn sleeve_texture(source: &RenderImage, width: u32) -> Option<Arc<RenderImage>> 
     Some(Arc::new(RenderImage::new([image::Frame::new(small)])))
 }
 
+#[derive(Clone, Copy)]
+enum Resolution {
+    Logical(f32),
+    Physical(u32),
+}
 #[derive(Clone)]
 pub(super) struct Photo {
-    back_width: Option<f32>,
+    width: Resolution,
     path: Arc<Path>,
     cache: Rc<RefCell<Cache>>,
 }
@@ -303,8 +312,13 @@ impl RenderOnce for Picture {
         entry.used = true;
         match entry.item.use_image(win) {
             Some(Ok(image)) => {
-                let displayed = if let Some(width) = self.photo.back_width {
-                    let pixels = ((width * win.scale_factor()).ceil() as u32).next_power_of_two();
+                let pixels = match self.photo.width {
+                    Resolution::Logical(width) => {
+                        ((width * win.scale_factor()).ceil() as u32).next_power_of_two()
+                    }
+                    Resolution::Physical(n) => n,
+                };
+                let displayed = if pixels > 0 {
                     if pixels < u32::from(image.size(0).width) {
                         entry
                             .sizes
