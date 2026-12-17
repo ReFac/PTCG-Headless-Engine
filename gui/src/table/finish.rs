@@ -34,6 +34,7 @@ pub(super) fn verdict(v: &Value, mode: Mode) -> Verdict<'_> {
         "empty_field" => "对方场上没有宝可梦",
         "deck_out" => "对方无法抽牌",
         "simultaneous" => "同时达成胜利条件",
+        "conceded" if v["timed_out"] == true => "操作超时",
         "conceded" if mode == Mode::Watch && winner == Some(0) => "02 认输",
         "conceded" if mode == Mode::Watch => "01 认输",
         "conceded" if winner == Some(0) => "对手认输",
@@ -202,7 +203,7 @@ impl Desktop {
             .child(button(cx, "查看牌桌", Cmd::Close, Tone::Dark))
             .child(button(cx, "回看全局", Cmd::Jump(0), Tone::Outline))
             .when(self.mode != Mode::Pair && !s.is_replay(), |r| {
-                r.child(button(cx, "再来一局", Cmd::Start, Tone::Primary))
+                r.child(button(cx, "再来一局", Cmd::Rematch, Tone::Primary))
             });
         let card = col()
             .id("match-result")
