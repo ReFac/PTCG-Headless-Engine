@@ -75,7 +75,7 @@ impl Desktop {
         let mods = button(
             cx,
             "卡图 Mod",
-            Cmd::ArtMods,
+            Cmd::ArtMods(ArtTab::Faces),
             if self.art.enabled() {
                 Tone::Selected
             } else {
@@ -390,6 +390,8 @@ impl Desktop {
                 let offset = if idx == 0 { -0.52 } else { 0.52 } * width;
                 fan = fan.child(
                     face.showcase(width * 0.9)
+                        .id(("wing", *id))
+                        .card_tip(*id, cx)
                         .absolute()
                         .left(px((w - width * 0.9) * 0.5 + offset))
                         .top(px(h * 0.13)),
@@ -399,6 +401,8 @@ impl Desktop {
             let x = (w - width * 1.2) * 0.5 + if idx == 0 { -0.49 } else { 0.49 } * width;
             fan = fan.child(
                 img(pic.clone())
+                    .id(("wing", *id))
+                    .card_tip(*id, cx)
                     .absolute()
                     .left(px(x))
                     .top(px(h * 0.056))
@@ -409,6 +413,8 @@ impl Desktop {
         if let Some(&front) = spread.ids.first() {
             fan = fan.child(
                 div()
+                    .id(("cover", front))
+                    .card_tip(front, cx)
                     .absolute()
                     .top(px(3.))
                     .left(px((w - width) * 0.5))
