@@ -29,3 +29,5 @@ Rebuild `data/art/` locally. Git excludes it. Images include archived prints, wh
 Open the card art folder in the Mod manager. Use `mods/card-art/pack/region/set/print-id.png`, for example `mods/card-art/MyPack/en/JTG/JTG-30.png`. The Chinese region key is `zh-CN`. Refresh and enable the pack. Missing printings keep their generated faces. Use images you have permission to use.
 
 Place each sleeve in `mods/card-backs/name/back.png`. PNG, WebP, JPG and JPEG work best in a portrait 63∶88 ratio.
+
+Put interface colors in `mods/ui-themes/name/theme.json` and playmat pictures in `mods/playmats/name/background.png`. Refresh the corresponding tab after copying files.
