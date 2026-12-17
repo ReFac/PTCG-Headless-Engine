@@ -62,9 +62,9 @@ impl EditorPane {
 fn side_name(human: bool, side: usize) -> &'static str {
     match (human, side) {
         (true, 0) => "玩家",
-        (true, _) => "AI 对手",
-        (_, 0) => "AI 一",
-        _ => "AI 二",
+        (true, _) => "Computer",
+        (_, 0) => "Computer I",
+        _ => "Computer II",
     }
 }
 
@@ -627,8 +627,8 @@ impl Desktop {
         } else {
             660.
         };
-        let height = if matches!(modal, Modal::ArtMods(_)) {
-            568.
+        let height = if matches!(modal, Modal::Preferences) {
+            590.
         } else if matches!(modal, Modal::Preview(_)) {
             920.
         } else if (1..=3).contains(&versions) {
@@ -639,8 +639,8 @@ impl Desktop {
         let (title, body, large) = match modal {
             Modal::Preferences => (
                 "设置".to_owned(),
-                self.preferences(cx).into_any_element(),
-                false,
+                self.preferences(win, cx).into_any_element(),
+                true,
             ),
             Modal::Toss {
                 heads,
@@ -654,13 +654,8 @@ impl Desktop {
                 false,
             ),
             Modal::Result(start) => return self.result_screen(*start, win, cx),
-            Modal::ArtMods(tab) => (
-                "Mod 管理器".to_owned(),
-                self.art_picker(*tab, cx).into_any_element(),
-                true,
-            ),
             Modal::Pairing => (
-                "双人联机".to_owned(),
+                "Player VS Player".to_owned(),
                 self.pair_status(cx).into_any_element(),
                 false,
             ),
@@ -676,7 +671,7 @@ impl Desktop {
             Modal::Settings(side) => (
                 ui_format!(
                     "{} · 选择策略",
-                    "{} · AI policy",
+                    "{} · Strategy",
                     tr(side_name(self.mode.human(), *side))
                 ),
                 self.strategies(*side, cx).into_any_element(),
@@ -764,12 +759,22 @@ impl Desktop {
                         "放弃更改",
                     ),
                     Confirmation::Leave
-                        if self.mode == Mode::Pair
-                            && self.session.as_ref().is_some_and(Session::ended) =>
+                        if self.session.as_ref().is_some_and(Session::is_replay) =>
+                    {
+                        (
+                            "回到记录列表？",
+                            "关闭回放不会删除已保存的记录。",
+                            "返回记录",
+                        )
+                    }
+                    Confirmation::Leave
+                        if self.session.as_ref().is_some_and(|s| {
+                            s.recorded && (s.ended() || self.mode != Mode::Pair)
+                        }) =>
                     {
                         (
                             "返回对战中心？",
-                            "离开后将关闭本局回看，房主保存的操作记录会保留。",
+                            "已保存的对战记录会保留，可以稍后回放。",
                             "返回",
                         )
                     }
@@ -782,7 +787,7 @@ impl Desktop {
                     }
                     Confirmation::Leave => (
                         "离开对局？",
-                        "本局的对战进度与逐步回看记录会被清除。",
+                        "已关闭自动保存，本局离开后将无法回放。",
                         "离开",
                     ),
                     Confirmation::Concede => (
@@ -830,21 +835,19 @@ impl Desktop {
                 panel()
                     .id("modal")
                     .shadow_lg()
-                    .w(px(
-                        if matches!(modal, Modal::Opening | Modal::Preferences) {
-                            500.
-                        } else if matches!(modal, Modal::ArtMods(_)) {
-                            626.
-                        } else if matches!(modal, Modal::Pairing) {
-                            548.
-                        } else if is_zone {
-                            zone_width
-                        } else if large {
-                            555.
-                        } else {
-                            418.
-                        },
-                    ))
+                    .w(px(if matches!(modal, Modal::Opening) {
+                        500.
+                    } else if matches!(modal, Modal::Preferences) {
+                        864.
+                    } else if matches!(modal, Modal::Pairing) {
+                        548.
+                    } else if is_zone {
+                        zone_width
+                    } else if large {
+                        555.
+                    } else {
+                        418.
+                    }))
                     .when(large, |d| {
                         d.h(px((f32::from(win.viewport_size().height) - 90.).min(height)))
                     })
