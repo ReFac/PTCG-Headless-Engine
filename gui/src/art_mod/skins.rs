@@ -135,7 +135,7 @@ impl ArtMods {
                 Photo {
                     path: path.clone(),
                     cache: self.cache.clone(),
-                    back_width: None,
+                    width: Resolution::Physical(0),
                 }
                 .or(base(), ObjectFit::Cover, 0.),
             ),
