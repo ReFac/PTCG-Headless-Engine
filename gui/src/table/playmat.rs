@@ -735,6 +735,74 @@ impl Desktop {
         box_.child(info)
     }
 
+    // Stack public attachments over the card edges. The middle stays free for
+    // dragging, while each strip opens the complete equipment list.
+    fn stack_gear(&self, u: &InPlay, width: f32, active: bool, cx: &mut Cx) -> Div {
+        let (energy, tools) = u.equipment();
+        let h = width / CARD_RATIO;
+        let mut layer = div().absolute().inset_0();
+        for (right, cards, accent) in [(false, energy, 0x49e5c1), (true, tools, 0xffc864)] {
+            if cards.is_empty() {
+                continue;
+            }
+            let n = cards.len().min(if active { 5 } else { 3 });
+            let dy = ((h - 42.) / n as f32).clamp(3., 14.);
+            let stack_h = 38. + dy * (n - 1) as f32;
+            let offset = if active { -13. } else { -3. };
+            let mut stack = hit(cx, u.attached())
+                .id(format!("attached-{}-{}-{right}", u.seat, u.slot))
+                .absolute()
+                .top(px(((h - stack_h) * 0.5).max(1.)))
+                .w(px(27.))
+                .h(px(stack_h))
+                .unit_tip(u.seat, u.slot, cx)
+                .hover(|s| s.opacity(0.84));
+            stack = if right {
+                stack.right(px(offset))
+            } else {
+                stack.left(px(offset))
+            };
+            for (j, &id) in cards.iter().take(n).enumerate() {
+                stack = stack.child(
+                    div()
+                        .absolute()
+                        .top(px(dy * j as f32))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(accent))
+                        .bg(rgb(NIGHT))
+                        .shadow_md()
+                        .child(self.face(id).thumbnail()),
+                );
+            }
+            let badge = if right {
+                div().child(sigils::emblem("道具", 12., NIGHT))
+            } else {
+                let ix = &self.lib.index;
+                let key = if ix.element(cards[0]).is_empty() {
+                    ix.subtype(cards[0])
+                } else {
+                    ix.element(cards[0])
+                };
+                energy_token(key, 12.)
+            };
+            layer = layer.child(
+                stack.child(
+                    row()
+                        .absolute()
+                        .bottom(px(-3.))
+                        .justify_center()
+                        .gap(px(1.))
+                        .rounded(px(5.))
+                        .bg(rgb(accent))
+                        .w(px(27.))
+                        .child(badge)
+                        .child(bold(cards.len().to_string(), 10., NIGHT).line_height(px(14.))),
+                ),
+            );
+        }
+        layer
+    }
     fn active_row(&self, s: &Session, seat: usize, field: &Field, m: &Layout, cx: &mut Cx) -> Div {
         let v = &s.frame().view;
         let active = field.active.and_then(|slot| InPlay::at(v, seat, slot));
@@ -766,7 +834,9 @@ impl Desktop {
             } else {
                 card
             });
-            slot = s.target(slot, Target::Unit(seat, u.slot), cx);
+            slot = s
+                .target(slot, Target::Unit(seat, u.slot), cx)
+                .child(self.stack_gear(u, m.active, true, cx));
         } else {
             slot = slot.child(
                 empty(m.active)
@@ -890,6 +960,7 @@ impl Desktop {
                 place = place
                     .unit_tip(seat, unit.slot, cx)
                     .child(s.target(card, Target::Unit(seat, unit.slot), cx))
+                    .child(self.stack_gear(&unit, width, false, cx))
                     .child(
                         bold((i + 1).to_string(), 10., NIGHT)
                             .absolute()
@@ -1061,15 +1132,16 @@ impl Desktop {
     }
 
     pub(super) fn mat(&self, s: &Session, m: &Layout, cx: &mut Cx) -> Div {
+        let (accent, base) = phase_colors(&s.frame().view);
         let center = row().flex_shrink_0().justify_center().h(px(DIVIDER)).child(
-            bold("VS", 12., skin().gold)
+            bold("VS", 12., accent)
                 .font_weight(gpui::FontWeight::EXTRA_BOLD)
                 .text_center()
                 .rounded(px(5.))
                 .w(px(42.))
-                .bg(rgb(NIGHT))
+                .bg(rgb(base))
                 .border_1()
-                .border_color(rgba(0xc5d9ff78)),
+                .border_color(rgb(accent)),
         );
         let scene = self.art.playmat();
         let grid_visible = scene.is_none();
