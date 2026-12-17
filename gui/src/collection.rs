@@ -159,6 +159,7 @@ impl Desktop {
             Some(pane) => pane.details(i, 90., cx),
             None => hit(cx, Cmd::Detail(i)),
         }
+        .card_tip(i, cx)
         .flex()
         .items_center()
         .flex_1()
@@ -339,7 +340,9 @@ impl Desktop {
                         .rounded(px(7.))
                         .when(active, |d| d.bg(rgb(MINT)))
                         .hover(|s| s.bg(rgb(RAISED)))
-                        .when_some(front, |row, id| row.child(self.face(id).thumbnail()))
+                        .when_some(front, |row, id| {
+                            row.child(self.face(id).thumbnail().id(("cover", id)).card_tip(id, cx))
+                        })
                         .child(
                             bold(d.name.as_str(), 13., if active { TEAL } else { INK })
                                 .whitespace_normal()
@@ -593,8 +596,8 @@ impl Desktop {
         } else {
             660.
         };
-        let height = if matches!(modal, Modal::ArtMods) {
-            460.
+        let height = if matches!(modal, Modal::ArtMods(_)) {
+            568.
         } else if matches!(modal, Modal::Preview(_)) {
             920.
         } else if (1..=3).contains(&versions) {
@@ -603,9 +606,10 @@ impl Desktop {
             640.
         };
         let (title, body, large) = match modal {
-            Modal::ArtMods => (
+            Modal::Result(start) => return self.result_screen(*start, win, cx),
+            Modal::ArtMods(tab) => (
                 "卡图 Mod".to_owned(),
-                self.art_picker(cx).into_any_element(),
+                self.art_picker(*tab, cx).into_any_element(),
                 true,
             ),
             Modal::Pairing => (
