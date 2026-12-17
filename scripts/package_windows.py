@@ -112,6 +112,7 @@ def pack(target: str) -> Path:
                 "zh-CN-*.json",
                 "fuzhou/*.json",
                 "en-event/*.json",
+                "starters/*.json",
             ):
                 for deck in sorted((ROOT / "decks").glob(pattern)):
                     add(deck, deck.relative_to(ROOT).as_posix())
