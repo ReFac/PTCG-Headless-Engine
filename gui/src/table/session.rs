@@ -1,7 +1,7 @@
 //! The same history drives rendering and replay. A paired session has no
 //! simulation or hidden opponent state; only the server can advance it.
 use super::*;
-use cardlab::client::{PeerFrame, Route};
+use cardlab::client::{Cue, Frame, PeerFrame, Route};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sync {
@@ -39,6 +39,8 @@ pub(crate) struct Session {
     pub(super) playing: bool,
     pub(super) speed: usize,
     result_seen: bool,
+    viewer: Option<usize>,
+    sound_pending: Option<(bool, bool)>,
 }
 
 impl std::ops::Deref for Session {
@@ -56,13 +58,15 @@ impl Session {
     pub(super) fn open(game: Battle<'static>, seed: u64) -> Self {
         Self {
             timeline: Feed::Local {
-                game: Box::new(Timeline::open(game)),
+                game: Box::new(Timeline::spectate(game)),
                 seed,
             },
             dragging: None,
             motion: None,
             playing: true,
             speed: 1,
+            viewer: None,
+            sound_pending: None,
             result_seen: false,
         }
     }
@@ -81,18 +85,46 @@ impl Session {
             motion: None,
             playing: false,
             speed: 1,
+            viewer: None,
+            sound_pending: None,
             result_seen: false,
         })
     }
 
+    pub(crate) fn set_viewer(&mut self, viewer: Option<usize>) {
+        if let Feed::Local { game, .. } = &self.timeline
+            && game.view_at(self.cursor(), viewer).is_some()
+        {
+            self.viewer = viewer;
+            self.stop_motion();
+            self.sound_pending = None;
+        }
+    }
+
+    pub(crate) fn frame(&self) -> &Frame {
+        match &self.timeline {
+            Feed::Local { game, .. } => game
+                .view_at(self.cursor(), self.viewer)
+                .unwrap_or_else(|| game.frame()),
+            Feed::Paired { history, .. } => history.frame(),
+        }
+    }
+    pub(crate) fn previous_frame(&self) -> Option<&Frame> {
+        match &self.timeline {
+            Feed::Local { game, .. } => game.view_at(self.cursor().checked_sub(1)?, self.viewer),
+            Feed::Paired { history, .. } => history.previous_frame(),
+        }
+    }
+
     pub(super) fn seek(&mut self, n: usize) {
+        self.sound_pending = None;
         self.stop_motion();
         self.playing = false;
         self.dragging = None;
         self.timeline.seek(n);
     }
 
-    pub(super) fn seed(&self) -> Option<u64> {
+    pub(crate) fn seed(&self) -> Option<u64> {
         match self.timeline {
             Feed::Local { seed, .. } => Some(seed),
             Feed::Paired { .. } => None,
@@ -101,7 +133,9 @@ impl Session {
 
     pub(super) fn log(&self) -> &[String] {
         match &self.timeline {
-            Feed::Local { game, .. } => game.battle().log(),
+            Feed::Local { game, .. } => self
+                .viewer
+                .map_or_else(|| game.battle().log(), |seat| game.battle().seat_log(seat)),
             Feed::Paired { log, .. } => log,
         }
     }
@@ -263,8 +297,111 @@ impl Session {
         Ok(())
     }
 
+    // Consume sounds once per forward transition. Rendering extra frames or
+    // scrubbing history cannot re-trigger a sample. No timing feeds back to AI.
+    pub(crate) fn play_sounds(&mut self, audio: &Audio, catalog: &Catalog, dice: bool) {
+        use cardlab::cards::Kind;
+        let Some((animate, drop)) = self.sound_pending.take() else {
+            return;
+        };
+        let Some(prev) = self.previous_frame() else {
+            return;
+        };
+        let old = &prev.view;
+        let v = &self.frame().view;
+        let speed = if self.playing { self.speed } else { 1 };
+        let delay = |ms: usize| {
+            if animate {
+                ms * RATES[speed].1 as usize / 900
+            } else {
+                0
+            }
+        };
+        let mut draws = 0;
+        let mut strike = false;
+        let mut ko = false;
+        let mut hit = false;
+        for &cue in self.cues() {
+            match cue {
+                Cue::Play {
+                    seat, card, target, ..
+                } => {
+                    if old["turn"] == 0 && num(&old["viewer"]) != seat {
+                        continue;
+                    }
+                    let Some(c) = catalog.cards.get(card) else {
+                        continue;
+                    };
+                    let sound = match c.kind {
+                        Kind::Energy(_) | Kind::Special(_) => Sound::Energy,
+                        Kind::Stadium(_) => Sound::Stadium,
+                        Kind::Tool(_) => Sound::Equip,
+                        Kind::Trainer(_) => Sound::Trainer,
+                        Kind::Pokemon(_) if matches!(target, Target::Unit(..)) => Sound::Evolution,
+                        Kind::Pokemon(_) => Sound::Play,
+                    };
+                    audio.after(sound, if drop { 0 } else { delay(326) });
+                }
+                Cue::Draw { count, .. } => draws = draws.max(count),
+                Cue::Attack { .. } => strike = true,
+                Cue::Damage { .. } => hit = true,
+                Cue::Knockout { .. } => ko = true,
+            }
+        }
+        if strike {
+            audio.play(Sound::Strike);
+        }
+        let impact = if strike { delay(222) } else { 0 };
+        if ko {
+            audio.after(Sound::Knockout, impact);
+        } else if hit {
+            audio.after(Sound::Hit, impact);
+        }
+        for i in 0..draws.min(7) {
+            audio.after(Sound::Draw, impact + i * delay(65).max(25));
+        }
+        if !list(&v["coins"]).is_empty() {
+            audio.play(Sound::toss(dice));
+        }
+        let mut prizes = 0;
+        let (mut healed, mut status) = (false, false);
+        for seat in 0..2 {
+            let a = &old["boards"][seat];
+            let b = &v["boards"][seat];
+            prizes += num(&a["prize_count"]).saturating_sub(num(&b["prize_count"]));
+            for (was, now) in list(&a["field"]).iter().zip(list(&b["field"])) {
+                if was["stack"] != now["stack"] {
+                    continue;
+                }
+                healed |= num(&was["damage"]) > num(&now["damage"]);
+                status |= was["status"]["special"] != now["status"]["special"]
+                    || was["status"]["burned"] != now["status"]["burned"]
+                    || was["status"]["poisoned"] != now["status"]["poisoned"];
+            }
+        }
+        if prizes > 0 {
+            for i in 0..prizes.min(3) {
+                audio.after(Sound::Prize, impact + delay(150) + i * delay(120).max(75));
+            }
+        }
+        if healed {
+            audio.after(Sound::Heal, impact);
+        }
+        if status {
+            audio.after(Sound::Status, impact);
+        }
+        if let Some(index) = prev.selected {
+            match read(&old["actions"][index]["action"]) {
+                "power" | "use_stadium" => audio.play(Sound::Power),
+                "retreat" | "promote" => audio.play(Sound::Switch),
+                "resolve" if !hit && draws == 0 && prizes == 0 && !ko => audio.play(Sound::Tap),
+                _ => {}
+            }
+        }
+    }
     fn transition(&mut self, animate: bool, drop: bool) {
         self.dragging = None;
+        self.sound_pending = Some((animate, drop));
         self.motion = if animate {
             motion::Motion::new(self, if self.playing { self.speed } else { 1 })
         } else {
