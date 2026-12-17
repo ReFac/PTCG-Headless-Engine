@@ -62,6 +62,14 @@ impl std::ops::Deref for Session {
 }
 
 impl Session {
+    pub(crate) fn with_playback_speed(mut self, prefs: &Prefs) -> Self {
+        self.speed = RATES
+            .iter()
+            .position(|&(_, ms)| ms == prefs.playback_ms)
+            .unwrap_or(1);
+        self
+    }
+
     pub(super) fn open(game: Battle<'static>, seed: u64) -> Self {
         Self {
             timeline: Feed::Local {
@@ -678,6 +686,62 @@ mod replay_tests {
             assert!(!r.human_turn());
             assert!(r.submit(None, None, false, false).is_err());
             assert!(r.is_replay());
+        }
+    }
+    #[test]
+    fn rematch_and_replay_restore_the_chosen_rate() {
+        let lib = open_library(&cardlab::library::project_root(), "en").unwrap();
+        let start = |seed, prefs: &Prefs| {
+            let bots = [Some("greedy".parse().unwrap()); 2];
+            let game = Battle::new(lib.c, lib.lineups.each_ref(), bots, seed).unwrap();
+            Session::open(game, seed).with_playback_speed(prefs)
+        };
+        let mut p = Prefs::default();
+        assert_eq!(RATES[start(4, &p).speed], ("1×", 900));
+        for (i, (_, ms)) in RATES.iter().enumerate() {
+            p.playback_ms = *ms;
+            let mut next = start(5 + i as u64, &p);
+            next.step(None, false).unwrap();
+            next.seek(0);
+            assert_eq!(next.speed, i);
+        }
+        assert_eq!(RATES[start(12, &p).speed], ("10×", 90));
+        let mut game = start(13, &p);
+        let dir = attach(&mut game, &lib, Mode::Watch, ["Computer I", "Computer II"]);
+        let saved = archive::list_records(&dir.0, false).unwrap();
+        let replay = Session::from_recording(saved[0].play().unwrap()).with_playback_speed(&p);
+        assert_eq!(RATES[replay.speed], ("10×", 90));
+        p.playback_ms = 0;
+        assert_eq!(RATES[start(22, &p).speed], ("1×", 900));
+    }
+    #[test]
+    fn saving_mid_match_backfills_all_frames_and_keeps_recording() {
+        let lib = open_library(&cardlab::library::project_root(), "zh-CN").unwrap();
+        let game = Battle::new(
+            lib.c,
+            lib.lineups.each_ref(),
+            [Some("greedy".parse().unwrap()); 2],
+            21,
+        )
+        .unwrap();
+        let mut s = Session::open(game, 21);
+        for _ in 0..6 {
+            s.step(None, false).unwrap();
+        }
+        s.seek(2);
+        let dir = attach(&mut s, &lib, Mode::Watch, ["Computer I", "Computer II"]);
+        assert_eq!(s.cursor(), 2);
+        s.seek(6);
+        s.step(None, false).unwrap();
+        s.save_frames().unwrap();
+        let records = archive::list_records(&dir.0, false).unwrap();
+        assert_eq!(records.len(), 1);
+        let mut replay = Session::from_recording(records[0].play().unwrap());
+        assert_eq!(replay.latest(), 7);
+        for i in 0..=7 {
+            s.seek(i);
+            replay.seek(i);
+            assert_eq!(s.frame().view, replay.frame().view);
         }
     }
     #[test]
