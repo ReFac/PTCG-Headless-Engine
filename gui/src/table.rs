@@ -95,6 +95,7 @@ impl Desktop {
                     s.playing = false;
                     app.notice = Some((false, error));
                 }
+                app.persist_match();
                 cx.notify();
                 app.schedule(cx);
             });
@@ -140,6 +141,7 @@ impl Desktop {
                     .unwrap()
                     .set_viewer(self.prefs.perspective);
             }
+            self.start_archive();
             self.page = Page::Match;
             self.show_toss(called, cx);
             return Ok(());
@@ -272,7 +274,19 @@ impl Desktop {
             controls = controls.child(button(cx, "上一步", Cmd::Previous, Tone::Outline).h(px(32.)))
         }
         if !s.live() {
-            controls = controls.child(button(cx, "回到现场", Cmd::Live, Tone::Selected).h(px(32.)))
+            controls = controls.child(
+                button(
+                    cx,
+                    if s.is_replay() {
+                        "末尾"
+                    } else {
+                        "回到现场"
+                    },
+                    Cmd::Live,
+                    Tone::Selected,
+                )
+                .h(px(32.)),
+            )
         }
         if s.can_advance() {
             controls = controls
@@ -438,13 +452,8 @@ impl Desktop {
             body = body
                 .child(bold(finish::verdict(v, self.mode).summary(), 18., skin().gold).mt_2())
                 .child(label("点击行动记录可回看每一步的场面。", 13., skin().slate));
-            if let Some(conn) = &self.connection {
-                let text = if conn.host {
-                    "操作记录已写入本机 recordings 目录。"
-                } else {
-                    "操作记录已保存在房主端。"
-                };
-                body = body.child(label(text, 13., skin().teal).whitespace_normal());
+            if s.recorded {
+                body = body.child(label("对战记录已保存。", 13., skin().teal));
             }
         } else if frame.labels.is_empty() {
             body = body.child(label("仅显示对手的公开动作", 14., skin().slate));
