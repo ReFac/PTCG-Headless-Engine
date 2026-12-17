@@ -188,10 +188,14 @@ impl Desktop {
                                 .p(px(12.))
                                 .gap(px(8.))
                                 .rounded(px(8.))
-                                .bg(rgb(MINT))
+                                .bg(rgb(skin().mint))
                                 .hover(|h| h.bg(rgb(0x21466a)))
-                                .child(bold(caption, 14., INK).flex_1().whitespace_normal())
-                                .child(bold("›", 16., TEAL)),
+                                .child(
+                                    bold(i18n::event(caption), 14., skin().ink)
+                                        .flex_1()
+                                        .whitespace_normal(),
+                                )
+                                .child(bold("›", 16., skin().teal)),
                         ),
                 );
             }
