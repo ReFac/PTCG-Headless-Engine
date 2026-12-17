@@ -5,6 +5,7 @@ mod finish;
 mod motion;
 mod playmat;
 mod session;
+mod toss;
 use super::*;
 use crate::card_face::CARD_RATIO;
 use cardlab::client::{Battle, History, Source, Target, Timeline};
@@ -107,17 +108,20 @@ impl Desktop {
         Ok(())
     }
     pub(super) fn match_command(&mut self, cmd: Cmd, cx: &mut Cx) -> Result<(), String> {
-        if matches!(cmd, Cmd::Start) {
+        if matches!(cmd, Cmd::Start | Cmd::Toss(_)) {
+            let called = !matches!(cmd, Cmd::Toss(false));
             if self.mode == Mode::Pair {
                 return Ok(());
             }
-            let seed = self
-                .seed
-                .read(cx)
-                .value()
-                .trim()
-                .parse::<u64>()
-                .map_err(|_| "种子应为非负整数")?;
+            let entered = self.seed.read(cx).value();
+            let seed = if entered.trim().is_empty() {
+                u64::from(rand::random::<u32>())
+            } else {
+                entered
+                    .trim()
+                    .parse::<u64>()
+                    .map_err(|_| "种子应为非负整数")?
+            };
             let policy = |n: usize| -> Result<Option<Policy>, String> {
                 POLICIES[self.policy[n]].0.parse().map(Some)
             };
@@ -127,11 +131,18 @@ impl Desktop {
                 policy(1)?,
             ];
             self.session = Some(Session::open(
-                Battle::new(self.lib.c, decks, policies, seed)?,
+                Battle::new(self.lib.c, decks, policies, seed)?.with_opening_call(called)?,
                 seed,
             ));
+            if self.mode == Mode::Watch {
+                self.session
+                    .as_mut()
+                    .unwrap()
+                    .set_viewer(self.prefs.perspective);
+            }
             self.page = Page::Match;
-            self.modal = None;
+            self.show_toss(called, cx);
+            return Ok(());
         } else if let Some(s) = &mut self.session {
             match cmd {
                 Cmd::Act(frame, i) | Cmd::DropAction(frame, i)
@@ -186,38 +197,57 @@ impl Desktop {
             .gap(px(8.))
             .h(px(CONTROLS))
             .flex_shrink_0()
-            .child(bar(if finished { GOLD } else { fg }, 22.))
+            .child(bar(if finished { skin().gold } else { fg }, 22.))
             .child(bold(
                 if turn == 0 {
                     "对战准备".into()
                 } else {
-                    format!("第 {turn} 回合")
+                    ui_format!("第 {turn} 回合", "Turn {turn}")
                 },
                 18.,
                 WHITE,
             ))
             .child(tag(phase(v), fg, bg))
-            .when_some(s.seed(), |d, seed| {
+            .when_some(s.seed().filter(|_| self.mode != Mode::Watch), |d, seed| {
                 d.child(
-                    label(format!("种子  {seed}"), 12., MUTED)
-                        .max_w(px(142.))
-                        .truncate(),
+                    label(
+                        ui_format!("种子  {seed}", "Seed  {seed}"),
+                        12.,
+                        skin().muted,
+                    )
+                    .max_w(px(142.))
+                    .truncate(),
                 )
+            })
+            .when(self.mode == Mode::Watch, |d| {
+                let mut camera = row().gap_1().rounded(px(8.)).bg(rgb(skin().nav)).p(px(3.));
+                for (seat, label) in [(None, "自动"), (Some(0), "固定 01"), (Some(1), "固定 02")]
+                {
+                    camera = camera.child(
+                        option(
+                            cx,
+                            label,
+                            Cmd::Set(Setting::Perspective(seat)),
+                            self.prefs.perspective == seat,
+                        )
+                        .px(px(7.))
+                        .h(px(26.)),
+                    );
+                }
+                d.child(camera)
             })
             .when(!list(&v["coins"]).is_empty(), |d| {
                 let toss = list(&v["coins"])
                     .iter()
-                    .map(|coin| if coin == true { '正' } else { '反' })
-                    .collect::<String>();
-                d.child(
-                    label(format!("抛币  {toss}"), 12., GOLD)
-                        .max_w(px(100.))
-                        .truncate(),
-                )
+                    .enumerate()
+                    .map(|(i, coin)| toss::short(coin == true, self.prefs.dice, s.cursor(), i))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                d.child(label(toss, 12., skin().gold).max_w(px(100.)).truncate())
             })
             .child(spacer());
-        if !s.live() {
-            controls = controls.child(tag("历史回看", GOLD, 0x413627));
+        if !s.live() && self.mode != Mode::Watch {
+            controls = controls.child(tag("历史回看", skin().gold, 0x413627));
         }
         if self.mode.human() && s.can_concede() {
             controls = controls
@@ -227,7 +257,7 @@ impl Desktop {
             .p(px(3.))
             .gap(px(2.))
             .rounded(px(10.))
-            .bg(rgb(0x071329));
+            .bg(rgb(skin().nav));
         for (i, (title, _)) in RATES.into_iter().enumerate() {
             speed = speed.child(
                 option(cx, title, Cmd::Speed(i), s.speed == i)
@@ -279,19 +309,21 @@ impl Desktop {
         let name = if self.mode.human() {
             "我的手牌".into()
         } else {
-            format!("0{} 手牌", seat + 1)
+            ui_format!("0{} 手牌", "0{} hand", seat + 1)
         };
         let mut header = row()
             .h(px(playmat::HAND_HEADER))
             .gap(px(8.))
             .flex_shrink_0()
             .child(bar(fg, 14.))
-            .child(bold(name, 14., INK))
+            .child(bold(name, 14., skin().ink))
             .child(tag(hand.len().to_string(), fg, bg).py_0())
             .when(hand.len() > capacity, |d| {
-                d.child(label("滚动查看更多", 12., MUTED))
+                d.child(label("滚动查看更多", 12., skin().muted))
             })
-            .when_some(s.drag_hint(), |d, hint| d.child(label(hint, 12., SLATE)))
+            .when_some(s.drag_hint(), |d, hint| {
+                d.child(label(hint, 12., skin().slate))
+            })
             .child(spacer());
         for (zone, key, name) in [
             (Zone::Visible, "visible_top", "查看卡牌"),
@@ -307,7 +339,7 @@ impl Desktop {
             rack = rack
                 .items_center()
                 .justify_center()
-                .child(label("暂无手牌", 14., MUTED));
+                .child(label("暂无手牌", 14., skin().muted));
         } else {
             header =
                 header.child(button(cx, "查看全部", Cmd::Zone(Zone::Hand), Tone::Plain).h(px(24.)));
@@ -334,7 +366,8 @@ impl Desktop {
                     })
                     .group_hover("hand-card", |card| {
                         card.top(px(1.)).shadow(vec![
-                            BoxShadow::new(px(0.), px(0.), rgb(GOLD).into()).spread_radius(px(2.)),
+                            BoxShadow::new(px(0.), px(0.), rgb(skin().gold).into())
+                                .spread_radius(px(2.)),
                         ])
                     });
                 // Keep the hitbox stationary when the card lifts.
@@ -384,33 +417,37 @@ impl Desktop {
         } else if self.mode.human() && actor == 1 {
             "对手行动".into()
         } else {
-            format!("0{} 行动", actor + 1)
+            ui_format!("0{} 行动", "0{} acting", actor + 1)
         };
         let mut head = row()
             .flex_shrink_0()
             .gap_2()
-            .child(bar(if ended { GOLD } else { fg }, 17.))
+            .child(bar(if ended { skin().gold } else { fg }, 17.))
             .child(bold(title, 16., WHITE))
             .child(spacer());
         if !frame.labels.is_empty() {
-            head = head.child(tag(format!("{} 个选项", frame.labels.len()), fg, bg));
+            head = head.child(tag(
+                ui_format!("{} 个选项", "{} options", frame.labels.len()),
+                fg,
+                bg,
+            ));
         }
         let mut body = scroll(format!("actions-{}", s.cursor())).gap(px(6.));
         let mut finish = None;
         if ended {
             body = body
-                .child(bold(finish::verdict(v, self.mode).summary(), 18., GOLD).mt_2())
-                .child(label("点击行动记录可回看每一步的场面。", 13., SLATE));
+                .child(bold(finish::verdict(v, self.mode).summary(), 18., skin().gold).mt_2())
+                .child(label("点击行动记录可回看每一步的场面。", 13., skin().slate));
             if let Some(conn) = &self.connection {
                 let text = if conn.host {
                     "操作记录已写入本机 recordings 目录。"
                 } else {
                     "操作记录已保存在房主端。"
                 };
-                body = body.child(label(text, 13., TEAL).whitespace_normal());
+                body = body.child(label(text, 13., skin().teal).whitespace_normal());
             }
         } else if frame.labels.is_empty() {
-            body = body.child(label("仅显示对手的公开动作", 14., SLATE));
+            body = body.child(label("仅显示对手的公开动作", 14., skin().slate));
         } else {
             let offers: std::collections::HashMap<_, _> = s
                 .routes()
@@ -421,6 +458,7 @@ impl Desktop {
                 })
                 .collect();
             for (i, text) in frame.labels.iter().enumerate() {
+                let text = i18n::event(text);
                 let kind = read(&v["actions"][i]["action"]);
                 if choose && finish.is_none() && matches!(kind, "ready" | "end" | "stop_search") {
                     // Pin the original index outside the scrolling choices.
@@ -430,7 +468,7 @@ impl Desktop {
                 }
                 let used = frame.selected == Some(i);
                 let color = match kind {
-                    "attack" | "borrow" | "copy" | "machine" => GOLD,
+                    "attack" | "borrow" | "copy" | "machine" => skin().gold,
                     "power" => 0xc4a6ff,
                     _ => fg,
                 };
@@ -443,15 +481,23 @@ impl Desktop {
                     .rounded(px(8.))
                     .border_1()
                     .border_color(if used { rgb(color) } else { rgba(0x99cdf024) })
-                    .bg(rgb(if choose || used { bg } else { 0x0c1c38 }))
+                    .bg(rgb(if choose || used { bg } else { skin().bg }))
                     .flex_shrink_0()
                     .when(choose || used, |d| d.child(bar(color, 15.)))
                     .when_some(offers.get(&i), |d, &id| d.child(self.face(id).thumbnail()))
                     .child(
-                        bold(text, 13., if choose || used { INK } else { SLATE })
-                            .whitespace_normal()
-                            .min_w_0()
-                            .flex_1(),
+                        bold(
+                            text,
+                            13.,
+                            if choose || used {
+                                skin().ink
+                            } else {
+                                skin().slate
+                            },
+                        )
+                        .whitespace_normal()
+                        .min_w_0()
+                        .flex_1(),
                     );
                 if choose {
                     let choice = hit(cx, Cmd::Act(s.cursor(), i))
@@ -460,7 +506,7 @@ impl Desktop {
                         .min_w_0()
                         .flex_shrink_0()
                         .child(
-                            line.hover(move |h| h.bg(rgb(0x21466a)).border_color(rgb(color)))
+                            line.hover(move |h| h.bg(rgb(skin().raised)).border_color(rgb(color)))
                                 .child(bold("›", 16., color)),
                         );
                     body = body.child(if let Some(&card) = offers.get(&i) {
@@ -501,9 +547,13 @@ impl Desktop {
         let header = row()
             .flex_shrink_0()
             .gap_2()
-            .child(bar(TEAL, 16.))
-            .child(bold("行动记录", 15., INK))
-            .child(label(format!("{} / {}", s.cursor(), log.len()), 12., MUTED))
+            .child(bar(skin().teal, 16.))
+            .child(bold("行动记录", 15., skin().ink))
+            .child(label(
+                format!("{} / {}", s.cursor(), log.len()),
+                12.,
+                skin().muted,
+            ))
             .child(spacer())
             .child(
                 button(cx, "开局", Cmd::Jump(0), Tone::Plain)
@@ -527,14 +577,14 @@ impl Desktop {
                             .w_full()
                             .h(px(4.))
                             .rounded_full()
-                            .bg(rgb(if active { TEAL } else { 0x365277 }))
-                            .group_hover("checkpoint", |d| d.bg(rgb(GOLD))),
+                            .bg(rgb(if active { skin().teal } else { skin().edge }))
+                            .group_hover("checkpoint", |d| d.bg(rgb(skin().gold))),
                     ),
             );
         }
         let mut body = scroll("history").gap(px(3.));
         if log.is_empty() {
-            body = body.child(label("等待首次行动", 13., MUTED))
+            body = body.child(label("等待首次行动", 13., skin().muted))
         }
         for (i, entry) in log.iter().enumerate().rev() {
             let current = s.cursor() == i + 1;
@@ -549,18 +599,22 @@ impl Desktop {
                     .px(px(8.))
                     .py(px(7.))
                     .rounded(px(6.))
-                    .when(current, |e| e.bg(rgb(MINT)))
-                    .hover(|h| h.bg(rgb(0x203a5e)))
+                    .when(current, |e| e.bg(rgb(skin().mint)))
+                    .hover(|h| h.bg(rgb(skin().raised)))
                     .child(bold(
                         format!("{:02}", i + 1),
                         12.,
-                        if current { TEAL } else { MUTED },
+                        if current { skin().teal } else { skin().muted },
                     ))
                     .child(
-                        label(entry, 13., if current { INK } else { SLATE })
-                            .whitespace_normal()
-                            .min_w_0()
-                            .flex_1(),
+                        label(
+                            i18n::event(entry),
+                            13.,
+                            if current { skin().ink } else { skin().slate },
+                        )
+                        .whitespace_normal()
+                        .min_w_0()
+                        .flex_1(),
                     ),
             );
         }
@@ -584,7 +638,8 @@ impl Desktop {
             - if self.notice.is_some() { 45. } else { 0. };
         let width = f32::from(viewport.width) - 24.;
         let inspector_visible = self.mode.human() || !self.wide_mat;
-        let m = playmat::Layout::fit(width, height, inspector_visible);
+        let mut m = playmat::Layout::fit(width, height, inspector_visible);
+        m.bottom = num(&s.frame().view["viewer"]);
         let hand_area = m.board_width() - 2. * playmat::HAND_PADDING;
         let effects = s.overlay(self, &m);
         let table = col()
