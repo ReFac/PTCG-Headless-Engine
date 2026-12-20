@@ -13,8 +13,8 @@ class CargoTools(TestCase):
         with TemporaryDirectory() as tmp, patch("sys.platform", "win32"):
             target = Path(tmp) / "卡牌 对局"
             with patch.dict(os.environ, CARGO_TARGET_DIR=str(target)):
-                expected = target / "release/examples/trace.exe"
-                self.assertEqual(release_binary("examples/trace"), expected)
+                expected = target / "release/examples/event_split.exe"
+                self.assertEqual(release_binary("examples/event_split"), expected)
                 self.assertEqual(executable(expected), expected)
                 self.assertEqual(release_binary("cardlab"), target / "release/cardlab.exe")
 
