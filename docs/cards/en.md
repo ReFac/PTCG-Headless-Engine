@@ -1,45 +1,43 @@
-# International English Standard pool
+# 英文国际标准赛制卡池
 
-**English** · [简体中文](en.zh-CN.md) · [All guides](../README.md)
+[英文分弹卡库](../../data/sets/en/)是 2026-12-14 的英文卡牌快照。共 2,187 种可区分的卡牌，包含 1,919 种宝可梦、243 种训练家和 25 种能量。3,400 个来源编号已按对战效果合并。每条都含有规则或招式文本，另有 831 条包含图鉴介绍 `flavor`。部分卡本身没有图鉴文字，部分来源未收录。是否可用于当前引擎对战由 Rust 的效果支持范围决定。
 
-The [English sets](../../data/sets/en/) are a December 14, 2026 snapshot. The 3,400 source IDs merge by gameplay effect into 2,187 distinct cards, including 1,919 Pokémon, 243 Trainers and 25 Energy. Every record has rules or attack text. Another 831 include `flavor` text. Some cards lack that text, and some sources omit it. The Rust engine determines playable effects.
+## 赛制核验
 
-## Format checks
+- [官方登记表](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-deck-list-85x11.pdf)列出 H、I、J。[官方规则页面](https://play.pokemon.com/en-us/resources/rules/)说明旧版本再版的适用条件。本表仅输出当前标记的版本，并保留八种基本能量。基本能量的 `regulation_mark` 为空字符串。
+- [赛事手册 §4](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf)规定扩展包在美国上市后的第二个星期五取得比赛资格。[Delta Reign](https://www.pokemon.com/us/news/the-pokemon-tcg-mega-evolution-delta-reign-expansion-is-available-now) 于 2026-11-06 发售，11 月 20 日生效。[官方禁卡表](https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list/)核验时标准赛制没有禁卡。
+- 特典卡有单独的生效日。本次按[官方特典卡表](https://www.pokemon.com/us/pokemon-tcg-promo-card-legality-status)核对至 SVP 225 和 MEP 118，并过滤退环境标记。未枚举每种赠品、套装内同效重印和基础能量画面。
 
-- The [official registration sheet](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-deck-list-85x11.pdf) lists H, I and J. The [rules page](https://play.pokemon.com/en-us/resources/rules/) explains older reprints. This snapshot retains current marks plus eight Basic Energy types, which have an empty `regulation_mark`.
-- Under [tournament handbook `4](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf) expansions become legal on the second Friday after US release. [Delta Reign](https://www.pokemon.com/us/news/the-pokemon-tcg-mega-evolution-delta-reign-expansion-is-available-now) launched November 6, 2026 and became legal November 20. The [official ban list](https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list/) had no Standard bans at review time.
-- Promos have separate dates. This snapshot checks the [official promo list](https://www.pokemon.com/us/pokemon-tcg-promo-card-legality-status) through SVP 225 and MEP 118 and filters rotated marks. It omits some giveaways, equivalent reprints in boxed sets and Basic Energy artwork variants.
+## 双卡竞技场
 
-## Two-card Stadiums
+[Delta Reign 编号表](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/checklist/dlr_web_cardlist_en.pdf)中的三组传说竞技场按左右两张实体卡保存。参照[官方配对图解](https://www.pokemon-card.com/ex/m6/?slide=modal)，同名两半合计最多 4 张，允许不等量构筑。只检索到其中一半时不能单独打出。在手牌中同时持有匹配的左右两半时，可以打出这一对，占用本回合的一次竞技场机会。替换或弃掉时两张分别进入持有者的弃牌区。
 
-The [Delta Reign checklist](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/checklist/dlr_web_cardlist_en.pdf) contains three Legendary Stadium pairs stored as separate physical left and right cards. Under the [official pairing guide](https://www.pokemon-card.com/ex/m6/?slide=modal) the halves share a four-copy name limit and can appear in unequal numbers. A lone half cannot be played. With matching halves in hand, play the pair as the turn's Stadium. Replacing or discarding it sends both cards to their owner's discard pile.
-
-| Stadium | Left / right | Main effect |
+| 竞技场 | 左 / 右 | 主要效果 |
 |---|---|---|
-| Legendary Pyroduct | `me6-94` / `me6-95` | Evolution Pokémon on both sides lose their Abilities. |
-| Legendary Summit | `me6-96` / `me6-97` | An opponent takes one fewer Prize when their attack damage Knocks Out a Colorless Pokémon. |
-| Legendary Trench | `me6-98` / `me6-99` | Double healing on Pokémon. |
+| Legendary Pyroduct | `me6-94` / `me6-95` | 双方场上进化宝可梦的特性消失 |
+| Legendary Summit | `me6-96` / `me6-97` | 无色宝可梦因对手招式伤害昏厥时，对手少拿 1 张奖赏卡 |
+| Legendary Trench | `me6-98` / `me6-99` | 宝可梦的回复量翻倍 |
 
-Deduplication preserves `stadium_half`. For legacy decks that combined both halves under the left ID, restore the actual right-half counts manually. The old total cannot recover the split.
+去重时保留 `stadium_half`。沿用旧版牌组时，请检查早先被合并到左半编号的卡，按实际投入恢复右半张数。引擎无法从旧数量推断左右比例。
 
-## Playability
+## 对战可用性
 
-By default `cardlab coverage en` loads English rules from the bilingual catalog, applies [regional errata](../../data/errata.json) and checks printing eligibility and evolution chains. The December 14 snapshot compiles **2,187 / 2,187**. The [322 previously blocked cards](../../reports/cards/en-322.tsv) retain their old blockers by ID.
+默认的 `cardlab coverage en` 从双语目录加载英文规则，应用[地区勘误](../../data/errata.json)，再检查印刷资格和进化链。2026-12-14 快照可执行 **2,187 / 2,187**。[原先受限的 322 张](../../reports/cards/en-322.tsv)按卡牌 ID 保留旧阻塞字段。
 
-- Compiling raw JSONL skips catalog errata. A typo in Zekrom `me55-56` blocks that card, leaving 2,186.
-- The raw Adventure Lantern record `me6-90` incorrectly labels it a Tool. Both [printing 126](https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/me06/126/) and [printing 90](https://limitlesstcg.com/cards/en/DLR/90) list it as an Item. The catalog preserves the raw text and subtype, corrects the classification and supports separate Basic Fire and Basic Lightning Energy searches. Raw and corrected versions have separate fingerprint checks.
-- Execution coverage checks admission to the engine. See [effect coverage](effects.md) for trigger and resolution testing and limitations.
+- 单独编译原始 JSONL 会跳过目录勘误，捷克罗姆 `me55-56` 的招式用字会阻止编译该卡，得到 2,186 张。
+- Adventure Lantern 的原始代表编号 `me6-90` 被误标成道具。[同卡印刷 126](https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/me06/126/)和[印刷 90](https://limitlesstcg.com/cards/en/DLR/90)均将其列作物品。保留原文和原始子类型，在目录里更正分类，使用时分步检索基本火能量和基本雷能量。原始版本与勘误版本分别校验规则指纹。
+- 执行覆盖率检查卡牌能否进入引擎。触发与结算的测试范围和局限见[效果说明](effects.md)。
 
-## Sources and deduplication
+## 来源与去重
 
-1. [Pokémon TCG Data](https://github.com/PokemonTCG/pokemon-tcg-data) supplies structured data for 18 expansions from Temporal Forces through Delta Reign, Basic Energy and some promos. [Limitless](https://limitlesstcg.com/cards) supplies English Standard eligibility, marks, missing promos and rules text without art metadata. Expansion numbers must agree. Some upstream `legalities` flags are stale. Filtering by both Standard and marks excludes incorrectly H-marked TEF 022, 140, 149, TWM 161, 226 and SSP 252.
-2. The key uses Limitless rules sections for name, type, HP, evolution, Abilities, costs, damage, effects, Weakness, Resistance and retreat. It ignores artist, number, rarity and flavor text. DLR 084, 138 and 141 merge. MEG 008 and MEP 046 share a name and attack but differ in cost and damage. The first representative supplies `id`. Per-set `printings` contains local IDs and the merged record contains all IDs. `set_codes` in `data/en.meta.json` maps `me6-84` to DLR 084. The four-copy limit uses card names.
-3. [TCGdex](https://github.com/tcgdex/cards-database) fills SVP 213–215, some flavor text and Resistance values for 30C [093](https://api.tcgdex.net/v2/en/cards/30th-093) and [102](https://api.tcgdex.net/v2/en/cards/30th-102). The importer also fixes missing evolution sources, stages and duplicate Mega Evolution Prize rules. [SVP 190, 225 and MEP 093](https://bulbapedia.bulbagarden.net/wiki/Pikachu_%28SVP_Promo_101%29), missing from Limitless, share Scrappy Spark rules. The original G-marked SVP 101 is excluded. [MEP 118](https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/mep/118/) merges into DLR 084.
-4. The dataset contains text and structured fields only. Refreshing reads temporary pages and text without saving images or image URLs. Third-party records may have omissions or typos, particularly standalone promos. Official errata and event judges take precedence.
+1. [Pokémon TCG Data](https://github.com/PokemonTCG/pokemon-tcg-data) 提供从 Temporal Forces 至 Delta Reign 的 18 个扩展包、基础能量和部分特典的结构化数据。[Limitless](https://limitlesstcg.com/cards) 提供现行英文 Standard 资格、规则标记、缺失特典和不含插画信息的规则文本。两边的扩展包编号必须一致。上游的部分 `legalities` 标记已过时。脚本用英文 Standard 栏及规则标记双重过滤，例如剔除错标 H 的 TEF 022、140、149，TWM 161、226 及 SSP 252。
+2. 去重键取自 Limitless 规则区的各段文字，包括名称、属性、HP、进化、特性、招式费用、伤害、效果及弱抗撤退，排除画师、编号、罕贵度和图鉴文字。例如 DLR 084、138、141 合并，MEG 008 与 MEP 046 虽同名同招式，因费用和伤害不同保留两条。`id` 是首个代表版本，单弹的 `printings` 含本弹来源编号，合并后包含全部来源编号，`data/en.meta.json` 的 `set_codes` 可将 `me6-84` 对应为 DLR 084。卡组四张上限仍按卡名计算。
+3. [TCGdex](https://github.com/tcgdex/cards-database) 补齐 SVP 213 至 215、部分图鉴介绍，以及 30C [093](https://api.tcgdex.net/v2/en/cards/30th-093) 和 [102](https://api.tcgdex.net/v2/en/cards/30th-102) 的抵抗数值。脚本也修正了个别缺失的进化来源、阶段和重复的超级进化奖赏规则。Limitless 未列出的 [SVP 190、225 与 MEP 093](https://bulbapedia.bulbagarden.net/wiki/Pikachu_%28SVP_Promo_101%29) 共用 Scrappy Spark 规则，剔除原 G 标记的 SVP 101。[MEP 118](https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/mep/118/) 归入 DLR 084。
+4. 数据只存文字和结构化字段。刷新会读入临时网页和文本数据，未下载卡图或保存图片地址。第三方资料可能存在漏项和转录错误，快照不保证涵盖所有独立特典，官方勘误和当场裁判裁定优先。
 
-## Refresh and verify
+## 刷新和验证
 
-Run from the repository root. Offline play uses the committed snapshot without fetching.
+在项目根目录运行。训练和离线对战可直接使用已提交的快照，无需运行抓取脚本。
 
 ```sh
 python -m pip install requests beautifulsoup4
@@ -47,4 +45,4 @@ python tools/en.py
 python3 -m unittest discover -s tests -p 'test_en.py'
 ```
 
-By default the script updates [sets and indexes](catalog.md#storage-by-set), discovers expansions from online set lists and evaluates eligibility on the run date. `--out` selects another JSONL file. `--as-of 2026-12-14` sets only the expansion eligibility date. It cannot restore historical online databases, bans or promo tables. Before writing, the script checks completeness and unique IDs. `data/en.meta.json` records set names, counts and SHA-256. After refreshing, verify rotation and promo dates against official links and update `MARKS`, `PROMOS` in `tools/en.py` and the regression tests. For gaps in promo numbering check individual dates before raising the cutoff.
+脚本默认更新[各弹文件与索引](catalog.md#分弹存储)，从在线集合目录发现新扩展包，使用运行当天计算生效日。`--out` 可以指定另一份 JSONL 文件，`--as-of 2026-12-14` 仅指定扩展包资格日期，无法回放历史版本的在线数据库、禁卡表或特典表。写入前检查扩展包完整性和编号唯一性，地区元数据 `data/en.meta.json` 记录集合名称、数量及 SHA-256。刷新后应按官方链接复核轮换和特典日期，更新 `tools/en.py` 的 `MARKS`、`PROMOS` 以及对应回归测试。若特典编号出现空档，需按具体生效日核对，不能直接把上限调到最大编号。
