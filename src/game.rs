@@ -2,6 +2,7 @@
 mod abilities;
 pub mod arena;
 mod audit;
+mod belief;
 pub mod borrow;
 mod cage;
 pub mod calculation;
@@ -11,14 +12,19 @@ pub mod equipment;
 pub mod extra;
 mod field;
 mod field_modifiers;
+mod frontier_world;
 pub mod items;
 mod knockout;
+mod lethal;
 mod link_choices;
 mod links;
 mod machines;
+mod master_belief;
+mod pimc_belief;
 mod player;
 mod policy_view;
 mod powers;
+mod public_plays;
 mod quotes;
 mod resolution;
 mod scenario;
@@ -32,6 +38,7 @@ pub(crate) mod tests;
 
 pub use audit::Inventory;
 pub use checkup::CheckEffect;
+pub use master_belief::HandEstimate;
 pub use quotes::AttackInfo;
 pub use setup::{MulliganJudge, OpeningRole};
 
@@ -46,6 +53,7 @@ use audit::flip_coin;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::Serialize;
+use std::sync::Arc;
 use techniques::Technique;
 
 #[derive(Debug, Clone, Default)]
@@ -287,6 +295,7 @@ struct Seat {
     song_bonus: u16,
     legacy_used: bool,
     draw_count: u32,
+    last_play: master_belief::LastPlay,
     knockout_count: u32,
     audit_knockouts: Option<Vec<audit::Exit>>,
     drawn: Vec<Id>,
@@ -309,6 +318,8 @@ struct Seat {
     deck: Vec<Id>,
     hand: Vec<Id>,
     prizes: Vec<Id>,
+    // Private multiset inferred by the owner. Empty until legitimately seen.
+    known_prizes: Vec<Id>,
     discard: Vec<Id>,
     field: Vec<Unit>,
     mulligans: usize,
@@ -316,6 +327,7 @@ struct Seat {
     reveals: Vec<Vec<Id>>,
     judge_reveal: Vec<Id>,
     public_picks: Vec<Id>,
+    known_hand: Vec<Id>,
     revealed_returns: Vec<Id>,
 }
 impl Seat {
@@ -624,6 +636,8 @@ enum Resume {
 pub struct Game<'a> {
     player: Option<Box<player::Player>>,
     catalog: &'a Catalog,
+    decklists: Arc<[Vec<Id>; 2]>,
+    recent: [public_plays::Declaration; 4],
     seats: [Seat; 2],
     rng: ChaCha8Rng,
     coins: Coins,
@@ -683,7 +697,7 @@ impl<'a> Game<'a> {
         if limit == 0 {
             return Err("step limit must be positive".into());
         }
-        let initial = [catalog.expand(decks[0])?, catalog.expand(decks[1])?];
+        let initial = Arc::new([catalog.expand(decks[0])?, catalog.expand(decks[1])?]);
         Ok(move |seed| {
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
             let actor = rng.gen_range(0..2);
@@ -694,6 +708,8 @@ impl<'a> Game<'a> {
             Self {
                 player: None,
                 catalog,
+                decklists: Arc::clone(&initial),
+                recent: Default::default(),
                 seats,
                 rng,
                 coins: Default::default(),
@@ -760,6 +776,20 @@ impl<'a> Game<'a> {
     }
     pub(crate) fn catalog(&self) -> &Catalog {
         self.catalog
+    }
+
+    /// The training scorer uses only visible units, its hand and legal actions.
+    pub(crate) fn zero_view(&self) -> crate::zero::Visible<'_> {
+        crate::zero::Visible {
+            cards: &self.catalog.cards,
+            own: &self.seats[self.actor].field,
+            foe: if self.turn == 0 {
+                &[]
+            } else {
+                &self.seats[1 - self.actor].field
+            },
+            hand: &self.seats[self.actor].hand,
+        }
     }
 
     fn boards_for(&self, viewer: usize) -> [Board<'_>; 2] {
@@ -1332,6 +1362,13 @@ impl<'a> Game<'a> {
         Ok(())
     }
     pub(crate) fn apply(&mut self, action: Action) {
+        self.declare(&action);
+        self.remember_last_play(&action);
+        let before = self.watch_hands(&action);
+        self.apply_action(action);
+        self.update_hands(before);
+    }
+    fn apply_action(&mut self, action: Action) {
         self.remember_suppression();
         self.refresh_venue();
         use Action::*;
@@ -1949,7 +1986,7 @@ impl<'a> Game<'a> {
             .field
             .iter()
             .skip(1)
-            .any(|u| self.catalog.cards[u.top()].name == "Lunatone");
+            .any(|u| matches!(self.catalog.cards[u.top()].name.as_str(), "Lunatone" | "月石"));
         let bonus = self.bonus_damage(a);
         let penalty = self.link_penalty(a);
         let weakness_factor = self.weakness_factor();
