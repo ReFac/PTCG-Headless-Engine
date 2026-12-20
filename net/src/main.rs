@@ -18,7 +18,8 @@ const USAGE: &str =
     "ptcg-server serve <zh-CN|en> [--listen IP:PORT] [--advertise IP:PORT] [--records DIR]
 ptcg-server host <zh-CN|en> <deck.json> [--listen IP:PORT] [--advertise IP:PORT] [--records DIR]
 ptcg-server join <zh-CN|en> <deck.json>   (paste the invite on the first line of stdin)
-ptcg-server export <private-match.jsonl> <decisions.jsonl>
+ptcg-server export <private-match.jsonl> <training.jsonl>
+ptcg-server annotate <private-match.jsonl> <private-master.json>
 Clients accept JSON lines e.g. {\"revision\":0,\"action\":0} or {\"revision\":1,\"concede\":true}.
 Both decks, decisions and shuffle seed are saved by the host. Only play with a trusted host.";
 
@@ -97,9 +98,16 @@ fn run() -> Result<(), String> {
     }
     if let [op, src, dst] = &args[..] {
         match op.as_str() {
-            "export" => {
-                let count = records::export(Path::new(src), Path::new(dst))?;
-                return print_line(json!({"type":op,"decisions":count,"file":dst}));
+            "export" | "annotate" => {
+                let convert = if op == "export" {
+                    records::export
+                } else {
+                    records::annotate
+                };
+                let count = convert(Path::new(src), Path::new(dst))?;
+                return print_line(
+                    json!({"type":op,"decisions":count,"file":dst,"private_replay":op=="annotate"}),
+                );
             }
             "join" => {
                 let mut code = String::new();
