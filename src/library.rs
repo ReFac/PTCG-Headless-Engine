@@ -1,6 +1,7 @@
 //! Join localized source records through a checked, chronological printing index.
 //! Only the requested region supplies rules to the compiler.
 mod editions;
+mod subway;
 pub use editions::Printing;
 mod sets;
 pub use sets::{compare_numbers, read_snapshot};
@@ -32,7 +33,7 @@ pub(crate) fn reserved_windows_name(name: &str) -> bool {
         .is_some_and(|n| n.chars().count() == 1 && "123456789¹²³".contains(n))
 }
 
-/// Resolve only the engine's data files. Caller-supplied paths
+/// Resolve only the engine's data and model files. Caller-supplied paths
 /// (decks, custom snapshots, configuration) always use the caller's cwd.
 pub fn project_root() -> PathBuf {
     if let Some(root) = std::env::var_os("PTCG_HEADLESS_ROOT").filter(|p| !p.is_empty()) {
@@ -184,6 +185,7 @@ pub(crate) struct Library {
     unavailable_prints: HashSet<String>,
     foreign_records: HashSet<String>,
     editions: Option<editions::Editions>,
+    pub(crate) preview_rules: HashMap<String, crate::cards::Kind>,
 }
 impl Library {
     fn uid(&self, id: &str) -> Option<&str> {
@@ -269,6 +271,10 @@ fn allowed(p: &Value, origin: &Value, env: &Environment, source: &Source, date: 
     p["region"] == "en" && date == source.as_of
 }
 impl Catalog {
+    pub(crate) fn standard_region(&self) -> Option<&'static str> {
+        self.library.as_ref().map(|lib| lib.region)
+    }
+
     pub fn standard(region: &str, env: Environment) -> Result<Self, String> {
         Self::from_library(project_root().join("data"), region, env)
     }
@@ -328,6 +334,7 @@ impl Catalog {
             unavailable_prints: HashSet::new(),
             foreign_records: HashSet::new(),
             editions: None,
+            preview_rules: HashMap::new(),
         });
         let mut order = vec![];
         for lang in ["zh-CN", "en"] {
@@ -425,6 +432,9 @@ impl Catalog {
                 lib.unavailable_prints.insert(pid.into());
             }
         }
+        if let Some(crate::environment::Preview::Subway20) = env.preview {
+            subway::install(&mut lib, root, &mut order, &mut env)?;
+        }
         lib.normalize_env(&mut env)?;
         for (n, mut p) in prints.into_iter().enumerate() {
             let uid = field(&p, "canonical_id")?.to_owned();
@@ -483,7 +493,11 @@ impl Catalog {
             row["printings"] = Value::Array(eligible.iter().map(|p| p["id"].clone()).collect());
             rows.push(row);
         }
-        Self::assemble(rows, env, Some(lib))
+        let mut catalog = Self::assemble(rows, env, Some(lib))?;
+        if let Some(crate::environment::Preview::Subway20) = catalog.env.preview {
+            subway::apply_stats(&mut catalog)?;
+        }
+        Ok(catalog)
     }
     pub fn canonical_id(&self, id: &str) -> Option<&str> {
         self.library.as_ref()?.uid(id)
