@@ -1,34 +1,37 @@
-# Local bot turn timeouts
+# 本地 AI 回合超时
 
-**English** · [简体中文](ai-timeout.zh-CN.md) · [All guides](../README.md)
+每局对战中，每个席位在同一回合默认有 **10 秒** 的推理时间。多次决策累计计时。开局布置单独算作第 0 回合。轮到人类思考、暂停、回看以及界面播放动画的时间不计入预算。比赛时钟和主动认输仍使用各自的接口。
 
-Each seat has **10 seconds per turn** by default, shared across all its decisions. Setup counts as turn 0. Human thinking, pauses, replay and animations do not use this budget. Match clocks and concessions have separate interfaces.
+## 配置
 
-## Configuration
-
-Set `PTCG_AI_TIMEOUT_MS` in milliseconds. These commands allow each seat three seconds per turn.
+用环境变量 `PTCG_AI_TIMEOUT_MS` 设置毫秒数。例如，以下命令把每个席位每回合的预算设为 3 秒。
 
 ```sh
 PTCG_AI_TIMEOUT_MS=3000 ./scripts/gui.sh
 PTCG_AI_TIMEOUT_MS=3000 cargo run --release -- run en decks/en-fire.json decks/en-water.json 1 42
+PTCG_AI_TIMEOUT_MS=3000 cargo run --release --example learn -- eval 42 2
 ```
 
-Set it to `0` to force timeouts in tests. Missing or invalid unsigned values use the default. Each match reads the setting when creating its watchdog. It applies to all local bots, including batch and single-player games. Programs submitting moves over stdin manage their own deadlines.
+设置为 `0` 可以在测试中稳定触发超时。未设置或无法解析为无符号整数时，使用默认值。环境变量在每局创建看门狗时读取。每个本地对手都使用这个设置，包括自对弈、训练、评估和单人对局。通过标准输入自行提交动作的外部程序负责自己的决策时限。
 
-## After a timeout
+[Zero 训练器](../experiments/zero.md)要求预算为正整数。它只运行内置的有限步骤策略，在每次同步推理返回后检查累计时间，超时即作废这对样本。此路径不支持外部回调或抢占卡死线程。留出评估、命令行对战和桌面端都使用常规看门狗。
 
-- In the main phase the engine ends the turn, including end effects, Pokémon Checkup, Knock Outs and promotion.
-- During searches and unresolved effects it declines optional choices and takes the first legal mandatory choice. Costs already paid stand.
-- Setup finishes required placements automatically and handles hands without a Basic under the mulligan rules.
-- On another player's turn, only required bot choices are completed. The human or external client immediately regains control when needed.
-- The step limit still applies. An unexpected state without legal moves ends with `judge_required`.
+## 超时后的状态
 
-`Game::ai_timeouts()` counts automatic interventions per seat, including setup and required off-turn decisions. After a timeout, `run`, `batch`, `learner_reset`, `player_reset` and subsequent observations include `ai_timeouts`. Check this count when comparing outcomes.
+- 在主要阶段，直接执行结束回合，照常处理回合结束效果、宝可梦检查、昏厥和换上。
+- 检索或效果尚未结算完时，优先放弃可选动作。必选动作取引擎合法列表中的第一项。已支付的费用仍然有效。
+- 开局必须放置基础宝可梦时，自动完成必要布置。没有基础宝可梦时按引擎规则重抽。
+- 在对方回合中需要 AI 选择时，仅完成 AI 必须处理的步骤。轮到人类或外部训练程序选择时立即交还控制权。
+- 引擎的步数上限仍然生效。若异常状态下没有合法动作，以 `judge_required` 结束，便于排查。
 
-## Custom policies
+`Game::ai_timeouts()` 返回两个席位各自触发自动处理的次数。发生超时时，`run`、`batch`、`learner_reset` 和 `player_reset` 及其后续观察结果包含 `ai_timeouts`。计数包括开局和非己方回合的必要选择。Rust 训练程序第一次触发超时时会向标准错误输出警告和该局的随机种子。比较训练结果时应留意这条警告，推理时间不足会影响胜负。
 
-Create a `cardlab::policy::Watchdog` per game. Use `step` for built-in policies or `choose` and `choose_with` for manual handling. Call `Game::step(index)` on `Some(index)` and `Game::timeout_ai_turn()` on `None`. Use `Watchdog::with_budget` for a custom limit.
+[Python 训练](../../examples/train.py)、[构筑搜索](../../examples/search.py)和[构筑评分](../../tools/metagame.py)在有超时的运行中输出警告，并在 JSON 摘要中加入 `ai_timeout_count`。这个值统计本次运行中两个席位的自动处理次数，一局可以发生多次。训练存档另存跨运行累计值，续训时只报告本次增量。超时对局仍按实际结果计分，比较策略时请检查这一计数。
 
-Workers receive a copy of the seat's visible observation, shared read-only cards and an independent random stream. Late, illegal or panicking decisions lose their result and random-stream changes. A seat with an outstanding task receives no duplicate job. The pool allows up to 16 threads and 64 queued jobs. A full queue triggers immediate timeout handling.
+## 接入本地模型
 
-A timeout stops waiting and advances play. Rust cannot safely kill an arbitrary thread. A blocked callback occupies a worker until it returns or the process exits. Run third-party policies in separate processes if you need to terminate them forcibly.
+每局创建一个 `cardlab::policy::Watchdog`，调用 `step` 执行内置策略。需要自己处理动作时，使用 `choose` 或 `choose_with`。获得 `Some(index)` 后调用 `Game::step(index)`，获得 `None` 后调用 `Game::timeout_ai_turn()`。需要单独指定时限时使用 `Watchdog::with_budget`。
+
+本地工作线程只接收当前席位可见的观察副本、共享只读卡牌和独立的随机数流。超时、返回非法动作或策略异常时，丢弃该次推理结果以及随机数流的变化。同一席位仍有未返回的任务时不会重复派发。工作池最多有 16 个线程，队列最多容纳 64 个等待任务。队列满时直接执行超时处理。
+
+超时会停止等待并推进牌局。Rust 无法安全终止任意线程，持续阻塞的自定义回调会占用一个工作线程，直至它返回或进程退出。需要强制终止第三方模型时，应将其放在独立进程中。
