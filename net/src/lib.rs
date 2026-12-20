@@ -3,11 +3,13 @@
 mod check;
 pub use check::recorded_frame;
 mod lan;
+mod link;
 pub mod records;
 mod server;
 mod ticket;
 mod wire;
 pub use lan::{discover, FoundRoom};
+pub use link::{format_invite, format_ticket_invite, parse_invite, Invite};
 use std::sync::atomic::AtomicU32;
 
 use cardlab::{client::PeerFrame, Catalog, Deck};
@@ -123,7 +125,13 @@ impl Drop for Peer {
 impl Peer {
     /// Listen on an ephemeral local port and invite the other player.
     pub fn host(region: &str, deck: &Deck, dir: &Path) -> Result<Self, String> {
-        Self::host_at(region, deck, dir, SocketAddr::from(([0, 0, 0, 0], 0)), None)
+        Self::host_at(
+            region,
+            deck,
+            dir,
+            SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0)),
+            None,
+        )
     }
 
     /// Commit the host's call before a guest connects or any game seed exists.
@@ -143,7 +151,12 @@ impl Peer {
         heads: bool,
         name: &str,
     ) -> Result<Self, String> {
-        let mut room = Room::bind(region, SocketAddr::from(([0, 0, 0, 0], 0)), None, dir)?;
+        let mut room = Room::bind(
+            region,
+            SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0)),
+            None,
+            dir,
+        )?;
         room.host_heads = Some(heads);
         Self::start(
             room.local_ticket()?,
@@ -194,7 +207,12 @@ impl Peer {
         if seconds > 600 {
             return Err("Invalid time limit".into());
         }
-        let mut room = Room::bind(region, SocketAddr::from(([0, 0, 0, 0], 0)), None, dir)?;
+        let mut room = Room::bind(
+            region,
+            SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0)),
+            None,
+            dir,
+        )?;
         room.host_heads = Some(heads);
         room.pin = Some(format!(
             "{:06}",
@@ -230,6 +248,22 @@ impl Peer {
             name,
             Some(pin.into()),
         )
+    }
+    pub fn advertised_addrs(&self) -> Vec<SocketAddr> {
+        let mut out = vec![self.address];
+        let port = self.address.port();
+        if self.address.is_ipv6() {
+            let v4 = ticket::advertised(SocketAddr::from(([0, 0, 0, 0], port)));
+            if !out.contains(&v4) {
+                out.push(v4);
+            }
+        } else {
+            let v6 = ticket::advertised(SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)));
+            if !v6.ip().is_loopback() && !out.contains(&v6) {
+                out.push(v6);
+            }
+        }
+        out
     }
     pub fn latency_ms(&self) -> Option<u32> {
         self.latency.load(Ordering::Relaxed).checked_sub(1)
