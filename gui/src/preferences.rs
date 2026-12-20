@@ -18,12 +18,14 @@ pub struct Prefs {
     pub texture: u32,
     pub resolution: usize,
     pub english: bool,
-    pub dice: bool,
+    pub coin_skin: u8,
+    pub die_skin: u8,
     pub mute: bool,
     pub music: String,
     pub music_level: u8,
     pub volume: [u8; 4],
     pub motion: bool,
+    pub cheats: bool,
     pub perspective: Option<usize>,
 }
 impl Default for Prefs {
@@ -31,19 +33,24 @@ impl Default for Prefs {
         Self {
             nickname: String::new(),
             record: [false, false],
-            strategies: std::array::from_fn(|_| std::array::from_fn(|_| "greedy".into())),
+            strategies: [
+                ["v27", "v27", "v27"].map(String::from),
+                ["greedy"; 3].map(String::from),
+            ],
             fps: 60,
             playback_ms: 900,
             stats: false,
             resolution: 1,
             texture: 0,
             english: false,
-            dice: false,
+            coin_skin: 0,
+            die_skin: 0,
             mute: false,
-            music: String::new(),
+            music: "Glass Harbor.ogg".into(),
             music_level: 30,
             volume: [60, 85, 80, 55],
             motion: true,
+            cheats: false,
             perspective: None,
         }
     }
@@ -74,6 +81,19 @@ impl Prefs {
         if ![0, 256, 512].contains(&p.texture) {
             p.texture = 0;
         }
+        let defaults = Self::default();
+        for (format, slots) in p.strategies.iter_mut().enumerate() {
+            for (seat, key) in slots.iter_mut().enumerate() {
+                if !key.starts_with("file:")
+                    && key != "greedy"
+                    && !(format == 0 && key.as_str() == "v27")
+                {
+                    *key = defaults.strategies[format][seat].clone();
+                }
+            }
+        }
+        p.coin_skin = p.coin_skin.min(table::toss::COIN_SKINS.len() as u8 - 1);
+        p.die_skin = p.die_skin.min(table::toss::DIE_SKINS.len() as u8 - 1);
         p.music_level = p.music_level.min(100);
         p.nickname = ptcg_pair::nickname(&p.nickname);
         p.volume = p.volume.map(|v| v.min(100));
@@ -98,7 +118,8 @@ pub enum Setting {
     Stats,
     Fullscreen,
     English(bool),
-    Dice(bool),
+    CoinSkin(u8),
+    DieSkin(u8),
     Mute,
     Song(Option<usize>),
     MusicLevel(u8),
@@ -158,6 +179,7 @@ impl Desktop {
                     (&self.card_query, "搜索卡名、编号、招式或效果"),
                     (&self.pair_code, "输入 6 位 PIN"),
                     (&self.pair_address, "房主 IP:端口"),
+                    (&self.pair_link, "粘贴或输入 ptcg://join?... 直达链接"),
                     (&self.query, "搜索卡名、编号、招式或效果"),
                     (&self.filter, "搜索卡组名称"),
                     (&self.picker_filter, "搜索卡组名称"),
@@ -167,7 +189,8 @@ impl Desktop {
                     field.update(cx, |v, cx| v.set_placeholder(tr(text), win, cx));
                 }
             }
-            Setting::Dice(die) => p.dice = die,
+            Setting::CoinSkin(i) => p.coin_skin = i.min(table::toss::COIN_SKINS.len() as u8 - 1),
+            Setting::DieSkin(i) => p.die_skin = i.min(table::toss::DIE_SKINS.len() as u8 - 1),
             Setting::MusicDir => {
                 let dir = music::directory(&self.root);
                 fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -220,23 +243,77 @@ impl Desktop {
         }
         p.save(&self.root)
     }
-    pub fn roll_choice(&self, cx: &mut Cx) -> Div {
-        row()
+    pub fn skin_pickers(&self, cx: &mut Cx) -> Div {
+        let mut coins = row().gap_2().flex_wrap();
+        for (idx, (name, ..)) in table::toss::COIN_SKINS.iter().enumerate() {
+            let on = usize::from(self.prefs.coin_skin) == idx;
+            coins = coins.child(
+                hit(cx, Cmd::Set(Setting::CoinSkin(idx as u8)))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .p_2()
+                    .w(px(92.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgb(if on { skin().teal } else { skin().edge }))
+                    .bg(rgb(if on { skin().mint } else { skin().raised }))
+                    .hover(|d| d.opacity(0.86))
+                    .child(table::toss::piece_styled(
+                        true,
+                        false,
+                        0,
+                        0,
+                        1.,
+                        46.,
+                        idx as u8,
+                    ))
+                    .child(label(
+                        *name,
+                        11.,
+                        if on { skin().teal } else { skin().slate },
+                    )),
+            );
+        }
+        let mut dice = row().gap_2().flex_wrap();
+        for (idx, (name, ..)) in table::toss::DIE_SKINS.iter().enumerate() {
+            let on = usize::from(self.prefs.die_skin) == idx;
+            dice = dice.child(
+                hit(cx, Cmd::Set(Setting::DieSkin(idx as u8)))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .p_2()
+                    .w(px(92.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgb(if on { skin().teal } else { skin().edge }))
+                    .bg(rgb(if on { skin().mint } else { skin().raised }))
+                    .hover(|d| d.opacity(0.86))
+                    .child(table::toss::piece_styled(
+                        true,
+                        true,
+                        0,
+                        0,
+                        1.,
+                        46.,
+                        idx as u8,
+                    ))
+                    .child(label(
+                        *name,
+                        11.,
+                        if on { skin().teal } else { skin().slate },
+                    )),
+            );
+        }
+        col()
             .gap_2()
-            .child(bold("判定方式", 14., skin().ink))
-            .child(spacer())
-            .child(option(
-                cx,
-                "硬币",
-                Cmd::Set(Setting::Dice(false)),
-                !self.prefs.dice,
-            ))
-            .child(option(
-                cx,
-                "骰子",
-                Cmd::Set(Setting::Dice(true)),
-                self.prefs.dice,
-            ))
+            .child(bold("硬币皮肤", 14., skin().ink))
+            .child(coins)
+            .child(bold("骰子皮肤", 14., skin().ink))
+            .child(dice)
     }
     fn general(&self, cx: &mut Cx) -> Div {
         let p = &self.prefs;
@@ -265,25 +342,59 @@ impl Desktop {
                 12.,
                 skin().muted,
             ))
-            .child(self.roll_choice(cx))
+            .child(self.skin_pickers(cx))
             .child(
                 row()
                     .child(bold("对战动效", 14., skin().ink))
                     .child(spacer())
                     .child(
-                        button(
+                        option(
                             cx,
-                            if self.motion_enabled {
-                                "动效开"
-                            } else {
-                                "动效关"
-                            },
+                            if self.motion_enabled { "已开启" } else { "已关闭" },
                             Cmd::ToggleMotion,
-                            Tone::Selected,
+                            self.motion_enabled,
                         )
                         .h(px(30.)),
                     ),
             )
+            .child(label(
+                "关闭后跳过开启动画与对战飞行特效。",
+                12.,
+                skin().muted,
+            ))
+            .child(
+                row()
+                    .child(bold("开发者控制台", 14., skin().ink))
+                    .child(spacer())
+                    .child(
+                        button(cx, "打开控制台", Cmd::ConsoleToggle, Tone::Dark)
+                            .h(px(30.)),
+                    ),
+            )
+            .child(label(
+                "也可随时按键盘 ` 或 F12 开关控制台。",
+                12.,
+                skin().muted,
+            ))
+            .child(
+                row()
+                    .child(bold("单机作弊与调试", 14., skin().ink))
+                    .child(spacer())
+                    .child(
+                        option(
+                            cx,
+                            if self.prefs.cheats { "已开启" } else { "已关闭" },
+                            Cmd::ToggleCheats,
+                            self.prefs.cheats,
+                        )
+                        .h(px(30.)),
+                    ),
+            )
+            .child(label(
+                "允许在单机模式下使用反悔、透视对手卡牌、摸牌、满血等；多人联机下强制禁用。",
+                12.,
+                skin().muted,
+            ))
             .child(div().w_full().h(px(1.)).bg(rgb(skin().edge)))
             .child(bold("档案昵称", 14., skin().ink))
             .child(
@@ -413,6 +524,43 @@ impl Desktop {
             ))
         })
     }
+
+    fn disclaimer_panel(&self) -> Div {
+        let items = [
+            (
+                "非官方同人项目",
+                "PTCG-headless 仅供个人学习、规则研究、离线对战与 AI 测试使用，与 Nintendo、Creatures、GAME FREAK、The Pokémon Company 及其关联公司无任何隶属、授权或赞助关系。",
+            ),
+            (
+                "知识产权声明",
+                "Pokémon / 宝可梦相关名称、标志、规则文本及卡图版权归原权利人所有。请支持官方正版实体卡牌与官方数字客户端。",
+            ),
+            (
+                "本地资源与预览环境",
+                "「CN 20.0」为非官方预览快照；简中尚未正式发售的 312 张 BS20 预览卡暂借用官方英文高清卡图，并附程序生成的简中 SVG 备用卡面。用户自行导入的卡图、音乐、主题、卡背与模型权重均由用户自行负责。",
+            ),
+            (
+                "无担保与网络提示",
+                "本软件按“现状”提供，不作任何明示或默示担保。双人联机（含 IPv4 / IPv6 与 ptcg:// 直达链接）仅用于受信任网络中的好友直连，请勿向陌生人泄露配对码或链接。",
+            ),
+        ];
+        let mut body = col().flex_1().px_5().pb_5().gap_3();
+        body = body.child(bold("免责声明", 18., skin().ink));
+        let mut list = scroll("disclaimer-list").flex_1().gap_3();
+        for (heading, text) in items {
+            list = list.child(
+                col()
+                    .flex_shrink_0()
+                    .p_3()
+                    .gap_1()
+                    .rounded(px(8.))
+                    .bg(rgb(skin().raised))
+                    .child(bold(heading, 14., skin().teal))
+                    .child(label(text, 13., skin().slate).whitespace_normal()),
+            );
+        }
+        body.child(list)
+    }
 }
 
 // GPUI is demand-driven. Pace only our own animation requests. Dialog input,
@@ -488,9 +636,11 @@ pub enum Section {
     Video,
     Audio,
     Music,
+    Weights,
     Mods(ArtTab),
     Records,
     Cards,
+    Disclaimer,
 }
 
 impl Desktop {
@@ -505,6 +655,9 @@ impl Desktop {
         self.managers.removing = None;
         self.section = tab;
         self.modal = Some(Modal::Preferences);
+        if tab == Section::Weights {
+            self.weights.refresh(&self.root)?;
+        }
         if tab == Section::Cards {
             self.load_releases();
         }
@@ -638,9 +791,11 @@ impl Desktop {
             (Section::Video, "画面"),
             (Section::Audio, "音效"),
             (Section::Music, "BGM"),
+            (Section::Weights, "权重管理"),
             (Section::Mods(ArtTab::Faces), "Mod 管理器"),
             (Section::Records, "对战记录"),
             (Section::Cards, "卡牌管理器"),
+            (Section::Disclaimer, "免责声明"),
         ] {
             let on = to == self.section
                 || matches!((self.section, to), (Section::Mods(_), Section::Mods(_)));
@@ -676,9 +831,11 @@ impl Desktop {
             Section::Video => self.graphics(win, cx),
             Section::Audio => self.sound_settings(cx),
             Section::Music => self.music_panel(cx),
+            Section::Weights => self.weights_panel(cx),
             Section::Mods(tab) => self.art_picker(tab, cx),
             Section::Records => self.records_panel(cx),
             Section::Cards => self.cards_panel(cx),
+            Section::Disclaimer => self.disclaimer_panel(),
         };
         row().flex_1().min_h_0().items_start().child(menu).child(
             col()
