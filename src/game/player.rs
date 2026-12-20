@@ -117,6 +117,57 @@ impl Game<'_> {
         Ok(())
     }
 
+    pub fn debug_hand(&self, seat: usize) -> Option<&[usize]> {
+        self.seats.get(seat).map(|s| s.hand.as_slice())
+    }
+
+    pub fn debug_prizes(&self, seat: usize) -> Option<&[usize]> {
+        self.seats.get(seat).map(|s| s.prizes.as_slice())
+    }
+
+    pub fn debug_deck_top(&self, seat: usize, count: usize) -> Option<Vec<usize>> {
+        self.seats
+            .get(seat)
+            .map(|s| s.deck.iter().rev().take(count).copied().collect())
+    }
+
+    pub fn debug_draw(&mut self, seat: usize, count: usize) -> Result<usize, String> {
+        let s = self.seats.get_mut(seat).ok_or("无效座位")?;
+        if self.outcome.is_some() {
+            return Err("对局已经结束".into());
+        }
+        let actual = count.min(s.deck.len());
+        s.draw(actual);
+        Ok(actual)
+    }
+
+    pub fn debug_heal_all(&mut self, seat: usize) -> Result<usize, String> {
+        let s = self.seats.get_mut(seat).ok_or("无效座位")?;
+        if self.outcome.is_some() {
+            return Err("对局已经结束".into());
+        }
+        let mut healed = 0usize;
+        for u in &mut s.field {
+            if u.damage > 0 || u.status != Status::default() {
+                u.damage = 0;
+                u.status = Status::default();
+                healed += 1;
+            }
+        }
+        Ok(healed)
+    }
+
+    pub fn debug_force_win(&mut self, winner: usize) -> Result<(), String> {
+        if winner > 1 {
+            return Err("无效座位".into());
+        }
+        if self.outcome.is_some() {
+            return Err("对局已经结束".into());
+        }
+        self.finish(Some(winner), Reason::Conceded);
+        Ok(())
+    }
+
     pub(crate) fn update_clock(&mut self, elapsed_ms: u64) -> Result<(), String> {
         if self.outcome.is_some() {
             return Err("match has ended".into());
