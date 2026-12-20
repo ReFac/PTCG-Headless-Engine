@@ -92,6 +92,22 @@ impl ArtMods {
             .apply()
     }
 
+    pub(crate) fn find_theme(&self, query: &str) -> Option<usize> {
+        let q = query.trim().to_lowercase();
+        self.styles
+            .themes
+            .iter()
+            .position(|(n, _)| n.to_lowercase().contains(&q))
+    }
+
+    pub(crate) fn find_playmat(&self, query: &str) -> Option<usize> {
+        let q = query.trim().to_lowercase();
+        self.styles
+            .fields
+            .iter()
+            .position(|(n, _)| n.to_lowercase().contains(&q))
+    }
+
     pub(crate) fn select_style(
         &mut self,
         root: &Path,
