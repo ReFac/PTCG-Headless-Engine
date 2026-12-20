@@ -169,6 +169,8 @@ pub enum Instruction {
     RiceBall,
     Tate,
     Zinnia,
+    BallGuy,
+    Arezu,
 }
 impl Instruction {
     pub(super) fn from_name(name: &str) -> Option<Self> {
@@ -429,6 +431,8 @@ impl Instruction {
                 | Atticus
                 | Dendra
                 | Clavell
+                | BallGuy
+                | Arezu
                 | Picnicker
                 | Salvatore
                 | Falkner
@@ -691,10 +695,24 @@ impl Game<'_> {
                 self.trainer_step(Stage::SwapPrize { prize, shown })
             }
             Stage::SwapPrize { prize, shown } => {
+                let q = &mut self.seats[1 - self.actor];
+                // Both identities were revealed. The hand size is unchanged,
+                // so the usual draw/discard accounting cannot detect this move.
                 if choice.is_some() {
-                    let q = &mut self.seats[1 - self.actor];
+                    let incoming = q.prizes[prize];
+                    // Both sides see the exchange, so it cannot invalidate
+                    // the owner's previous knowledge of the other slots.
+                    q.revise_prize(incoming, Some(shown));
                     let chosen = q.hand.iter_mut().find(|id| **id == shown).unwrap();
                     std::mem::swap(chosen, &mut q.prizes[prize]);
+                    if let Some(pin) = q.known_hand.iter_mut().find(|id| **id == shown) {
+                        *pin = incoming;
+                    } else {
+                        q.known_hand.push(incoming);
+                    }
+                } else if !q.known_hand.contains(&shown) {
+                    // A random reveal can be a previously confirmed copy.
+                    q.known_hand.push(shown);
                 }
                 self.trainer_done()
             }
@@ -770,7 +788,7 @@ impl Game<'_> {
             }
             Student | Ethan | Drone | Tracker | Machine | Brock | Order | Proton | Blender
             | Love | Aroma | Receiver | Master | Larry | Geeta | Emblem | RocketBall | Clavell
-            | Salvatore | Coin => draw,
+            | BallGuy | Arezu | Salvatore | Coin => draw,
             Janine => {
                 draw && p
                     .field
@@ -1026,6 +1044,7 @@ impl Game<'_> {
             Ticket => {
                 let count = p.prizes.len();
                 p.face_up = 0;
+                p.known_prizes.clear();
                 p.prizes.shuffle(rng);
                 p.deck.splice(..0, p.prizes.drain(..));
                 p.prizes = p.deck.split_off(p.deck.len() - count)
@@ -1097,14 +1116,15 @@ impl Game<'_> {
                 self.trainer_step(Stage::Find(card, n, 0))
             }
             Bell | Ethan | Brock | Tracker | Machine | Order | Proton | Blender | Love | Aroma
-            | Receiver | Master | Cassiopeia | Geeta | Clavell | Salvatore | Letter
-            | MegaSignal | Gong | Dawn | Firebreather | Aarune | Misty => {
+            | Receiver | Master | Cassiopeia | Geeta | Clavell | BallGuy | Arezu | Salvatore
+            | Letter | MegaSignal | Gong | Dawn | Firebreather | Aarune | Misty => {
                 if card == Geeta {
                     p.trainer.geeta = true;
                 }
                 let n = match card {
                     Brock | Order | Cassiopeia | Geeta => 2,
-                    Ethan | Machine | Proton | Aroma | Clavell | Letter | Dawn | Aarune => 3,
+                    Ethan | Machine | Proton | Aroma | Clavell | BallGuy | Arezu | Letter
+                    | Dawn | Aarune => 3,
                     Firebreather => 7,
                     Misty => 4,
                     Tracker | Blender => 5,
