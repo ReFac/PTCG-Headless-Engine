@@ -1,4 +1,4 @@
-//! PTCG Headless Engine. See docs/engine/rules.md for the rules used by the engine.
+//! PTCG-headless. See docs/engine/rules.md for the rules used by the engine.
 
 // Card data and compiled effects.
 mod attacks;
@@ -17,8 +17,11 @@ pub mod special;
 pub mod arena;
 pub mod environment;
 pub mod game;
+pub mod learned;
+pub mod neural;
 pub mod policy;
 pub mod tournament;
+pub mod zero;
 
 pub use cards::{Catalog, Deck};
 pub use environment::Environment;
