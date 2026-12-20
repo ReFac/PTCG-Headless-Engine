@@ -103,7 +103,7 @@ impl Game<'_> {
             _ => self.choose_command(plan),
         }
     }
-    fn supply_pool(&self, source: Source) -> &[Id] {
+    pub(in crate::game) fn supply_pool(&self, source: Source) -> &[Id] {
         let a = self.current();
         let p = &self.seats[a];
         match source {
