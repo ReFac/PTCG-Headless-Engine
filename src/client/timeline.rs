@@ -166,6 +166,7 @@ pub struct Timeline<'a> {
     game: Battle<'a>,
     history: History,
     other: Vec<Frame>,
+    snapshots: Vec<super::battle::BattleSnapshot<'a>>,
 }
 
 impl std::ops::Deref for Timeline<'_> {
@@ -183,6 +184,7 @@ impl<'a> Timeline<'a> {
             game,
             history: History::new(frame, routes),
             other,
+            snapshots: vec![],
         }
     }
 
@@ -245,8 +247,15 @@ impl<'a> Timeline<'a> {
             }
             self.history.cursor += 1;
         } else {
+            self.snapshots.push(self.game.snapshot());
             let mut cues = vec![];
-            let selected = self.game.step_traced(choice, Some(&mut cues))?;
+            let selected = match self.game.step_traced(choice, Some(&mut cues)) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.snapshots.pop();
+                    return Err(e);
+                }
+            };
             let (frame, routes) = Self::snapshot(&self.game, cues);
             if let Some(other) = Self::other_snapshot(&self.game) {
                 self.other.push(other);
@@ -254,6 +263,66 @@ impl<'a> Timeline<'a> {
             self.history.append(selected, frame, routes);
         }
         Ok(())
+    }
+
+    pub fn battle_mut(&mut self) -> &mut Battle<'a> {
+        &mut self.game
+    }
+
+    pub fn refresh_live(&mut self) {
+        let (frame, routes) = Self::snapshot(&self.game, vec![]);
+        if let Some(last) = self.history.frames.last_mut() {
+            *last = frame;
+        }
+        self.history.routes = routes;
+        if let Some(other) = Self::other_snapshot(&self.game) {
+            if let Some(last) = self.other.last_mut() {
+                *last = other;
+            }
+        }
+        self.history.cursor = self.history.latest();
+    }
+
+    pub fn undo(&mut self, steps: usize) -> Result<usize, String> {
+        if steps == 0 || self.snapshots.is_empty() {
+            return Err("当前没有可反悔的步骤".into());
+        }
+        let take = steps.min(self.snapshots.len());
+        let mut restored = None;
+        for _ in 0..take {
+            restored = self.snapshots.pop();
+            if self.history.frames.len() > 1 {
+                self.history.frames.pop();
+            }
+            if self.history.claims.len() > 1 {
+                self.history.claims.pop();
+            }
+            if self.other.len() > 1 {
+                self.other.pop();
+            }
+        }
+        if let Some(snap) = restored {
+            self.game.restore(snap);
+            if let Some(last) = self.history.frames.last_mut() {
+                last.selected = None;
+            }
+            self.refresh_live();
+        }
+        Ok(take)
+    }
+
+    pub fn undo_to_human(&mut self) -> Result<usize, String> {
+        if self.snapshots.is_empty() {
+            return Err("当前没有可反悔的步骤".into());
+        }
+        let mut steps = 0usize;
+        while !self.snapshots.is_empty() {
+            steps += self.undo(1)?;
+            if self.game.human_turn() {
+                break;
+            }
+        }
+        Ok(steps)
     }
 
     pub fn concede(&mut self) -> Result<(), String> {
