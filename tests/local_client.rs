@@ -43,7 +43,13 @@ fn local_client(region: &str, timeout: u64) -> (TestRoot, Jsonl) {
     let root = TestRoot(dir);
     let dir = &root.0;
     fs::create_dir(dir.join("decks")).unwrap();
-    for name in ["data", "decks/fuzhou", "decks/en-event"] {
+    fs::create_dir(dir.join("models")).unwrap();
+    for name in [
+        "data",
+        "models/battle.json",
+        "decks/fuzhou",
+        "decks/en-event",
+    ] {
         stage(&project.join(name), &dir.join(name));
     }
     for kind in ["fire", "water"] {
@@ -265,7 +271,7 @@ fn chinese_pool_rejects_english_prints_and_spectator_input() {
     }
     assert_eq!(cli.ok(json!({"op":"decks"})), decks);
     cli.reject(json!({"op":"start","policies":[null,null]}));
-    let start = cli.ok(json!({"op":"start","policies":["greedy","random"]}));
+    let start = cli.ok(json!({"op":"start","policies":["greedy","trained"]}));
     assert_eq!(start["routes"], json!([]));
     cli.reject(json!({"op":"step","index":0}));
     cli.reject(json!({"op":"concede"}));
