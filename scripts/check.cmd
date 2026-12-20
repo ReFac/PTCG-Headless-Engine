@@ -27,6 +27,10 @@ for %%M in (net\Cargo.toml gui\Cargo.toml) do (
 for %%T in (catalog fuzhou_export en_event expand_cn expand_en pool_delta) do (
     python tools\%%T.py --check || exit /b 1
 )
+for %%L in (en zh-CN) do (
+    target\release\examples\event_split.exe %%L --check || exit /b 1
+    target\release\examples\expert_matrix.exe %%L --check reports\training\registered\matrix-%%L.json --events || exit /b 1
+)
 python tools\environment_report.py --require-complete --out target\environment.json || exit /b 1
 python -m unittest discover -s tests -p "test_*.py" || exit /b 1
 python scripts\package_windows.py || exit /b 1
