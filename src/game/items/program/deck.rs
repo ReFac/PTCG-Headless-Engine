@@ -22,6 +22,18 @@ impl Game<'_> {
                     matches!(c.kind, Kind::Energy(Element::Fighting))
                         || c.basic() && c.stats().element == Element::Fighting
                 }
+                Arezu => {
+                    matches!(&c.kind,Kind::Pokemon(s) if s.evolves_from.is_some() && !s.has_rule_box)
+                }
+                BallGuy => {
+                    Trainer::FindItem.accepts(c)
+                        && c.name.contains('球')
+                        && p.hand
+                            .iter()
+                            .rev()
+                            .take(3 - left)
+                            .all(|&k| cards[k].name != c.name)
+                }
                 MegaSignal => is_mon(c) && c.stats().prizes == 3,
                 Dawn => {
                     is_mon(c)
