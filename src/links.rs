@@ -346,6 +346,7 @@ pub enum Link {
     CottonyCarrier,
     RulersRoar,
     ExcitedDive,
+    PrincessCurtain,
 }
 impl Link {
     pub fn activated(self) -> bool {
