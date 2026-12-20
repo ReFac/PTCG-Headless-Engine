@@ -2,6 +2,10 @@
 *.json text eol=lf
 *.jsonl text eol=lf
 *.tsv text eol=lf
+*.bin binary
+*.gz binary
 reports/**/*.csv text eol=crlf
 reports/fuzhou/openings.csv text eol=lf
+reports/training/zero-50m/progress.csv text eol=lf
+
 *.cmd text eol=crlf
