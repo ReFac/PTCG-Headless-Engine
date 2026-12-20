@@ -105,7 +105,7 @@ def _split(folder, region, records, set_codes):
         (folder / f"{rows[0]['set_code']}.jsonl").write_bytes(body)
         manifest[code] = dict(set_code=rows[0]["set_code"], records=len({c["id"] for c in rows}),
                               printings=len(rows), checksum=fingerprint(body))
-    # Replay order is independent of physical collector-number order.
+    # Model/replay order is independent of physical collector-number order.
     fields = dict(version=2, region=region, sets=manifest)
     entries = ",\n".join("    " + json.dumps(row, ensure_ascii=False) for row in order)
     header = json.dumps(fields, indent=2, ensure_ascii=False).removesuffix("\n}")
