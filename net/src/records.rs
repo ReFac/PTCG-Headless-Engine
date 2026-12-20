@@ -1,7 +1,7 @@
 //! Owner-only match journals. Both recipes and the seed are required to
-//! reproduce a deal. Never send this file or an export to a peer.
+//! reproduce a deal. Never send this file or a training batch to a peer.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use cardlab::{client::Duel, Catalog, Deck};
+use cardlab::{client::Duel, Catalog, Deck, Game};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -264,7 +264,7 @@ fn read(input: &Path) -> Result<(Header, Vec<Decision>, Finish)> {
         return Err("missing match header".into());
     };
     let Some(Entry::End(end)) = rows.next_back().map(parse).transpose()? else {
-        return Err("cannot export an incomplete or aborted game".into());
+        return Err("incomplete or aborted game cannot teach a result".into());
     };
     if start.version != 1 || rows.clone().count() > Duel::STEP_LIMIT as usize + 1 {
         return Err("unsupported journal version or length".into());
@@ -278,14 +278,24 @@ fn read(input: &Path) -> Result<(Header, Vec<Decision>, Finish)> {
     Ok((start, steps, end))
 }
 
-/// Each exported action index refers to the recorded legal actions.
+/// The JSONL policy label indexes the authoritative observation.actions.
 /// A concession contributes the outcome but never a synthetic policy move.
 pub fn export(input: &Path, output: &Path) -> Result<usize> {
+    convert(input, output, false)
+}
+
+/// Private input for `master annotate`. Only emit matches that can also be
+/// replayed by the compact AI rules, which automate certain human choices.
+pub fn annotate(input: &Path, output: &Path) -> Result<usize> {
+    convert(input, output, true)
+}
+
+fn convert(input: &Path, output: &Path, annotation: bool) -> Result<usize> {
     let (start, steps, end) = read(input)?;
     let temp = output.with_file_name(format!(".pair-{}.tmp", new_id()?));
     let mut file = private_file(&temp)?;
     let result = (|| {
-        let n = verify(&start, steps, &end, &mut file, None)?;
+        let n = verify(&start, steps, &end, annotation, &mut file, None)?;
         file.sync_all().map_err(error)?;
         // Destination and temporary file share a directory. Unlike rename,
         // hard_link cannot replace an existing dataset.
@@ -304,7 +314,14 @@ pub fn replay(input: &Path) -> Result<(String, Vec<cardlab::client::PeerFrame>)>
         return Err("the desktop needs a printed catalog".into());
     }
     let mut frames = Vec::new();
-    verify(&start, steps, &end, &mut std::io::sink(), Some(&mut frames))?;
+    verify(
+        &start,
+        steps,
+        &end,
+        false,
+        &mut std::io::sink(),
+        Some(&mut frames),
+    )?;
     Ok((start.region, frames))
 }
 
@@ -312,6 +329,7 @@ fn verify(
     start: &Header,
     steps: Vec<Decision>,
     end: &Finish,
+    annotation: bool,
     out: &mut impl Write,
     mut replay: Option<&mut Vec<cardlab::client::PeerFrame>>,
 ) -> Result<usize> {
@@ -335,8 +353,19 @@ fn verify(
     if let Some(frames) = &mut replay {
         frames.push(duel.frame(0));
     }
+    let mut automatic = annotation
+        .then(|| {
+            Game::new(
+                &catalog,
+                start.decks.each_ref(),
+                start.seed,
+                Duel::STEP_LIMIT,
+            )
+        })
+        .transpose()?;
     let mut prev = digest(start)?;
     let mut count = 0;
+    let mut actions = Vec::new();
     for step in steps {
         let mut view = duel.observation();
         if step != Decision::capture(&prev, &mut view, duel.revision(), step.seat, step.choice)? {
@@ -352,16 +381,27 @@ fn verify(
         prev = step.digest;
         if let Some(index) = step.choice {
             count += 1;
-            line(
-                out,
-                &json!({
-                    "version":1, "source":"human:pair", "region":start.region,
-                    "match_id":start.match_id, "catalog_sha256":start.catalog_sha256,
-                    "revision":step.revision, "seat":step.seat, "observation":view,
-                    "action_index":index, "action":step.action,
-                    "reward":end.reward[step.seat], "terminal_reason":end.outcome["reason"]
-                }),
-            )?;
+            if let Some(g) = &mut automatic {
+                if json!(g.observe()) != view {
+                    return Err(format!(
+                        "step {} requires human controls; use export",
+                        step.revision
+                    ));
+                }
+                g.step(index)?;
+                actions.push(step.action);
+            } else {
+                line(
+                    out,
+                    &json!({
+                        "version":1, "source":"human:pair", "region":start.region,
+                        "match_id":start.match_id, "catalog_sha256":start.catalog_sha256,
+                        "revision":step.revision, "seat":step.seat, "observation":view,
+                        "action_index":index, "action":step.action,
+                        "reward":end.reward[step.seat], "terminal_reason":end.outcome["reason"]
+                    }),
+                )?;
+            }
         }
     }
     if !duel.ended()
@@ -370,7 +410,45 @@ fn verify(
     {
         return Err("unverified or truncated result".into());
     }
+    if annotation {
+        write_annotation(start, &catalog, actions, end, out)?;
+    }
     Ok(count)
+}
+
+fn write_annotation(
+    start: &Header,
+    catalog: &Catalog,
+    actions: Vec<Value>,
+    end: &Finish,
+    out: &mut impl Write,
+) -> Result<()> {
+    if end.outcome["reason"] == "conceded" {
+        return Err("master annotate cannot represent concessions; use export".into());
+    }
+    // The existing trainer uses logical cards without cosmetic print indices.
+    let compact = Catalog::standard(&start.region, Default::default())?;
+    let decks = [
+        catalog.normalize_deck(&start.decks[0])?,
+        catalog.normalize_deck(&start.decks[1])?,
+    ];
+    let mut g = Game::new(&compact, decks.each_ref(), start.seed, Duel::STEP_LIMIT)?;
+    for (i, action) in actions.iter().enumerate() {
+        let index = g
+            .legal()
+            .iter()
+            .position(|a| serde_json::to_value(a).as_ref().ok() == Some(action))
+            .ok_or_else(|| format!("step {i} has no equivalent AI action; use export"))?;
+        g.step(index)?;
+    }
+    if json!(g.outcome()) != end.outcome {
+        return Err("AI replay gives a different outcome; use export".into());
+    }
+    line(
+        out,
+        &json!({"source":"human:pair", "region":start.region, "decks":decks, "seed":start.seed,
+        "seats":[true,true], "actions":actions}),
+    )
 }
 
 #[cfg(test)]
