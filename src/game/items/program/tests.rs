@@ -156,6 +156,8 @@ fn chosen_prize_and_random_hand_card_stay_distinct_until_swap() {
     q.hand = vec![id("梦幻ex")];
     q.prizes = vec![id("基本水能量"), id("基本火能量")];
     q.face_up = 1;
+    q.known_prizes = q.prizes.clone();
+    q.known_prizes.sort_unstable();
     play(&mut g);
     assert_eq!(g.legal(), [resolve(0, 1)]);
     pick(&mut g, 0, 1);
@@ -165,13 +167,67 @@ fn chosen_prize_and_random_hand_card_stay_distinct_until_swap() {
     assert_eq!(g.seats[1].hand, [id("基本火能量")]);
     assert_eq!(g.seats[1].prizes[1], id("梦幻ex"));
     assert_eq!(g.seats[1].face_up, 3);
+    let mut expected = g.seats[1].prizes.clone();
+    expected.sort_unstable();
+    assert_eq!(g.seats[1].known_prizes, expected);
     g.seats[0].hand.push(id("火箭队的妨碍机器人"));
     no_play(&g);
     let mut h = setup("调换票");
     h.seats[0].face_up = 4;
+    h.seats[0].known_prizes = h.seats[0].prizes.clone();
+    h.seats[0].known_prizes.sort_unstable();
     play(&mut h);
     assert_eq!(h.seats[0].face_up, 0);
+    assert!(h.remembered_prizes().is_empty());
     assert!(h.observe().boards[0].face_up_prizes.is_empty());
+}
+
+#[test]
+fn bother_bot_updates_only_the_revealed_hand_copy_after_swap_or_decline() {
+    let shown = id("妮莫");
+    let prize = id("基本火能量");
+    for (copies, known) in [(1, 1), (1, 0), (2, 1), (2, 2)] {
+        let mut g = setup("火箭队的妨碍机器人");
+        let q = &mut g.seats[1];
+        q.hand = vec![shown; copies];
+        q.known_hand = vec![shown; known];
+        q.prizes = vec![prize];
+        // Prepare matching registrations so hidden-world sampling checks
+        // the inventory as well as the confirmed counts.
+        for p in &mut g.seats {
+            p.deck =
+                vec![id("基本水能量"); 60 - p.field.len() - p.hand.len() - p.prizes.len()];
+        }
+        g.decklists = Arc::new(g.inventory());
+        play(&mut g);
+        pick(&mut g, 0, 0);
+        let mut declined = g.clone();
+        step(&mut declined, Action::Skip);
+        pick(&mut g, 0, 0);
+
+        let mut swapped = vec![shown; known.saturating_sub(1)];
+        swapped.push(prize);
+        for (game, mut expected, face_up) in [
+            (&g, swapped, shown),
+            (&declined, vec![shown; known.max(1)], prize),
+        ] {
+            expected.sort_unstable();
+            let mut actual = game.seats[1].known_hand.clone();
+            actual.sort_unstable();
+            assert_eq!(actual, expected);
+            assert_eq!(game.observe().boards[1].face_up_prizes, [(0, face_up)]);
+            let mut world = game
+                .sample_inferred(&mut ChaCha8Rng::seed_from_u64(37))
+                .unwrap();
+            assert_eq!(world.inventory(), game.inventory());
+            assert_eq!(world.seats[1].prizes, [face_up]);
+            let hand = &mut world.seats[1].hand;
+            for k in expected {
+                let i = hand.iter().position(|&id| id == k).unwrap();
+                hand.swap_remove(i);
+            }
+        }
+    }
 }
 
 #[test]
