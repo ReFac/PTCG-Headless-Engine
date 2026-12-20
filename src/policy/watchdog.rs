@@ -1,4 +1,4 @@
-//! Bounded decision time for local bots. Only a visible, owned observation crosses
+//! Bounded inference for local bots. Only a visible, owned observation crosses
 //! the worker boundary. A late decision cannot mutate game state or the RNG.
 use super::{Card, Catalog, ChaCha8Rng, Game, Observation, Policy};
 use crate::game::{Board, Unit};
@@ -12,7 +12,7 @@ use std::{
 type Job = Box<dyn FnOnce() + Send>;
 type Reply = (usize, ChaCha8Rng);
 
-/// One bounded pool shared across games. A stuck
+/// One bounded pool shared across games and training generations. A stuck
 /// callback cannot force the program to spawn an unbounded number of threads.
 fn pool() -> &'static mpsc::SyncSender<Job> {
     static POOL: OnceLock<mpsc::SyncSender<Job>> = OnceLock::new();
@@ -96,6 +96,12 @@ impl Watchdog {
         obs: &Observation<'_>,
         rng: &mut ChaCha8Rng,
     ) -> Option<usize> {
+        // Weights::choose needs neither inference nor a random draw for a
+        // forced choice. Still honor an exhausted seat or an overdue worker.
+        if obs.actions.len() == 1 && matches!(policy, Policy::Trained(_) | Policy::Zero(_)) {
+            self.remaining[obs.actor] = self.begin(obs)?;
+            return Some(0);
+        }
         self.choose_with(obs, rng, move |cards, view, rng| {
             policy.choose_cards(cards, view, rng)
         })
@@ -111,7 +117,7 @@ impl Watchdog {
         if budget.is_zero() || obs.actions.is_empty() {
             return None;
         }
-        // Do not queue more jobs behind an unresponsive bot. Each job owns
+        // Do not queue more jobs behind an unresponsive model. Each job owns
         // a unique reply channel so an old answer can never reach a new turn.
         if let Some(rx) = &self.late[seat] {
             if matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)) {
@@ -245,7 +251,7 @@ fn owned(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Deck;
+    use crate::{learned::PRIOR, Deck};
     use rand::{RngCore, SeedableRng};
 
     fn fixture() -> (&'static Catalog, Game<'static>) {
@@ -316,7 +322,12 @@ mod tests {
         let mut direct = ChaCha8Rng::seed_from_u64(67);
         let mut guarded = direct.clone();
         let mut w = Watchdog::with_budget(catalog, Duration::from_secs(10));
-        let policies = [Policy::Random, Policy::Greedy];
+        let policies = [
+            Policy::Random,
+            Policy::Greedy,
+            Policy::Trained(PRIOR),
+            Policy::Zero(Default::default()),
+        ];
         for i in 0..64 {
             let obs = game.observe();
             if obs.outcome.is_some() {
