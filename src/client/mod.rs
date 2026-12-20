@@ -1,6 +1,8 @@
 //! UI-independent local clients. CLI and desktop share rules, actions, deck
 //! editing, visible zone inspection and playback.
 pub mod battle;
+mod computer;
+pub use computer::Computer;
 mod cues;
 pub mod decks;
 mod duel;
