@@ -1,0 +1,41 @@
+{
+  "provider": "Battle Subway",
+  "url": "https://battle-subway.easygod.net/lobby",
+  "as_of": "2026-12-20",
+  "season": {
+    "code": "STD-20-0",
+    "displayLabel": "20.0 · 超群划空",
+    "officialAt": 1800028800000,
+    "rulesRevision": 5,
+    "seasonId": 5,
+    "standardFormatReleaseId": 18,
+    "startsAt": 1796570756469,
+    "status": "active"
+  },
+  "releaseDate": "2027-01-15",
+  "official": "https://www.pokemon.cn/tcg/product/23283.html",
+  "rules": "https://assets.edge.easygod.net/battle-subway/standard-environments/season-5/revisions/18-15-6cc629057337e59d.json",
+  "environment": "20.0-prod-cardpool-v5",
+  "catalog": "58a58b0577c1d2bc7f31cdd7302d91c0e12f86bb1eb9e995be3a652f898946ff",
+  "decks": {
+    "subway": {
+      "kind": "community",
+      "file": "subway.jsonl",
+      "public": 944,
+      "mixed_excluded": 809,
+      "exclusive": 135,
+      "duplicate_posts": 10,
+      "unique": 125,
+      "train": 100,
+      "test": 25,
+      "sha256": "70b2edd7e0c22e519157754047cd083e7daec63337251cb9529e9a1b98f3276c"
+    }
+  },
+  "cards": 2775,
+  "source_counts": {
+    "mainland": 2463,
+    "transferred": 292,
+    "extra": 20
+  },
+  "pool_sha256": "257cb01a92ab490644e934b822613ab65e9983a1ec335fb8cec736a4054ff3d7"
+}
