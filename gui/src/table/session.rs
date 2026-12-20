@@ -151,6 +151,89 @@ impl Session {
         )
     }
 
+    pub(crate) fn is_paired(&self) -> bool {
+        matches!(self.timeline, Feed::Paired { .. })
+    }
+
+    fn local_game(&self) -> Result<&Timeline<'static>, String> {
+        match &self.timeline {
+            Feed::Local { game, .. } => Ok(game),
+            Feed::Paired { .. } => Err("多人联机或回放中已禁用此功能".into()),
+        }
+    }
+
+    fn local_game_mut(&mut self) -> Result<&mut Timeline<'static>, String> {
+        match &mut self.timeline {
+            Feed::Local { game, .. } => Ok(game),
+            Feed::Paired { .. } => Err("多人联机或回放中已禁用此功能".into()),
+        }
+    }
+
+    pub(crate) fn cheat_peek_hand(&self, seat: usize) -> Result<Vec<usize>, String> {
+        Ok(self
+            .local_game()?
+            .battle()
+            .cheat_hand(seat)
+            .ok_or("无效座位")?
+            .to_vec())
+    }
+
+    pub(crate) fn cheat_peek_prizes(&self, seat: usize) -> Result<Vec<usize>, String> {
+        Ok(self
+            .local_game()?
+            .battle()
+            .cheat_prizes(seat)
+            .ok_or("无效座位")?
+            .to_vec())
+    }
+
+    pub(crate) fn cheat_peek_top(&self, seat: usize, count: usize) -> Result<Vec<usize>, String> {
+        self.local_game()?
+            .battle()
+            .cheat_deck_top(seat, count)
+            .ok_or_else(|| "无效座位".into())
+    }
+
+    pub(crate) fn cheat_draw(&mut self, seat: usize, count: usize) -> Result<usize, String> {
+        let game = self.local_game_mut()?;
+        let actual = game.battle_mut().cheat_draw(seat, count)?;
+        game.refresh_live();
+        self.stop_motion();
+        self.sound_pending = None;
+        Ok(actual)
+    }
+
+    pub(crate) fn cheat_heal(&mut self, seat: usize) -> Result<usize, String> {
+        let game = self.local_game_mut()?;
+        let healed = game.battle_mut().cheat_heal(seat)?;
+        game.refresh_live();
+        self.stop_motion();
+        Ok(healed)
+    }
+
+    pub(crate) fn cheat_force_win(&mut self, winner: usize) -> Result<(), String> {
+        let game = self.local_game_mut()?;
+        game.battle_mut().cheat_force_win(winner)?;
+        game.refresh_live();
+        self.stop_motion();
+        self.result_seen = false;
+        Ok(())
+    }
+
+    pub(crate) fn cheat_undo(&mut self, steps: Option<usize>) -> Result<usize, String> {
+        let game = self.local_game_mut()?;
+        let undone = match steps {
+            Some(n) => game.undo(n)?,
+            None => game.undo_to_human()?,
+        };
+        self.stop_motion();
+        self.dragging = None;
+        self.playing = false;
+        self.result_seen = false;
+        self.sound_pending = None;
+        Ok(undone)
+    }
+
     pub(crate) fn save_frames(&mut self) -> Result<(), String> {
         let Some(mut writer) = self.writer.take() else {
             return Ok(());
@@ -236,7 +319,7 @@ impl Session {
         }
     }
 
-    pub(super) fn log(&self) -> &[String] {
+    pub(crate) fn log(&self) -> &[String] {
         match &self.timeline {
             Feed::Local { game, .. } => self
                 .viewer
@@ -265,6 +348,13 @@ impl Session {
         match &self.timeline {
             Feed::Local { game, .. } => game.battle().ended(),
             Feed::Paired { state, .. } => matches!(state, Sync::Finished | Sync::Replay),
+        }
+    }
+
+    pub(super) fn search_task(&self) -> Option<Box<dyn FnOnce() + Send>> {
+        match &self.timeline {
+            Feed::Local { game, .. } if game.live() => game.battle().search_task(),
+            _ => None,
         }
     }
 
@@ -808,5 +898,59 @@ mod replay_tests {
                 .play()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn single_player_cheats_and_undo_work_locally_and_are_blocked_when_paired() {
+        let lib = open_library(&cardlab::library::project_root(), "zh-CN").unwrap();
+        let decks = [&lib.entries[0].deck, &lib.entries[1].deck];
+        let mut local = Session::open(
+            Battle::new(lib.c, decks, [None, Some(cardlab::policy::Policy::Greedy)], 77).unwrap(),
+            77,
+        );
+        assert!(!local.is_paired());
+        assert!(local.cheat_undo(Some(1)).is_err());
+        // Advance past opening toss / first choice into Setup where hands are dealt.
+        for _ in 0..8 {
+            if local.cheat_peek_hand(0).unwrap().len() >= 7 {
+                break;
+            }
+            if local.human_turn() {
+                local.submit(None, Some(0), false, false).unwrap();
+            } else {
+                local.step(None, false).unwrap();
+            }
+        }
+        let first_hand = local.cheat_peek_hand(0).unwrap();
+        let opp_hand = local.cheat_peek_hand(1).unwrap();
+        assert!(!opp_hand.is_empty());
+        assert_eq!(local.cheat_peek_prizes(1).unwrap().len(), 6);
+        assert_eq!(local.cheat_peek_top(1, 5).unwrap().len(), 5);
+        let before = local.latest();
+        if local.human_turn() {
+            local.submit(None, Some(0), false, false).unwrap();
+        } else {
+            local.step(None, false).unwrap();
+        }
+        assert_eq!(local.latest(), before + 1);
+        assert_eq!(local.cheat_undo(Some(1)).unwrap(), 1);
+        assert_eq!(local.latest(), before);
+        assert_eq!(local.cheat_peek_hand(0).unwrap(), first_hand);
+        assert_eq!(local.cheat_draw(0, 1).unwrap(), 1);
+        assert_eq!(local.cheat_peek_hand(0).unwrap().len(), first_hand.len() + 1);
+        assert!(local.cheat_heal(0).is_ok());
+        assert!(local.cheat_force_win(0).is_ok());
+        assert!(local.ended());
+
+        let duel = cardlab::client::Duel::new(lib.c, decks, 1).unwrap();
+        let mut paired = Session::paired(duel.frame(0)).unwrap();
+        assert!(paired.is_paired());
+        assert!(paired.cheat_peek_hand(1).is_err());
+        assert!(paired.cheat_peek_prizes(1).is_err());
+        assert!(paired.cheat_peek_top(1, 5).is_err());
+        assert!(paired.cheat_draw(0, 1).is_err());
+        assert!(paired.cheat_heal(0).is_err());
+        assert!(paired.cheat_force_win(0).is_err());
+        assert!(paired.cheat_undo(Some(1)).is_err());
     }
 }
