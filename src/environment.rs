@@ -6,11 +6,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+/// Named snapshots are separate from the official release calendar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Preview {
+    #[serde(rename = "subway-20.0")]
+    Subway20,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Environment {
     pub version: u8,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Preview>,
     #[serde(default)]
     pub region: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -31,6 +40,7 @@ impl Default for Environment {
         Self {
             version: 1,
             label: "baseline".into(),
+            preview: None,
             region: None,
             as_of: None,
             marks: BTreeSet::new(),
