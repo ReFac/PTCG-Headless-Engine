@@ -244,6 +244,7 @@ impl Desktop {
                 let lib = open_library(&self.root, replay.header.pool()?)?;
                 self.managers.previous = Some((self.page, self.mode));
                 self.original_lib = Some(std::mem::replace(&mut self.lib, lib));
+                self.format_key = replay.header.pool()?;
                 self.reload_art(win, cx);
                 self.mode = replay.header.mode;
                 let mut s = Session::from_recording(replay).with_playback_speed(&self.prefs);
@@ -510,7 +511,7 @@ impl Desktop {
             official_id: String,
         }
         let art = self.root.join("data/art").join(region);
-        let hd = self.root.join("mods/card-art/标准赛高清").join(region);
+        let hd = self.root.join("mods/card-art/20.0官方卡图").join(region);
         let mut list: Vec<_> = sets.into_values().collect();
         if let Ok(index) = fs::read_to_string(art.join("index.jsonl")) {
             for Entry {
