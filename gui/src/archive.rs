@@ -1,5 +1,5 @@
 //! Client-side replays contain only observed frames. The server's private
-//! match journal has a different format and never goes to the other seat.
+//! training journal has a different format and never goes to the other seat.
 use super::*;
 use cardlab::client::{Frame, History, PeerFrame};
 use serde::{Deserialize, Serialize};
@@ -37,7 +37,13 @@ impl Header {
         Ok(Self {
             version: 1,
             mode,
-            region: lib.region.to_owned(),
+            region: if lib.c.environment().preview
+                == Some(cardlab::environment::Preview::Subway20)
+            {
+                "zh-CN-20.0".to_owned()
+            } else {
+                lib.region.to_owned()
+            },
             names,
             decks,
             date: jiff::Zoned::now().strftime("%Y-%m-%d %H:%M").to_string(),
@@ -48,6 +54,7 @@ impl Header {
         match self.region.as_str() {
             "en" => Ok("en"),
             "zh-CN" => Ok("zh-CN"),
+            "zh-CN-20.0" => Ok("zh-CN-20.0"),
             _ => Err(INVALID.into()),
         }
     }
