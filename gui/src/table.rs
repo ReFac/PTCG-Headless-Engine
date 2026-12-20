@@ -1,17 +1,21 @@
 //! The timeline stores observations, never an omniscient game snapshot.
 //! Reviewing a frame does not advance the policy RNG or re-submit an action.
+pub(super) mod choice_overlay;
 pub(super) mod drag;
 mod finish;
 mod motion;
 mod playmat;
 mod session;
-mod toss;
+pub(crate) mod toss;
 use super::*;
 use crate::card_face::CARD_RATIO;
 use cardlab::client::{Battle, History, Source, Target, Timeline};
 use gpui::{BoxShadow, Div, div, linear_color_stop, linear_gradient, rgba};
 use serde_json::Value;
 use std::time::Duration;
+
+pub(super) const USABLE_COLOR: u32 = 0x2ee89e;
+pub(super) const UNUSABLE_COLOR: u32 = 0xf05c6e;
 
 const RATES: [(&str, u64); 5] = [
     ("0.5×", 1800),
@@ -98,13 +102,26 @@ impl Desktop {
     pub(super) fn schedule(&mut self, cx: &mut Cx) {
         self.stop_timer();
         let Some(s) = &self.session else { return };
-        if !s.playing || !s.can_advance() || self.modal.is_some() {
+        if !s.playing
+            || !s.can_advance()
+            || self.modal.is_some()
+            || self.choice_overlay_blocks_playback()
+        {
             return;
         }
         let delay = Duration::from_millis(RATES[s.speed].1);
         let token = self.timer;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
+            let work = this.update(cx, |app, _| {
+                if token != app.timer {
+                    return None;
+                }
+                app.session.as_ref()?.search_task()
+            });
+            if let Ok(Some(run)) = work {
+                cx.background_executor().spawn(async move { run() }).await;
+            }
             let _ = this.update(cx, |app, cx| {
                 if token != app.timer {
                     return;
@@ -151,13 +168,9 @@ impl Desktop {
                     .map_err(|_| "种子应为非负整数")?
             };
             let decks = [self.deal(0)?, self.deal(1)?];
-            let policy = |seat| POLICIES[self.strategy_index(seat)].0.parse().map(Some);
-            let policies = [
-                if self.mode.human() { None } else { policy(0)? },
-                policy(1)?,
-            ];
-            let battle =
-                Battle::new(self.lib.c, decks, policies, seed)?.with_opening_call(called)?;
+            let battle = self
+                .weighted_battle(decks, seed)?
+                .with_opening_call(called)?;
             self.session = Some(Session::open(battle, seed).with_playback_speed(&self.prefs));
             if self.mode == Mode::Watch {
                 self.session
@@ -166,8 +179,24 @@ impl Desktop {
                     .set_viewer(self.prefs.perspective);
             }
             self.start_archive();
+            self.overlay_dismissed_frame = None;
+            self.drag_toast = None;
             self.page = Page::Match;
             self.show_toss(called, cx);
+            return Ok(());
+        } else if let Cmd::Zone(zone) = cmd {
+            if self.session.is_none() {
+                return Ok(());
+            }
+            if matches!(zone, Zone::Visible | Zone::Inspect | Zone::Search)
+                && self.choice_overlay_plan().is_some()
+            {
+                self.overlay_dismissed_frame = None;
+            } else if let Some(s) = &self.session {
+                let (heading, groups) = zone.open(&s.frame().view);
+                self.modal = Some(Modal::Cards(heading, groups));
+            }
+            self.schedule(cx);
             return Ok(());
         } else if let Some(s) = &mut self.session {
             match cmd {
@@ -184,6 +213,8 @@ impl Desktop {
                         }
                         self.modal = None;
                     }
+                    self.overlay_dismissed_frame = None;
+                    self.drag_toast = None;
                     s.submit(
                         self.connection.as_ref(),
                         Some(i),
@@ -193,14 +224,22 @@ impl Desktop {
                 }
                 Cmd::Advance if s.can_advance() => {
                     s.playing = false;
+                    self.overlay_dismissed_frame = None;
                     s.step(None, self.motion_enabled)?;
                 }
-                Cmd::Previous => s.seek(s.cursor().saturating_sub(1)),
+                Cmd::Previous => {
+                    s.seek(s.cursor().saturating_sub(1));
+                    self.overlay_dismissed_frame = None;
+                }
                 Cmd::Jump(n) => {
                     s.seek(n);
+                    self.overlay_dismissed_frame = None;
                     self.modal = None;
                 }
-                Cmd::Live => s.seek(s.latest()),
+                Cmd::Live => {
+                    s.seek(s.latest());
+                    self.overlay_dismissed_frame = None;
+                }
                 Cmd::Play if s.can_advance() => s.playing = !s.playing,
                 Cmd::Speed(n) if n < RATES.len() => {
                     s.speed = n;
@@ -208,10 +247,6 @@ impl Desktop {
                     if let Err(e) = self.prefs.save(&self.root) {
                         self.notice = Some((false, e));
                     }
-                }
-                Cmd::Zone(zone) => {
-                    let (heading, groups) = zone.open(&s.frame().view);
-                    self.modal = Some(Modal::Cards(heading, groups));
                 }
                 _ => return Ok(()),
             }
@@ -304,7 +339,7 @@ impl Desktop {
                 let toss = list(&v["coins"])
                     .iter()
                     .enumerate()
-                    .map(|(i, coin)| toss::short(coin == true, self.prefs.dice, s.cursor(), i))
+                    .map(|(i, coin)| toss::short(coin == true, toss::uses_die(&s.frame().view), s.cursor(), i))
                     .collect::<Vec<_>>()
                     .join(" ");
                 d.child(label(toss, 12., skin().gold).max_w(px(100.)).truncate())
@@ -398,10 +433,46 @@ impl Desktop {
             .when(hand.len() > capacity, |d| {
                 d.child(label("滚动查看更多", 12., skin().muted))
             })
-            .when_some(s.drag_hint(), |d, hint| {
-                d.child(label(hint, 12., skin().slate))
+            .when(s.human_turn(), |d| {
+                d.child(
+                    row()
+                        .gap(px(8.))
+                        .flex_shrink_0()
+                        .child(
+                            row()
+                                .gap(px(4.))
+                                .child(div().size(px(8.)).rounded_full().bg(rgb(USABLE_COLOR)))
+                                .child(label("可用", 11., USABLE_COLOR)),
+                        )
+                        .child(
+                            row()
+                                .gap(px(4.))
+                                .child(div().size(px(8.)).rounded_full().bg(rgb(UNUSABLE_COLOR)))
+                                .child(label("不可用", 11., UNUSABLE_COLOR)),
+                        ),
+                )
+            })
+            .when_some(s.drag_hint(), |d, (hint, color)| {
+                d.child(bold(hint, 12., color))
             })
             .child(spacer());
+        if let Some(plan) = self.choice_overlay_plan() {
+            header = header.child(
+                button(
+                    cx,
+                    if plan.is_reveal {
+                        "查看展示"
+                    } else if plan.interactive {
+                        "展开选择"
+                    } else {
+                        "查看卡牌"
+                    },
+                    Cmd::ShowOverlay,
+                    Tone::Selected,
+                )
+                .h(px(24.)),
+            );
+        }
         for (zone, key, name) in [
             (Zone::Visible, "visible_top", "查看卡牌"),
             (Zone::Inspect, "inspected_hand", "检视手牌"),
@@ -428,18 +499,63 @@ impl Desktop {
                 let slot = r * capacity + j;
                 let source = Source::Hand(slot);
                 let lift = playmat::hand_lift(j, cards.len());
+                let human_turn = s.human_turn();
+                let usable = s.can_drag(source);
+                let accent = if usable { USABLE_COLOR } else { UNUSABLE_COLOR };
                 let face = self
                     .face(id)
                     .held(width)
                     .relative()
                     .top(px(lift))
-                    .opacity(s.hand_opacity(seat, slot))
-                    .when(s.can_drag(source), |card| {
-                        card.shadow(vec![
-                            BoxShadow::new(px(0.), px(0.), rgba(0x3aeeffba).into())
-                                .blur_radius(px(7.))
+                    .opacity(
+                        s.hand_opacity(seat, slot) * if human_turn && !usable { 0.84 } else { 1. },
+                    )
+                    .when(human_turn, |card| {
+                        card.rounded(px(9.))
+                            .border_2()
+                            .border_color(if usable {
+                                rgb(USABLE_COLOR)
+                            } else {
+                                rgba(0xf05c6edd)
+                            })
+                            .shadow(vec![
+                                BoxShadow::new(
+                                    px(0.),
+                                    px(0.),
+                                    rgba(if usable { 0x2ee89eba } else { 0xf05c6e77 }).into(),
+                                )
+                                .blur_radius(px(if usable { 9. } else { 5. }))
                                 .spread_radius(px(1.)),
-                        ])
+                            ])
+                            .when(!usable, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .inset_0()
+                                        .rounded(px(7.))
+                                        .bg(rgba(0x450d1a40)),
+                                )
+                            })
+                            .child(
+                                row()
+                                    .absolute()
+                                    .bottom(px(2.))
+                                    .left(px(3.))
+                                    .px(px(4.))
+                                    .rounded(px(4.))
+                                    .bg(if usable {
+                                        rgba(0x062b24eb)
+                                    } else {
+                                        rgba(0x3f101beb)
+                                    })
+                                    .border_1()
+                                    .border_color(rgba(accent << 8 | 0xb0))
+                                    .child(bold(
+                                        if usable { "可用" } else { "不可用" },
+                                        9.,
+                                        if usable { USABLE_COLOR } else { 0xffb3bd },
+                                    )),
+                            )
                     })
                     .group_hover("hand-card", |card| {
                         card.top(px(1.)).shadow(vec![
@@ -509,6 +625,10 @@ impl Desktop {
                 bg,
             ));
         }
+        let overlay_plan = self.choice_overlay_plan();
+        let top_layer_has_choices = overlay_plan
+            .as_ref()
+            .is_some_and(|p| p.interactive && (!p.choices.is_empty() || !p.sections.is_empty()));
         let mut body = scroll(format!("actions-{}", s.cursor())).gap(px(6.));
         let mut finish = None;
         if ended {
@@ -520,6 +640,42 @@ impl Desktop {
             }
         } else if frame.labels.is_empty() {
             body = body.child(label("仅显示对手的公开动作", 14., skin().slate));
+        } else if top_layer_has_choices {
+            body = body.child(
+                col()
+                    .gap(px(8.))
+                    .p(px(12.))
+                    .rounded(px(9.))
+                    .border_1()
+                    .border_color(rgba(0x2ee89e88))
+                    .bg(rgba(0x0d2b2b88))
+                    .child(bold("卡牌选择已移至上方浮层", 13., USABLE_COLOR))
+                    .child(
+                        label(
+                            "所有相关卡牌会完整显示在界面最上层，方便查看与选择。",
+                            12.,
+                            skin().slate,
+                        )
+                        .whitespace_normal(),
+                    )
+                    .child(button(cx, "展开选择面板", Cmd::ShowOverlay, Tone::Selected)),
+            );
+            if let Some(plan) = &overlay_plan {
+                for &i in &plan.footer_actions {
+                    let text = i18n::event(&frame.labels[i]);
+                    let kind = read(&v["actions"][i]["action"]);
+                    if choose
+                        && finish.is_none()
+                        && matches!(kind, "ready" | "end" | "stop_search" | "skip")
+                    {
+                        finish = Some(
+                            button(cx, text, Cmd::Act(s.cursor(), i), Tone::Primary).h(px(39.)),
+                        );
+                    } else if choose {
+                        body = body.child(button(cx, text, Cmd::Act(s.cursor(), i), Tone::Outline));
+                    }
+                }
+            }
         } else {
             let offers: std::collections::HashMap<_, _> = s
                 .routes()
@@ -722,7 +878,33 @@ impl Desktop {
             .gap(px(HAND_GAP))
             .child(self.mat(s, &m, cx))
             .child(self.hand(s, m.hand, hand_area, cx))
-            .children(effects);
+            .children(effects)
+            .when_some(self.drag_toast.as_ref(), |d, (msg, _)| {
+                d.child(
+                    row()
+                        .absolute()
+                        .top(px(14.))
+                        .left_0()
+                        .right_0()
+                        .justify_center()
+                        .child(
+                            row()
+                                .gap(px(8.))
+                                .px(px(16.))
+                                .py(px(8.))
+                                .rounded(px(10.))
+                                .border_1()
+                                .border_color(rgb(UNUSABLE_COLOR))
+                                .bg(rgba(0x461522f2))
+                                .shadow(vec![
+                                    BoxShadow::new(px(0.), px(6.), rgba(0x030510bb).into())
+                                        .blur_radius(px(16.)),
+                                ])
+                                .child(div().size(px(8.)).rounded_full().bg(rgb(UNUSABLE_COLOR)))
+                                .child(bold(msg.as_str(), 13., 0xffe4e8)),
+                        ),
+                )
+            });
         let inspector = inspector_visible.then(|| {
             col()
                 .w(px(m.sidebar))
