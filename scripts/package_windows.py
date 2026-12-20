@@ -1,19 +1,22 @@
 """Make a standalone Windows x64 distribution from three release builds.
 
 Run after scripts/check.cmd, or specify the Rust target for cross builds.
-Ship the executables, runtime database, bundled decks and guides.
+Only ship the runtime database, bundled decks and the desktop strategies.
 """
 
 import argparse
 import json
 import os
 from pathlib import Path
-import posixpath
-import re
 import struct
 import subprocess
 import tempfile
 import zipfile
+
+if __package__:
+    from .desktop_models import MODEL_FILES
+else:
+    from desktop_models import MODEL_FILES
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = "PTCG-headless"
@@ -55,23 +58,6 @@ def check_portable(archive: zipfile.ZipFile) -> None:
                 raise ValueError(f"Packaged {region} game failed: {stats}")
 
 
-def add_guides(archive: zipfile.ZipFile) -> None:
-    """Keep Windows and multiplayer guides local, linking other topics to GitHub."""
-    pages = {
-        f"{source}{suffix}.md": f"{name}{suffix}.md"
-        for source, name in (("windows", "README"), ("engine/pair", "pair"))
-        for suffix in ("", ".zh-CN")
-    }
-    for source, name in pages.items():
-        def relocate(match: re.Match) -> str:
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(source), match[1]))
-            target = pages.get(path, f"https://github.com/ReFac/PTCG-Headless-Engine/blob/main/docs/{path}")
-            return f"]({target})"
-
-        body = (ROOT / "docs" / source).read_text(encoding="utf-8")
-        archive.writestr(f"{BUNDLE}/{name}", re.sub(r"\]\(([^:()\s]+\.md)\)", relocate, body))
-
-
 def pack(target: str) -> Path:
     output = ROOT / "target" / "PTCG-headless-windows-x64.zip"
     output.parent.mkdir(exist_ok=True)
@@ -90,10 +76,22 @@ def pack(target: str) -> Path:
                     check_exe(exe)
                     add(exe, exe.name)
             for relative in (
+                *MODEL_FILES,
+                "mods/card-backs/JP Gold/back.png", "mods/card-backs/Pocket Silver/back.png",
+                "mods/bgm/Glass Harbor.ogg", "mods/bgm/Afterburn.ogg", "mods/bgm/Night Market.ogg",
+                "mods/card-backs/Polar Tide/back.png", "mods/card-backs/Sunforge/back.png",
+                "mods/card-backs/Verdant Crown/back.png",
                 "data/errata.json",
                 "data/reviewed-links.json",
                 "data/en.meta.json",
                 "data/zh-CN.meta.json",
+                "mods/ui-themes/Ember/theme.json",
+                "mods/ui-themes/Iris/theme.json",
+                "mods/ui-themes/Jade/theme.json",
+                "mods/card-backs/default.txt",
+                "mods/card-backs/README.md",
+                "mods/card-backs/NOVA/back.png",
+                "mods/card-backs/Navy Compass/back.png",
             ):
                 add(ROOT / relative, relative)
             for directory in (
@@ -110,13 +108,14 @@ def pack(target: str) -> Path:
             for pattern in (
                 "en-*.json",
                 "zh-CN-*.json",
+                "starters/*.json",
                 "fuzhou/*.json",
                 "en-event/*.json",
-                "starters/*.json",
             ):
                 for deck in sorted((ROOT / "decks").glob(pattern)):
                     add(deck, deck.relative_to(ROOT).as_posix())
-            add_guides(z)
+            add(ROOT / "docs/windows.md", "README.md")
+            add(ROOT / "docs/engine/pair.md", "pair.md")
         with zipfile.ZipFile(temp) as z:
             if z.testzip() is not None:
                 raise ValueError("Archive failed CRC verification")
