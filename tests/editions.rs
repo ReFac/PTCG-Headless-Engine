@@ -501,13 +501,14 @@ fn mixed_prints_are_conserved_through_complete_bot_matches() {
             assert_eq!(c.normalize_deck(&mixed), c.normalize_deck(&entry.deck));
             decks.push(mixed);
         }
+        let trained: Policy = "trained".parse().unwrap();
         let (pairs, remainder) = decks.as_chunks::<2>();
         assert!(remainder.is_empty());
         for (i, pair) in pairs.iter().enumerate() {
             let seed = 20261215 + i as u64;
             let decks = pair.each_ref();
             let mut game = Game::new(c, decks, seed, 1024).unwrap();
-            // Run the rules catalog alongside the printed table. Their
+            // Run the training catalog alongside the printed table. Their
             // observations use different IDs but must agree on rules and RNG.
             let mut reference = Game::new(&rules, decks, seed, 1024).unwrap();
             let mut guard = Watchdog::with_budget(c, std::time::Duration::from_secs(10));
@@ -516,7 +517,7 @@ fn mixed_prints_are_conserved_through_complete_bot_matches() {
             let inventory = decks.map(|d| c.inventory(d).unwrap());
             game.audit_inventory(inventory.each_ref()).unwrap();
             while game.outcome().is_none() {
-                let policy = [Policy::Random, Policy::Greedy][game.actor()];
+                let policy = [trained, Policy::Greedy][game.actor()];
                 let obs = game.observe();
                 let expected = reference.observe();
                 let ids: Vec<_> = obs
@@ -561,7 +562,7 @@ fn splitting_fire_energy_does_not_reroll_local_ai_actions() {
         10,
     )
     .unwrap();
-    let policies = [Some(Policy::Random), Some(Policy::Greedy)];
+    let policies = [Some("trained".parse().unwrap()), Some(Policy::Greedy)];
     let mut base = Battle::new(c, [&fire, &water], policies, 8).unwrap();
     let mut mixed = Battle::new(c, [&split, &water], policies, 8).unwrap();
     while !base.ended() {
