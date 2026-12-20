@@ -217,20 +217,14 @@ fn is_project_snapshot(path: &Path, region: &str) -> bool {
 }
 
 const USAGE: &str = concat!(
-    "PTCG Headless Engine\n",
+    "PTCG-headless\n",
     "Append [--env profile.json] [--as-of YYYY-MM-DD | --cards local.jsonl] to any command.\n",
-    env!("CARGO_BIN_NAME"),
-    " card <en|zh-CN> <id>\n",
-    env!("CARGO_BIN_NAME"),
-    " pool <en|zh-CN>\n",
-    env!("CARGO_BIN_NAME"),
-    " coverage <en|zh-CN>\n",
-    env!("CARGO_BIN_NAME"),
-    " check <region> <deck.json>\n",
-    env!("CARGO_BIN_NAME"),
-    " run <region> <a.json> <b.json> [games=100] [seed=42] [greedy|random] [greedy|random]\n",
-    env!("CARGO_BIN_NAME"),
-    " serve <region>  (JSONL via stdin/stdout)"
+    env!("CARGO_BIN_NAME"), " card <en|zh-CN> <id>\n",
+    env!("CARGO_BIN_NAME"), " pool <en|zh-CN>\n",
+    env!("CARGO_BIN_NAME"), " coverage <en|zh-CN>\n",
+    env!("CARGO_BIN_NAME"), " check <region> <deck.json>\n",
+    env!("CARGO_BIN_NAME"), " run <region> <a.json> <b.json> [games=100] [seed=42] [greedy|random|trained|zero] [greedy|random|trained|zero]\n",
+    env!("CARGO_BIN_NAME"), " serve <region>  (JSONL via stdin/stdout)"
 );
 fn run() -> Result<(), String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
