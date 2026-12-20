@@ -227,6 +227,13 @@ impl ArtMods {
         Ok(())
     }
 
+    pub(super) fn find_pack(&self, query: &str) -> Option<usize> {
+        let q = query.trim().to_lowercase();
+        self.packs
+            .iter()
+            .position(|p| p.name.to_lowercase().contains(&q))
+    }
+
     fn back_name(&self, seat: usize) -> &str {
         self.active_back[seat].map_or(tr("原版卡背"), |n| &self.backs[n].name)
     }
@@ -779,5 +786,35 @@ mod tests {
         assert!(!open(&zh).enabled());
         fs::write(root.0.join(DIR).join(ACTIVE), "../A-new").unwrap();
         assert!(!open(&en).enabled());
+    }
+
+    #[test]
+    fn subway_20_pack_covers_every_card_and_deck() {
+        let project = cardlab::library::project_root();
+        let lib = open_library(&project, "zh-CN-20.0").unwrap();
+        assert_eq!(lib.c.coverage()["playable"], 2775);
+        assert!(
+            lib.entries
+                .iter()
+                .filter(|e| !e.custom && !matches!(e.group.as_str(), "新手预组" | "示例卡组" | "福州赛事"))
+                .count()
+                == 125
+        );
+        let mods = ArtMods::open(&project, &lib);
+        let pack = mods
+            .packs
+            .iter()
+            .find(|p| p.name == "20.0官方卡图")
+            .expect("20.0官方卡图 pack present");
+        let missing: Vec<_> = (0..lib.c.cards.len())
+            .filter(|&i| !pack.images.contains_key(&i))
+            .filter_map(|i| lib.c.printing(i).map(|p| format!("{}/{}", p.set_code, p.official_id)))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "missing {} printings, first 10: {:?}",
+            missing.len(),
+            &missing[..missing.len().min(10)]
+        );
     }
 }
