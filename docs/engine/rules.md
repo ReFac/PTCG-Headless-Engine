@@ -1,96 +1,94 @@
-# Standard Constructed battle rules
+# PTCG 标准构筑对战规则笔记
 
-**English** · [简体中文](rules.zh-CN.md) · [All guides](../README.md)
+核对日期为 2026-12-14。本文给出实体卡一对一标准构筑的规则依据和测试用例设计，供教学研究时核对模型假设。实际可运行的动作和效果以项目说明及测试为准。规则书提供通则，各地赛制决定可用牌，具体牌文和勘误决定例外。这里不讨论 Pocket、轮抽、开放赛制、积分和赛场处罚。
 
-These notes cover one-on-one play with physical cards, as reviewed on December 14, 2026. Use them to design tests and compare behavior with the rules. See the engine documentation and tests for implemented actions. The rulebook supplies the defaults, each format determines legality, and card text and errata define exceptions. Pocket, draft, Expanded, scoring and tournament penalties are outside this guide.
+## 先确定使用哪个环境
 
-## Choose the environment
+| 项目 | 英文国际赛（Play! Pokémon） | 中国大陆简中 |
+| --- | --- | --- |
+| 标准标记 | H、I、J。见[赛事手册 §4.1](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf#page=9)及[标准禁卡表](https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list/) | G、H、I、J，另有 8 种基本能量。见[官网赛制页，11 月 16 日更新](https://www.pokemon.cn/tcg-rules-regulation) |
+| 哪天能用 | 通常为美国发售后的第二个星期五，分批发售和特典另核对。已合法卡的等效再版可提前用 | 依大陆公告和当地实际商品。G 仍合法，[9 月 16 日起纳入 J](https://www.pokemon.cn/tcg/other/23520.html) |
+| “最多 N” | 招式效果通常可选 0 到 N，其他效果通常为 1 到 N。牌库或弃牌区不限种类的任意卡搜索，有牌时至少选 1 张 | [进阶指南](https://www.pokemon.cn/misc/21231.html) Ⅱ D-05 的一般范围为 1 到 N，隐藏区域和明确可选的效果另看条文 |
+| 检查时多种效果冲突 | [2026 年 2 月裁定](https://professorprogram.pokemon.com/news/11473085)由下一位行动玩家决定效果先后 | 进阶指南 Ⅰ F 由受影响的宝可梦持有者决定效果先后 |
+| 双方同等达成胜利条件 | [赛事手册 §7.4.3.1](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf#page=21)与 2026 年 2 月裁定采用 6 奖加赛，重新决定先后手，率先取得剩余奖赏卡较少的优势或以其他方式获胜者胜 | 进阶指南 Ⅰ E 允许平局，需要决胜时列有重新开局、仅放 1 奖的抢分赛。具体活动另按赛事规程 |
 
-| Question | International English (Play! Pokémon) | Mainland China (Simplified Chinese) |
-|---|---|---|
-| Regulation marks | H, I, J. See the [tournament handbook `4.1](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf#page=9) and [Standard bans](https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list/). | G, H, I, J and eight Basic Energy types. See the [November 16 format update](https://www.pokemon.cn/tcg-rules-regulation). |
-| First legal date | Usually the second Friday after US release. Check staggered releases and promos separately. Equivalent reprints of legal cards can qualify earlier. | Follow local announcements and releases. G remains legal. [J joined on September 16.](https://www.pokemon.cn/tcg/other/23520.html) |
-| “Up to N” | Usually 0–N for attack effects and 1–N otherwise. When searching the deck or discard pile for unrestricted cards, take at least one if available. | [Advanced guide](https://www.pokemon.cn/misc/21231.html) II D-05 generally uses 1–N. Check special wording for hidden zones and optional effects. |
-| Simultaneous effects during Checkup | The next player decides the order under the [February 2026 ruling](https://professorprogram.pokemon.com/news/11473085). | The affected Pokémon's owner decides under advanced guide I F. |
-| Both meet the same number of win conditions | Under the [handbook `7.4.3.1](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf#page=21) and February ruling, play a six-Prize tiebreaker with a fresh choice of starting player. Win by taking the lead in remaining Prizes or winning another way. | Advanced guide I E allows a draw or, when a decision is needed, a fresh one-Prize Sudden Death game. Check the event regulations. |
+同一标记在两地发售的牌并不完全相同。训练用的每个对局应固定一个地区和一份卡池快照。国际规则的旧版实体牌要同时满足名称、功能等效条件，应用现行[勘误](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/tcg_errata.pdf)。简中旧版按官网赛制页的指定清单处理。数据集可以只保留现役代表印刷。不能因某张同名宝可梦在新系列出现，就恢复另一张已退环境、效果不同的卡。
 
-Even with the same marks, the two pools differ. Fix the region and pool snapshot for each game. Internationally, older prints must match in name and function after applying current [errata](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/tcg_errata.pdf). For Chinese prints use the official list. A dataset may retain only current representative prints. A new Pokémon with the same name does not make an older, functionally different card legal again.
+## 卡组、卡牌身份和区域
 
-## Decks, identity and zones
+- [标准构筑](https://www.pokemon.cn/tcg-about)共 60 张，至少 1 张基础宝可梦。除基本能量及明确例外，每个正式卡名合计至多 4 张。卡名包括印在名称内的训练家前缀、地区形态或 ex 等后缀。“博士的研究”和“老大的指令”各自的不同人物版仍分别共用 4 张上限。
+- [ACE SPEC](https://press.pokemon.com/en/MEDIA-ALERT-New-Pokemon-Trading-Card-Game-Scarlet-VioletTemporal-Force) 跨种类、跨名称合计至多 1 张，特殊能量也计入。常用的 8 种基本能量为草、火、水、雷、超、斗、恶、钢。无色费用可以用任意属性支付。特殊能量要区分能量卡的张数、实际提供的能量个数及其生效条件。
+- **去重与构筑分开计算。** 异图、闪卡、稀有度、图鉴描述和收藏编号通常不改变功能。合并前应核对正式名称、种类、阶段、进化来源、属性、HP、特性、招式费用与效果、弱点、抗性、撤退费用、规则框和被其他牌引用的标签。即使同名，功能不同也要保留不同条目。可打出的实体卡实例和每种卡的定义也要分开计数。
+- [场上区域](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules03/)包含战斗位与备战区。默认每方 1 只战斗宝可梦、最多 5 只备战宝可梦。场上还有共用的竞技场位置。牌库有顺序，手牌无上限，奖赏卡通常背面朝上，弃牌区可供双方查看。进化前的牌及附着卡随对应宝可梦保留，但不另占场上名额。
+- **观察边界。** 双方通常可见手牌、牌库、剩余奖赏的数量及已公开的场面和弃牌。当前玩家可看自己的手牌。牌库顺序、未展示的对手手牌和未查看的奖赏内容均需隐藏。只有特定效果或规则允许时才临时展示信息。合法动作表也可能泄漏隐藏牌，比如仅在牌库存在目标时才显示一种允许搜索失败的行动。
 
-- [Standard Constructed](https://www.pokemon.cn/tcg-about) requires exactly 60 cards and at least one Basic Pokémon. Except for Basic Energy and explicit exceptions, allow four copies per official name. Include printed Trainer prefixes, regional forms and suffixes such as ex. All characters on Professor's Research share one limit, as do those on Boss's Orders.
-- Allow one [ACE SPEC](https://press.pokemon.com/en/MEDIA-ALERT-New-Pokemon-Trading-Card-Game-Scarlet-VioletTemporal-Force) across all names and categories, including Special Energy. The eight usual Basic Energy types are Grass, Fire, Water, Lightning, Psychic, Fighting, Darkness and Metal. Any type can pay a Colorless cost. Track Special Energy cards, units supplied and activation conditions separately.
-- **Functional identity**. Alternate art, foil, rarity, flavor text and collector number rarely matter. Before merging, compare name, type, stage, evolution source, element, HP, Abilities, attack costs and effects, Weakness, Resistance, Retreat Cost, Rule Boxes and tags referenced by other cards. Keep distinct functions even for the same name. Count physical instances separately from definitions.
-- Each player's [play area](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules03/) normally holds one Active Pokémon and up to five Benched Pokémon. There is a shared Stadium slot. The deck is ordered, the hand has no size limit, Prizes are usually face down and both players can inspect discard piles. Previous stages and attachments stay with their Pokémon without occupying extra slots.
-- **Information boundaries**. Players normally see hand, deck and Prize counts, public board state and discards. A player sees their own hand. Hide deck order, unrevealed opposing cards and unseen Prizes except during authorized reveals. Legal actions can leak information if a search that may fail appears only when a target exists.
+## 开局
 
-## Setup
+依据[对战准备](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules04/)、[大陆赛场规则第 11 章](https://www.pokemon.cn/misc/21184.html)以及[国际赛事手册 §7.4.1–2](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf#page=20)。
 
-See [game setup](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules04/), [mainland tournament rules, chapter 11](https://www.pokemon.cn/misc/21184.html) and [international handbook `7.4.1–2](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf#page=20).
+1. 先决定谁有权选先后攻，再抽牌。通常用猜拳或抛硬币。双方洗牌，各抽 7 张。
+2. 若双方都没有基础宝可梦，互相展示后放回重洗重抽，双方这次不计补偿。若只有一方没有，另一方先选好战斗位、可选备战并放好 6 张奖赏，再看对手展示的失败起手。无基础的一方将手牌放回重洗，再抽 7 张，直到能正常布置。赛事主裁判可在极端情况采用额外流程，国际手册为完成 8 次仍失败，大陆为 9 次及以上仍失败。
+3. 每方须从有效起手中选 1 张基础宝可梦盖在战斗位，可另放基础宝可梦到备战区。牌库顶 6 张盖作自己的奖赏卡。普通开局此时牌库余 47 张。
+4. 重抽次数少的一方可按双方次数差选择补抽张数，允许 0。先一次性决定数量，再看补牌，可追加备战，不能改换战斗位。双方准备完毕后翻开各自场上的宝可梦。
 
-1. Before drawing, decide who chooses the starting player, usually by rock-paper-scissors or a coin flip. Each player shuffles and draws seven cards.
-2. If neither has a Basic, both reveal, reshuffle and redraw without compensation. If only one lacks a Basic, the other sets their Active, optional Bench and six Prizes before seeing the failed hand. The player without a Basic shuffles it back and draws seven until setup succeeds. The head judge can intervene after eight failed mulligans internationally or nine or more in mainland China.
-3. Place one Basic face down as Active and optionally Bench more Basics. Set aside the top six cards face down as Prizes. A normal setup leaves 47 cards in the deck.
-4. The player with fewer mulligans may draw from zero up to the difference. Choose the total before seeing any extra cards. They may add Benched Pokémon but must keep the chosen Active. Reveal both sides when ready.
+### 基础与特殊起手
 
-### Basics and special starters
+[开局判定](../../src/game/setup.rs)按宝可梦卡的印刷阶段认定基础。当前简中 2,472 张可用卡中有 1,293 张基础，英文 2,187 张中有 1,133 张基础。化石等仅在入场后视为基础的训练家卡不能满足构筑要求，也不能据此阻止重抽。
 
-[Setup eligibility](../../src/game/setup.rs) uses the printed Pokémon stage. Of 2,472 Chinese cards, 1,293 are Basics. Of 2,187 English cards, 1,133 are Basics. Trainer cards such as Fossils that count as Basics only in play cannot meet the deck requirement or prevent a mulligan.
+- [卡比兽娃娃的官方问答](https://www.pokemon-card.com/rules/faq/search.php?page=6&regulation=all&sc_group_id=901)允许在准备时选择放为战斗或备战宝可梦。英文闪焰王牌 `me1-28` 的 [Explosiveness](https://www.pokemon-card.com/rules/faq/search.php?freeword=%E3%82%A8%E3%83%BC%E3%82%B9%E3%83%90%E3%83%BC%E3%83%B3&regulation_faq_main_item1=all) 只允许作为最初的战斗宝可梦。没有印刷基础而有此类特例牌时，可以放置，也可以展示后重抽。
+- 裁判重抽默认关闭。开启后从洗好的牌库逐张展示至第一张基础，保留它并将剩余牌重洗，补足另 6 张。大陆流程在通常的净补抽数上另加本次展示张数除以 7 后向上取整。自然重抽连续 64 手仍无可放置牌时，接口会交回唯一重抽动作，下一步继续自然重洗。
 
-- [Snorlax Doll's official Q&A](https://www.pokemon-card.com/rules/faq/search.php?page=6&regulation=all&sc_group_id=901) permits Active or Bench placement at setup. English Cinderace `me1-28` with [Explosiveness](https://www.pokemon-card.com/rules/faq/search.php?freeword=%E3%82%A8%E3%83%BC%E3%82%B9%E3%83%90%E3%83%BC%E3%83%B3&regulation_faq_main_item1=all) may only start Active. With a special starter and no printed Basic, play it or reveal the hand and mulligan.
-- Judge-assisted setup is off by default. When enabled, reveal cards from the shuffled deck until the first Basic. Keep it, reshuffle the rest and draw six. Mainland rules add the number revealed divided by seven, rounded up, to normal net compensation. After 64 consecutive natural hands without a starter, the API returns a single mulligan action. The next step resumes natural shuffling.
+## 回合与选择
 
-## Turn sequence
+依[对战方式](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules05/)和[进阶指南 Ⅰ A–C、Ⅱ A](https://www.pokemon.cn/misc/21231.html)，每个回合先从牌库顶抽 1 张。若此时抽不到，当前玩家败。抽到最后一张仍可行动。之后玩家可按合法顺序执行下列动作，最后选择攻击或直接结束回合。卡面可改变这些默认限制。
 
-Under [how to play](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules05/) and the [advanced guide I A–C and II A](https://www.pokemon.cn/misc/21231.html), draw one card at the start of each turn. Failing that draw loses the game. Drawing the last card still allows a turn. Take actions in any legal order, then attack or end the turn. Card text can override these defaults.
+| 动作 | 默认约束 |
+| --- | --- |
+| 放置基础宝可梦 | 从手牌逐只放进有空位的备战区 |
+| 进化 | 战斗位与备战都可，按进化来源匹配。双方各自首回合、刚上场或本回合已进化的宝可梦通常不能进化。保留伤害指示物、能量和道具，清除特殊状态和原先承受的招式效果，按新卡使用招式和特性 |
+| 附着能量 | 每回合从手牌手动附着至多 1 张给己方场上宝可梦，卡牌效果提供的额外附着另算 |
+| 物品、道具 | 物品可多次使用，用完弃置。道具单独分类，通常每只至多 1 张，不可自行替换。道具随宝可梦进化、撤退而保留 |
+| 支援者 | 每回合至多 1 张，用完弃置。先攻首回合禁用 |
+| 竞技场 | 每回合通常可打出 1 张，不能打出与场上同名的竞技场。替换时弃掉原卡。双方按牌文使用其效果。英文 [Delta Reign](https://press.pokemon.com/en-CA/releases/MEDIA-ALERT-New-Pokemon-Trading-Card-Game-Mega-EvolutionDelta-Reign-Ex) 的 Legendary Stadium 由两半成对打出，不能按异图去重 |
+| 特性 | 分持续、触发和主动宣告。按牌文追踪每只、同名共享或整局次数，通常可从备战区使用，使用后通常可继续行动 |
+| 撤退 | 每回合至多 1 次，须有备战可换。选择并弃掉足以支付费用的能量，交换位置，保留伤害及其他附着。满备战仍能换。卡牌效果直接互换与主动撤退分开计数 |
+| 攻击 | 战斗宝可梦选择一个可用招式，先攻首回合禁用。一般无须消耗满足招式要求的能量，除非另有弃能等指示。攻击结束后不能继续普通行动 |
 
-| Action | Default restrictions |
-|---|---|
-| Bench a Basic | Place Basics from hand one at a time in open slots. |
-| Evolve | Match the evolution source on the Bench or in the Active Spot. Usually prohibited on either player's first turn and for Pokémon just played or already evolved this turn. Keep damage counters, Energy and Tools. Clear Special Conditions and previous attack effects. Use the new attacks and Abilities. |
-| Attach Energy | Manually attach one card from hand per turn to a friendly Pokémon. Effects can provide extra attachments. |
-| Items and Tools | Play multiple Items, discarding after use. Tools are a separate category. Normally attach one per Pokémon, with no voluntary replacement. Tools stay through evolution and retreat. |
-| Supporter | Play at most one per turn and discard after use. The first player cannot play one on their first turn. |
-| Stadium | Normally play one per turn, with a different name from the current Stadium. Discard the old one. Both players follow the text. [Delta Reign](https://press.pokemon.com/en-CA/releases/MEDIA-ALERT-New-Pokemon-Trading-Card-Game-Mega-EvolutionDelta-Reign-Ex) Legendary Stadium halves enter together. Keep both halves distinct. |
-| Ability | Track continuous, triggered and activated effects and limits per Pokémon, shared name or game. Usually usable from the Bench and followed by other actions. |
-| Retreat | Once per turn with a Benched replacement. Choose and discard enough Energy, swap positions and keep damage and other attachments. A full Bench still allows retreat. Effect-driven switches have a separate count. |
-| Attack | Choose an available attack on the Active Pokémon. The first player cannot attack on their first turn. Energy remains attached unless the effect says otherwise. Normal actions end after attacking. |
+### 效果与伤害
 
-### Effects and damage
+1. 以最新勘误后的牌文为准。先检查条件和代价。若公开信息已表明某个主动特性、物品或支援者不可能产生效果，通常不得宣告。合法宣告后依次尽力结算，留意“若如此做”等后续条件。指定种类的隐藏牌库搜索通常允许找不到，选出的牌按指示公开。公开区域按要求选足，数量不足则尽量选。明确指示洗牌时照办。国际裁定中，单纯“将某些牌洗回牌库”且实际没有任何牌要洗回时不额外洗牌。
+2. 攻击先验能量、状态及限制，再判定攻击失败类效果和混乱，处理注明在伤害前发生的内容。按招式计算基础值和牌文中的加减乘，再计攻击方修正、弱点、抗性、防守方修正。用攻击者属性判相克。通常只有战斗位计算弱点和抗性。若在规定的计算阶段伤害已降为 0 或负值，停止该伤害计算。其余不依赖造成伤害的效果仍可能发生。
+3. 每个伤害指示物代表 10 点。直接放置或移动指示物按效果处理，不乘弱点，也不触发仅限“受到招式伤害”的效果。[太晶宝可梦 ex](https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sv03/210) 在备战区免受双方招式伤害，这条规则本身不会阻止放置指示物。
+4. 继续处理招式的其他效果、受到伤害时的响应及昏厥。国际[裁定更新](https://professorprogram.pokemon.com/news/11473085)要求先完成原效果，再处理衍生触发。回合内由当前玩家决定同时因昏厥或附能触发的多个效果的先后。发生选择时，决策者可能是回合玩家的对手。
 
-1. Apply current errata. Check conditions and costs. Publicly impossible activated Abilities, Items and Supporters generally cannot be declared. Once declared, resolve as much as possible in order, respecting clauses such as “if you do.” A filtered search of a hidden deck may usually fail. Reveal selected cards as directed. In public zones take the required number or as many as available. Follow explicit shuffle instructions. Internationally, an instruction only to shuffle cards back causes no shuffle if nothing goes back.
-2. Check Energy, conditions and restrictions, then attack failure and Confusion, then pre-damage effects. Apply the attack's printed calculation, attacker modifiers, Weakness, Resistance and defender modifiers in order. Use the attacker's type. Weakness and Resistance normally apply only to the Active. Stop damage calculation when the applicable stage reduces it to zero or less. Independent effects can still resolve.
-3. Each damage counter represents 10 damage. Placing or moving counters bypasses Weakness and effects triggered only by attack damage. Benched [Tera Pokémon ex](https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sv03/210) are protected from attack damage from either side. Counters can still be placed.
-4. Resolve remaining attack effects, damage responses and Knock Outs. International [ruling updates](https://professorprogram.pokemon.com/news/11473085) require finishing the original effect before handling resulting triggers. During a turn, the turn player orders simultaneous Knock Out or Energy attachment triggers. The opponent may still need to make a choice.
+### 特殊状态与回合间检查
 
-### Special Conditions and Pokémon Checkup
+[宝可梦检查](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules07/)位于两个回合之间，双方都要检查。毒、灼伤可并存，还可叠加睡眠、麻痹、混乱中的一种，后三者互相替换。进化或回到备战区一般会解除特殊状态。睡眠、麻痹禁攻击和主动撤退，仍可由效果换位。
 
-[Pokémon Checkup](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules07/) happens between turns for both players. Poison and Burn can coexist with one of Asleep, Paralyzed or Confused. The last three replace each other. Evolving or returning to the Bench normally clears conditions. Asleep or Paralyzed Pokémon cannot attack or retreat, though effects may switch them.
+- 特殊状态的处理顺序为中毒放 1 个指示物，灼伤先放 2 个再掷币正面解除，睡眠掷币正面醒来，麻痹在受影响者的下一个己方回合结束后解除。
+- 混乱可撤退，宣告攻击时掷币。反面则本次攻击失败，给自己放 3 个指示物，结束回合。
+- 检查时生效的其他卡牌效果按规则与上述整组处理安排先后。检查全部完成再处理昏厥，之后才轮到下一方抽牌。
 
-- In order, place one counter for Poison, place two for Burn and flip to recover on heads, flip to wake on heads, then clear Paralysis after the affected player's next turn.
-- A Confused Pokémon can retreat. Flip when attacking. On tails the attack fails, place three counters on the attacker and end the turn.
-- Order other Checkup effects relative to the entire conditions group. Finish all Checkup effects before processing Knock Outs and starting the next turn's draw.
+## 昏厥与胜负
 
-## Knock Outs and winning
+[昏厥与获胜方式](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules06/)和[进阶指南 Ⅰ D–F](https://www.pokemon.cn/misc/21231.html)要求在招式、特性、训练家效果或检查等相应结算点统一确认双方剩余 HP。处理昏厥触发后，将昏厥的宝可梦、进化叠牌、附着卡一并移到相应弃牌区。对手从自己的奖赏区选牌加入手牌，每只通常 1 张，普通 ex 通常 2 张，[Mega Evolution Pokémon ex](https://community.pokemon.com/en-us/discussion/20205/letter-to-the-community-september-19-2025) 通常 3 张，以具体规则和修正为准。
 
-Under [Knock Outs and victory](https://www.pokemon.cn/tcg-rules-howtoplay?pageName=basic_rules06/) and the [advanced guide I D–F](https://www.pokemon.cn/misc/21231.html), check both sides' HP at the appropriate resolution point for an attack, Ability, Trainer or Checkup. Resolve triggers and discard the Knocked Out Pokémon, previous stages and attachments. The opponent chooses Prizes from their own Prize cards and puts them in hand. Usually take one per Pokémon, two for a Pokémon ex and three for a [Mega Evolution Pokémon ex](https://community.pokemon.com/en-us/discussion/20205/letter-to-the-community-september-19-2025), subject to card rules and modifiers.
+同一结算点分别数清双方满足了几个条件，即己方取完奖赏、对方无宝可梦在场。满足更多条件者胜，双方都满足且数量相同则按环境处理平局或加赛。若都未达成，战斗位空缺的一方须从备战中选择补位。双方同时补位时，下一回合的玩家先选。另有回合开始抽不到牌、认输和卡面直接指定胜败等结局。训练的步数上限应当单独记录，避免将截断误判为赛制胜负。
 
-At the same checkpoint, count each player's win conditions (all own Prizes taken and no opposing Pokémon in play). More conditions win. Equal positive counts give a draw or tiebreaker according to region. Otherwise fill each empty Active Spot from the Bench. When both promote, the next player chooses first. Other endings include failing the opening draw of a turn, concession and explicit card effects. Record automated step limits separately from game results.
+[本地单人调试](api.md#单人调试)支持主动认输、按奖赏区位置领奖、宝可梦检查选序和比赛时钟。训练过程无赛事时钟与认输动作。
 
-[Local single-player debugging](api.md#single-player-debugging) supports concession, positional Prize selection, Checkup ordering and a match clock. Automated games omit the tournament clock and concession action.
+## 可转为回归测试的例子
 
-## Suggested regression cases
+以下为验收建议，条目本身不代表已有自动化测试。
 
-These are acceptance criteria. Consult the tests for actual coverage.
-
-| Setup and action | Expected result |
-|---|---|
-| Three copies of one Pokémon and two of a same-name version with different attacks | Keep two definitions. The deck exceeds the cap even after changing the art on two copies. |
-| Both mulligan twice and A mulligans three more times | Only B may draw 0–3 extra cards. New Basics may join the Bench. The Active stays. |
-| The second player draws after the first player's opening turn | Attacks and Supporters are allowed. Evolution usually remains prohibited. |
-| Start a turn with one card left | Draw and play. Lose if still empty at the next required opening draw. |
-| Retreat with a full Bench, then use a switch effect | The switch works. A second voluntary retreat is unavailable. |
-| Evolve a Poisoned, Burned and Asleep Active | Clear all three conditions. Keep damage and attachments. |
-| Attack for 50, add 10, double for Weakness and reduce by 20 | Deal 100. Directly placing five counters adds only 50. |
-| Both have one Prize left, both Actives are Knocked Out and only A has a Bench | A wins with two conditions to B's one. |
-| Change the opponent's hidden hand and deck order while keeping visible facts fixed | At the same decision point, public observations and legal actions stay identical. |
+| 前置条件和操作 | 应当观察到的结果 |
+| --- | --- |
+| 同名宝可梦两种招式版本分别放 3 张和 2 张 | 数据保留两种，构筑超限。换其中两张的插画仍超限 |
+| 双方各重抽 2 次，甲另重抽 3 次 | 仅乙可选补 0 至 3 张，补到基础能加备战，战斗位不变 |
+| 先攻方结束首回合，后攻方抽牌 | 后攻可攻击和用支援者，通常仍不可进化 |
+| 牌库只剩 1 张，回合开始抽牌 | 可正常行动。若直到下一次己方起始抽牌仍为空，再败北 |
+| 备战已满、付费撤退后用互换效果 | 仍可互换，不能主动撤退第二次 |
+| 战斗位同时中毒、灼伤、睡眠后进化 | 解除三个状态，保留已有伤害和附着 |
+| 招式 50，攻击方加 10，弱点乘 2，防守方减 20 | 最终 100。若改为直接放 5 个指示物，只增加 50 |
+| 双方各剩 1 奖，双方战斗位同时昏厥，仅甲有备战 | 甲同时满足两个胜利条件，乙只满足一个，甲胜 |
+| 对手手牌和牌库顺序变化，己方可见信息完全相同 | 相同决策时点下，公开观察和合法动作集合应相同 |
