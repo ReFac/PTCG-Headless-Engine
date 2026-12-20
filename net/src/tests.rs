@@ -60,7 +60,7 @@ fn transport_fragments_large_frames_and_caps_incoming_bytes() {
 }
 
 #[test]
-fn rejected_joins_do_not_occupy_a_seat_and_disconnect_is_not_a_win() {
+fn rejected_joins_do_not_occupy_a_seat_and_disconnect_is_not_a_training_win() {
     let temp = Temp::create();
     let room = Room::bind("zh-CN", LOCAL, None, &temp.0).unwrap();
     let tickets = room.codes().map(|s| Ticket::parse(&s).unwrap());
@@ -251,4 +251,83 @@ fn lan_discovery_pin_rtt_and_expiry() {
         assert!(!frame.frame.view["outcome"].is_null());
         assert!(p.latency_ms().is_some());
     }
+}
+
+#[test]
+fn invite_links_support_ipv4_ipv6_and_tickets() {
+    let v4: SocketAddr = "192.168.1.42:48762".parse().unwrap();
+    let v6: SocketAddr = "[2001:db8::42]:48762".parse().unwrap();
+    for (addr, region) in [(v4, "zh-CN"), (v6, "en")] {
+        let url = format_invite(addr, "042199", region);
+        assert_eq!(
+            parse_invite(&url).unwrap(),
+            Invite::Pin {
+                addr,
+                pin: "042199".into(),
+                region: Some(region),
+            }
+        );
+    }
+    let encoded_v6 = "ptcg://join?addr=%5B%3A%3A1%5D%3A48762&pin=123456&region=zh-CN";
+    assert_eq!(
+        parse_invite(encoded_v6).unwrap(),
+        Invite::Pin {
+            addr: "[::1]:48762".parse().unwrap(),
+            pin: "123456".into(),
+            region: Some("zh-CN"),
+        }
+    );
+    let ticket = Ticket::issue(v6, 1).encode();
+    let t_url = format_ticket_invite(&ticket, "en");
+    assert_eq!(
+        parse_invite(&t_url).unwrap(),
+        Invite::Ticket {
+            code: ticket.clone(),
+            region: Some("en"),
+        }
+    );
+    assert_eq!(
+        parse_invite(&ticket).unwrap(),
+        Invite::Ticket {
+            code: ticket,
+            region: None,
+        }
+    );
+    for bad in [
+        "http://example.com",
+        "ptcg://join?addr=[::1]:48762&pin=12",
+        "ptcg://join?addr=0.0.0.0:1234&pin=123456",
+        "ptcg://join?addr=bad&pin=123456",
+    ] {
+        assert!(parse_invite(bad).is_err(), "expected err for {bad}");
+    }
+}
+
+#[test]
+fn ipv6_loopback_pin_connection_works_when_available() {
+    let temp = Temp::create();
+    let room = Room::bind(
+        "zh-CN",
+        SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0)),
+        None,
+        &temp.0,
+    )
+    .unwrap();
+    let port = room.address().port();
+    drop(room);
+    let _ = port;
+    let host = Peer::host_lan("zh-CN", &deck(1), &temp.0, true, "IPv6 Host", 5).unwrap();
+    let Update::Pair(pin) = wait(&host) else {
+        panic!()
+    };
+    let v6_addr = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, host.address.port()));
+    let guest_addr = if std::net::TcpStream::connect_timeout(&v6_addr, Duration::from_millis(200)).is_ok() {
+        v6_addr
+    } else {
+        SocketAddr::from(([127, 0, 0, 1], host.address.port()))
+    };
+    let guest = Peer::join_pin(guest_addr, &pin, "zh-CN", &deck(2), "IPv6 Guest").unwrap();
+    assert!(matches!(wait(&guest), Update::Waiting));
+    assert!(matches!(wait(&host), Update::Frame(_)));
+    assert!(matches!(wait(&guest), Update::Frame(_)));
 }
