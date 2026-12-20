@@ -288,7 +288,7 @@ impl<'a> Session<'a> {
             Start { seed, policies } => {
                 let policies = match policies {
                     Some(p) => *p,
-                    None => [None, Some(Policy::Greedy)],
+                    None => [None, Some("greedy".parse()?)],
                 };
                 let battle = Battle::new(c, lib.lineups.each_ref(), policies, seed.unwrap_or(42))?;
                 let table = self.table.insert(Timeline::open(battle));
