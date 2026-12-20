@@ -296,30 +296,97 @@ impl Desktop {
         body
     }
 
-    fn chooser(&self, side: Option<usize>, cx: &mut Cx) -> impl IntoElement {
-        let filter = if side.is_some() {
-            &self.picker_filter
+    fn deck_category(entry: &decks::DeckEntry) -> &'static str {
+        if entry.custom {
+            "custom"
+        } else if matches!(entry.group.as_str(), "新手预组" | "示例卡组") {
+            "starter"
+        } else if matches!(entry.group.as_str(), "福州赛事" | "Las Vegas 赛事") {
+            "tournament"
         } else {
-            &self.filter
+            "subway"
+        }
+    }
+
+    fn chooser(&self, side: Option<usize>, cx: &mut Cx) -> impl IntoElement {
+        let (filter, active_cat) = if side.is_some() {
+            (&self.picker_filter, self.picker_group)
+        } else {
+            (&self.filter, self.deck_group)
         };
         let q = filter.read(cx).value().trim().to_lowercase();
         let selected = side.map_or(self.draft_base, |s| {
             (!self.blind[s]).then_some(self.lib.selected[s])
         });
-        let mut rows = scroll(format!("picker-{side:?}-{q}"))
+        let has_subway = self
+            .lib
+            .entries
+            .iter()
+            .any(|e| Self::deck_category(e) == "subway");
+        let has_tournament = self
+            .lib
+            .entries
+            .iter()
+            .any(|e| Self::deck_category(e) == "tournament");
+        let has_custom =
+            self.lib.entries.iter().any(|e| e.custom) || !self.lib.custom_groups.is_empty();
+        let mk_cmd = |cat: Option<&'static str>| {
+            if side.is_some() {
+                Cmd::PickerGroup(cat)
+            } else {
+                Cmd::DeckGroup(cat)
+            }
+        };
+        let mut chips = row()
+            .flex_shrink_0()
+            .flex_wrap()
+            .gap(px(4.))
+            .px(px(9.))
+            .pb(px(6.))
+            .child(
+                option(cx, "全部", mk_cmd(None), active_cat.is_none())
+                    .h(px(26.))
+                    .px(px(8.)),
+            );
+        for (show, key, title) in [
+            (has_custom, "custom", "自定义"),
+            (true, "starter", "新手预组"),
+            (has_subway, "subway", "20.0 社区"),
+            (has_tournament, "tournament", "赛事 32 强"),
+        ] {
+            if !show {
+                continue;
+            }
+            chips = chips.child(
+                option(cx, title, mk_cmd(Some(key)), active_cat == Some(key))
+                    .h(px(26.))
+                    .px(px(8.)),
+            );
+        }
+
+        let mut rows = scroll(format!("picker-{side:?}-{active_cat:?}-{q}"))
             .px(px(9.))
             .pb(px(12.));
         let mut any = false;
         if let Some(s) = side
-            && (q.is_empty() || "随机卡组 random top 32".contains(&q))
+            && active_cat.is_none_or(|c| c == "tournament" || c == "subway")
+            && (q.is_empty() || "随机卡组 random top 32 20.0".contains(&q))
         {
             rows = rows.child(
                 option(
                     cx,
-                    ui_format!(
-                        "?   随机卡组   ·   仅从 32 强抽取",
-                        "?   Random deck   ·   Top 32 only"
-                    ),
+                    if self.format_key == "zh-CN-20.0" {
+                        ui_format!(
+                            "?   随机卡组   ·   从全部 {} 套 20.0 社区卡组抽取",
+                            "?   Random deck   ·   All {} 20.0 community decks",
+                            self.lib.tournament_pool().count()
+                        )
+                    } else {
+                        ui_format!(
+                            "?   随机卡组   ·   仅从 32 强抽取",
+                            "?   Random deck   ·   Top 32 only"
+                        )
+                    },
                     Cmd::Blind(s),
                     self.blind[s],
                 )
@@ -328,33 +395,86 @@ impl Desktop {
             );
             any = true;
         }
-        let mut entries: Vec<_> = self.lib.entries.iter().enumerate().collect();
-        entries.sort_by_key(|(_, e)| !e.name.starts_with("新手") && !e.name.starts_with("Starter"));
-        for custom in [true, false] {
-            let mut heading = false;
-            for (i, d) in entries
-                .iter()
-                .copied()
-                .filter(|(_, d)| d.custom == custom && d.name.to_lowercase().contains(&q))
+
+        let mut groups: std::collections::BTreeMap<(u8, String), Vec<(usize, &decks::DeckEntry)>> =
+            std::collections::BTreeMap::new();
+        for (i, d) in self.lib.entries.iter().enumerate() {
+            let cat = Self::deck_category(d);
+            if active_cat.is_some_and(|want| want != cat) {
+                continue;
+            }
+            if !q.is_empty()
+                && !d.name.to_lowercase().contains(&q)
+                && !d.group.to_lowercase().contains(&q)
             {
-                if !heading {
-                    rows = rows.child(
-                        bold(
-                            if custom {
-                                "自定义"
-                            } else {
-                                "预设与赛事"
-                            },
-                            12.,
-                            skin().muted,
-                        )
-                        .flex_shrink_0()
-                        .px(px(9.))
-                        .py(px(9.)),
-                    );
-                    heading = true;
+                continue;
+            }
+            let tier = match cat {
+                "custom" if d.group != "未分组" => 0,
+                "custom" => 1,
+                "starter" if d.group == "新手预组" => 2,
+                "starter" => 3,
+                "subway" => 4,
+                _ => 5,
+            };
+            let group_label = if d.custom && d.group == "未分组" {
+                "自定义 · 未分组".to_owned()
+            } else {
+                d.group.clone()
+            };
+            groups
+                .entry((tier, group_label))
+                .or_default()
+                .push((i, d));
+        }
+
+        // Also expose empty custom groups in Editor so users can see & delete them.
+        if side.is_none() && active_cat.is_none_or(|c| c == "custom") {
+            for g in &self.lib.custom_groups {
+                if !q.is_empty() && !g.to_lowercase().contains(&q) {
+                    continue;
                 }
-                any = true;
+                groups.entry((0, g.clone())).or_default();
+            }
+        }
+
+        // Put larger 20.0 archetypes near the top while keeping custom/starter/event order clean.
+        let mut ordered: Vec<_> = groups.into_iter().collect();
+        ordered.sort_by(|((ta, ga), la), ((tb, gb), lb)| {
+            ta.cmp(tb).then_with(|| {
+                if *ta == 4 {
+                    lb.len().cmp(&la.len()).then_with(|| ga.cmp(gb))
+                } else {
+                    ga.cmp(gb)
+                }
+            })
+        });
+
+        for ((_, heading), items) in ordered {
+            any = true;
+            let custom_idx = (side.is_none() && !self.lib.is_default_group(&heading))
+                .then(|| self.lib.custom_groups.iter().position(|g| g == &heading))
+                .flatten();
+            rows = rows.child(
+                row()
+                    .flex_shrink_0()
+                    .items_center()
+                    .px(px(9.))
+                    .pt(px(10.))
+                    .pb(px(4.))
+                    .gap(px(6.))
+                    .child(bold(tr(&heading), 12., skin().teal).truncate())
+                    .child(label(items.len().to_string(), 11., skin().muted))
+                    .child(spacer())
+                    .when_some(custom_idx, |r, idx| {
+                        r.child(
+                            button(cx, "删除", Cmd::DeleteGroup(idx), Tone::Plain)
+                                .h(px(20.))
+                                .px(px(5.)),
+                        )
+                    }),
+            );
+            for (i, d) in items {
                 let cmd = side.map_or(Cmd::Switch(Switch::Draft(Some(i))), |s| Cmd::Choose(s, i));
                 let active = Some(i) == selected;
                 let front = lobby::featured(&self.lib, &d.deck, &d.name)
@@ -399,9 +519,13 @@ impl Desktop {
                 );
             }
         }
-        rows.when(!any, |r| {
-            r.child(label("没有匹配的卡组", 13., skin().muted).p_3())
-        })
+        col()
+            .flex_1()
+            .min_h_0()
+            .child(chips)
+            .child(rows.when(!any, |r| {
+                r.child(label("没有匹配的卡组", 13., skin().muted).p_3())
+            }))
     }
 
     fn browse_cards(&self, area: f32, cx: &mut Cx) -> impl IntoElement {
@@ -528,15 +652,15 @@ impl Desktop {
     }
     pub(super) fn editor(&self, width: f32, cx: &mut Cx) -> impl IntoElement {
         let draft_width = ((width - 40.) * 0.315).clamp(351., 470.);
-        let area = width - 40. - 30. - 206. - draft_width - 34.;
+        let area = width - 40. - 30. - 236. - draft_width - 34.;
         let left = panel()
             .h_full()
-            .w(px(206.))
+            .w(px(236.))
             .flex_shrink_0()
             .child(
                 col()
                     .p(px(14.))
-                    .gap(px(12.))
+                    .gap(px(10.))
                     .flex_shrink_0()
                     .child(bold("我的卡组", 17., skin().ink))
                     .child(button(
@@ -545,9 +669,34 @@ impl Desktop {
                         Cmd::Switch(Switch::Draft(None)),
                         Tone::Primary,
                     ))
+                    .child(button(
+                        cx,
+                        "导入文本",
+                        Cmd::OpenImport,
+                        Tone::Outline,
+                    ))
+                    .child(
+                        row()
+                            .gap(px(5.))
+                            .child(
+                                input(&self.new_group)
+                                    .disabled(self.modal.is_some())
+                                    .flex_1()
+                                    .min_w_0(),
+                            )
+                            .child(
+                                button(cx, "新建", Cmd::CreateGroup, Tone::Selected)
+                                    .h(px(30.))
+                                    .px(px(8.)),
+                            ),
+                    )
                     .child(input(&self.filter).disabled(self.modal.is_some())),
             )
             .child(self.chooser(None, cx));
+        let is_custom_draft = self
+            .draft_base
+            .and_then(|i| self.lib.entries.get(i))
+            .is_some_and(|e| e.custom);
         let valid = decks::validate(self.lib.c, &self.draft);
         let dirty = self.dirty(cx);
         let mut footer = col()
@@ -610,6 +759,51 @@ impl Desktop {
                             .child(button(cx, "保存", Cmd::Save, Tone::Primary)),
                     )
                     .child(input(&self.name).disabled(self.modal.is_some()))
+                    .when(is_custom_draft, |d| {
+                        let current_group = self
+                            .draft_base
+                            .and_then(|i| self.lib.entries.get(i))
+                            .map(|e| e.group.as_str())
+                            .unwrap_or("未分组");
+                        let mut chips = row().flex_wrap().gap(px(4.)).child(
+                            option(
+                                cx,
+                                "未分组",
+                                Cmd::SetDeckGroupTo(None),
+                                current_group == "未分组",
+                            )
+                            .h(px(24.))
+                            .px(px(7.)),
+                        );
+                        for (idx, g) in self.lib.custom_groups.iter().enumerate() {
+                            chips = chips.child(
+                                option(
+                                    cx,
+                                    g.clone(),
+                                    Cmd::SetDeckGroupTo(Some(idx)),
+                                    current_group == g,
+                                )
+                                .h(px(24.))
+                                .px(px(7.)),
+                            );
+                        }
+                        d.child(
+                            col()
+                                .gap(px(5.))
+                                .child(
+                                    row()
+                                        .gap(px(6.))
+                                        .child(
+                                            input(&self.custom_group)
+                                                .disabled(self.modal.is_some())
+                                                .flex_1()
+                                                .min_w_0(),
+                                        )
+                                        .child(button(cx, "设置分组", Cmd::SetDeckGroup, Tone::Outline)),
+                                )
+                                .child(chips),
+                        )
+                    })
                     .child(self.composition(&self.draft))
                     .child(arrangement),
             )
@@ -630,6 +824,81 @@ impl Desktop {
             .child(draft)
     }
 
+    fn import_deck_panel(&self, cx: &mut Cx) -> Div {
+        let preview = self.import_preview.as_ref();
+        let mut status = col().gap_1().flex_shrink_0();
+        if let Some(res) = preview {
+            status = status.child(bold(
+                ui_format!(
+                    "已识别 {} / 60 张{}",
+                    "Recognized {} / 60 cards{}",
+                    res.total,
+                    if res.missing.is_empty() {
+                        ""
+                    } else {
+                        " · 存在未匹配行"
+                    }
+                ),
+                13.,
+                if res.missing.is_empty() && res.total == 60 {
+                    skin().teal
+                } else {
+                    skin().gold
+                },
+            ));
+            if !res.missing.is_empty() {
+                status = status.child(
+                    label(
+                        format!("未匹配：{}", res.missing.join("  |  ")),
+                        12.,
+                        skin().danger,
+                    )
+                    .whitespace_normal(),
+                );
+            }
+            if !res.warnings.is_empty() {
+                status = status.child(
+                    label(
+                        format!("提示：{}", res.warnings.join("  |  ")),
+                        12.,
+                        skin().gold,
+                    )
+                    .whitespace_normal(),
+                );
+            }
+        } else {
+            status = status.child(label(
+                "支持 PTCGL / Limitless 文本格式（例如：4 Dreepy ASC 158，或 2 Psychic Energy SVE 5），自动匹配当前卡池。",
+                12.,
+                skin().muted,
+            ).whitespace_normal());
+        }
+        col()
+            .flex_1()
+            .px_5()
+            .pb_5()
+            .gap_3()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(260.))
+                    .child(
+                        gpui_component::input::Textarea::new(&self.import_text)
+                            .h(px(320.)),
+                    ),
+            )
+            .child(status)
+            .child(
+                row()
+                    .gap_2()
+                    .flex_shrink_0()
+                    .child(button(cx, "粘贴剪贴板", Cmd::ImportPaste, Tone::Dark))
+                    .child(spacer())
+                    .child(button(cx, "取消", Cmd::Close, Tone::Plain))
+                    .child(button(cx, "解析并导入", Cmd::ImportApply, Tone::Primary)),
+            )
+    }
+
     pub(super) fn overlay(&self, modal: &Modal, win: &Window, cx: &mut Cx) -> impl IntoElement {
         let is_zone = matches!(
             modal,
@@ -639,8 +908,8 @@ impl Desktop {
             Modal::Prints(_, id) => self.lib.c.versions(*id).len(),
             _ => 0,
         };
-        let zone_width = if matches!(modal, Modal::Preview(_)) {
-            (f32::from(win.viewport_size().width) - 110.).min(1090.)
+        let zone_width = if matches!(modal, Modal::Preview(_) | Modal::Cards(..)) {
+            (f32::from(win.viewport_size().width) - 72.).min(1200.)
         } else if versions == 2 {
             456.
         } else {
@@ -650,6 +919,8 @@ impl Desktop {
             590.
         } else if matches!(modal, Modal::Preview(_)) {
             920.
+        } else if matches!(modal, Modal::Cards(..)) {
+            820.
         } else if (1..=3).contains(&versions) {
             434.
         } else {
@@ -659,6 +930,11 @@ impl Desktop {
             Modal::Preferences => (
                 "设置".to_owned(),
                 self.preferences(win, cx).into_any_element(),
+                true,
+            ),
+            Modal::ImportDeck => (
+                "导入文本卡组".to_owned(),
+                self.import_deck_panel(cx).into_any_element(),
                 true,
             ),
             Modal::Toss {
