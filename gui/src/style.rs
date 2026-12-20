@@ -94,7 +94,10 @@ impl Skin {
 }
 pub const WHITE: u32 = 0xffffff;
 pub const GROUPS: [Group; 3] = [Group::Pokemon, Group::Trainer, Group::Energy];
-pub const POLICIES: [(&str, &str); 2] = [("greedy", "贪心策略"), ("random", "随机策略")];
+pub const MODELS: [(&str, &str); 2] = [
+    ("v27", "V27 · 4096"),
+    ("greedy", "greedy"),
+];
 pub const SYMBOLS: [&str; 10] = ["草", "火", "水", "雷", "超", "斗", "恶", "钢", "龙", "无色"];
 pub fn group_color(g: Group) -> u32 {
     match g {
