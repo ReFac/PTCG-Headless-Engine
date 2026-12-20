@@ -67,17 +67,28 @@ fn two_seeded_runs_identical_and_invalid_requests_recover() {
 }
 
 #[test]
-fn supported_policies_are_repeatable_and_unknown_policies_are_rejected() {
-    let mut server = serve(&["zh-CN"]);
+fn zero_policy_loads_only_the_requested_checkpoint_and_matches_seeded_runs() {
+    let path = std::env::temp_dir().join(format!("ptcg-zero-{}.json", rand::random::<u64>()));
+    let mut server = Jsonl::new(
+        Command::new(PRIMARY)
+            .args(["serve", "zh-CN"])
+            .env("PTCG_ZERO_MODEL", &path),
+    );
     let a: Value = serde_json::from_str(include_str!("../decks/fuzhou/05.json")).unwrap();
     let b: Value = serde_json::from_str(include_str!("../decks/fuzhou/08.json")).unwrap();
-    let mut request =
-        json!({"op":"batch","decks":[a,b],"seed":84,"games":2,"policies":["invalid","greedy"]});
-    assert!(server.request(request.clone())["error"].is_string());
-    request["policies"][0] = json!("random");
+    let request =
+        json!({"op":"batch","decks":[a,b],"seed":84,"games":2,"policies":["zero","trained"]});
+    assert!(server.request(request.clone())["error"]
+        .as_str()
+        .unwrap()
+        .contains(&path.display().to_string()));
+
+    let checkpoint = json!({"weights":cardlab::zero::Weights::default()});
+    std::fs::write(&path, checkpoint.to_string()).unwrap();
     let summary = server.ok(request.clone());
     assert_eq!(summary["games"], 2);
     assert_eq!(server.ok(request), summary);
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -89,8 +100,8 @@ fn learner_controls_one_seat_with_its_own_observations_and_can_read_local_card_d
         json!({"op":"card","id":"cn-0c021ace735cf0fd"}),
         json!({"op":"card","id":"cn-297fdf265acad143"}),
         json!({"op":"validate","deck":other}),
-        json!({"op":"learner_reset","decks":[d,other],"learner":1,"opponent":"greedy","seed":17}),
-        json!({"op":"learner_reset","decks":[d,other],"learner":2,"opponent":"greedy","seed":17}),
+        json!({"op":"learner_reset","decks":[d,other],"learner":1,"opponent":"trained","seed":17}),
+        json!({"op":"learner_reset","decks":[d,other],"learner":2,"opponent":"trained","seed":17}),
         json!({"op":"observe"}),
         json!({"op":"step","index":0}),
     ]
@@ -128,7 +139,7 @@ fn clock_and_concession_are_local_player_controls_only() {
         elapsed.clone(),
         concede.clone(),
         json!({"op":"observe"}),
-        json!({"op":"learner_reset","decks":[d,d],"seed":4,"learner":0,"opponent":"greedy"}),
+        json!({"op":"learner_reset","decks":[d,d],"seed":4,"learner":0,"opponent":"trained"}),
         elapsed.clone(),
         concede.clone(),
         json!({"op":"observe"}),
@@ -178,7 +189,7 @@ fn run_from_another_directory_with_local_deck_paths_and_both_languages() {
                 &format!("{region}-water.json"),
                 "1",
                 "42",
-                "greedy",
+                "trained",
                 "greedy",
             ])))
             .unwrap()
