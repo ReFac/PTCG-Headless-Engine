@@ -160,16 +160,121 @@ fn power_targets(
 /// The engine uses different indices for deck searches and visible piles.
 /// Only show cards explicitly offered by the resolver to this player.
 fn offered_card(v: &Observation<'_>, slot: usize, index: usize) -> Option<(usize, Target)> {
+    use crate::mechanics::Stadium;
     use Decision as D;
     use Pending as P;
     use Selection as S;
     let unit = Target::Unit(v.actor, slot);
     let discard = v.boards[v.actor].discard;
+    let foe_discard = v.boards[1 - v.actor].discard;
     let pending = v.pending?;
     let target = match pending {
-        P::Item(S::Pokegear) => return Some((*v.visible_top.get(index)?, Target::Hand)),
-        P::Item(S::Trumpet(_) | S::Sada(_)) => return Some((*discard.get(index)?, unit)),
-        P::Item(S::Retrieval { .. }) => return Some((*discard.get(index)?, Target::Hand)),
+        P::Item(S::Pokegear) | P::Recon | P::Attract => {
+            return Some((*v.visible_top.get(index)?, Target::Hand));
+        }
+        P::Generator(_) => return Some((*v.visible_top.get(index)?, unit)),
+        P::Item(S::Trumpet(_) | S::Sada(_)) | P::Charge(..) | P::Magnet(_) => {
+            return Some((*discard.get(index)?, unit));
+        }
+        P::Item(S::Retrieval { .. }) | P::Ash(_) | P::City(_) | P::Rod(_) | P::Restore(_) => {
+            return Some((*discard.get(index)?, Target::Hand));
+        }
+        P::Item(S::Program(stage)) => match stage {
+            Stage::Look(Instruction::Flute, ..) => {
+                return Some((
+                    *v.boards[1 - v.actor].revealed_top.get(index)?,
+                    Target::Bench,
+                ));
+            }
+            Stage::Arrange(..) => return Some((*v.visible_top.get(index)?, Target::Deck)),
+            Stage::Look(..) => return Some((*v.visible_top.get(index)?, Target::Hand)),
+            Stage::Recover(
+                Instruction::Tome
+                | Instruction::Mela
+                | Instruction::NBoost
+                | Instruction::Reboot
+                | Instruction::Sticker
+                | Instruction::Patch
+                | Instruction::Rosa
+                | Instruction::Philippe,
+                ..,
+            ) => return Some((*discard.get(index)?, unit)),
+            Stage::Recover(..) => return Some((*discard.get(index)?, Target::Hand)),
+            Stage::Inspect(..) => {
+                return v
+                    .inspected_hand
+                    .contains(&index)
+                    .then_some((index, Target::Discard));
+            }
+            Stage::Find(
+                Instruction::Geeta
+                | Instruction::Coin
+                | Instruction::Janine
+                | Instruction::Misty
+                | Instruction::Salvatore,
+                ..,
+            )
+            | Stage::Venue(Stadium::GrandTree, _) => unit,
+            Stage::Find(..) => Target::Hand,
+            _ => return None,
+        },
+        P::Ability(link, n) => match link {
+            L::MetalMaker
+            | L::TopThree
+            | L::TopDragon
+            | L::EvolveAttach
+            | L::FullBloom
+            | L::EnergizedSteps => return Some((*v.visible_top.get(index)?, unit)),
+            L::RulersRoar if n >= 16 => return Some((*v.visible_top.get(index)?, unit)),
+            L::StarGazing | L::EnergizingPresent => {
+                return Some((*v.visible_top.get(index)?, Target::Hand));
+            }
+            L::BugTurbo if n % 5 != 0 => return Some((*discard.get(index)?, unit)),
+            L::DinoCry | L::AlloyBuild => return Some((*discard.get(index)?, unit)),
+            L::Messenger if slot == 1 => return Some((*discard.get(index)?, Target::Hand)),
+            L::ReturnSupporter => return Some((*foe_discard.get(index)?, Target::Deck)),
+            L::Dig | L::CastOffShell | L::MultiplyingCocoon if n >= 1 => {
+                return v
+                    .searchable
+                    .contains(&index)
+                    .then_some((index, Target::Hand));
+            }
+            L::Flock | L::CarryIn if n >= 1 => {
+                return v
+                    .searchable
+                    .contains(&index)
+                    .then_some((index, Target::Bench));
+            }
+            L::GatheringBlossoms
+            | L::ScentCollection
+            | L::NighttimeManeuvers
+            | L::Electrogenesis
+            | L::RisingSun
+            | L::JourneyBond
+            | L::RocketCall
+            | L::ShiveryChill => {
+                return v
+                    .searchable
+                    .contains(&index)
+                    .then_some((index, Target::Hand));
+            }
+            L::DualEngine
+            | L::ExplosiveEnergy
+            | L::EmergencyEvolution
+            | L::SinisterSurge
+            | L::FrilledGenerator => {
+                return v.searchable.contains(&index).then_some((index, unit));
+            }
+            _ => return None,
+        },
+        P::PsychicEnergy(_)
+        | P::Equipment(Event::Hope(..))
+        | P::MachineEvo(_)
+        | P::Turbo(_)
+        | P::Pump(..)
+        | P::FirePump(..) => {
+            return v.searchable.contains(&index).then_some((index, unit));
+        }
         P::Item(S::CrispinAttach(_)) | P::Arena(D::Delta(_)) => unit,
         P::Item(S::Trolley(_)) | P::Arena(D::Lumiose | D::Quarry(_)) => Target::Bench,
         P::Item(S::Codebreaking { .. }) => Target::Deck,
@@ -349,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn routes_follow_real_player_decisions_and_stay_off_for_the_bot() {
+    fn routes_follow_real_player_decisions_and_stay_off_for_the_model() {
         for lang in ["zh-CN", "en"] {
             let (catalog, decks) = fixture(lang);
             let mut battle = Battle::new(catalog, decks, [None, Some(Policy::Greedy)], 42).unwrap();
@@ -378,7 +483,10 @@ mod tests {
                             assert!(
                                 view.searchable.contains(&card)
                                     || view.visible_top.contains(&card)
+                                    || view.inspected_hand.contains(&card)
                                     || view.boards[0].discard.contains(&card)
+                                    || view.boards[1].discard.contains(&card)
+                                    || view.boards[1].revealed_top.contains(&card)
                             );
                         }
                     }
