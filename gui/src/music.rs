@@ -186,24 +186,20 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
-    fn load_a_local_track_without_a_bundled_music_pack() {
-        let root = std::env::temp_dir().join(format!("ptcg-music-{:016x}", rand::random::<u64>()));
-        assert!(tracks(&root).is_empty());
-        let dir = directory(&root);
-        fs::create_dir_all(&dir).unwrap();
-        // Eight milliseconds of mono 16-bit PCM at 8 kHz.
-        let mut wav = b"RIFF\xa4\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x80\0\0\0".to_vec();
-        for i in 0..64i16 {
-            wav.extend((i * 256).to_le_bytes());
+    fn bundled_tracks_decode() {
+        let songs = tracks(&cardlab::library::project_root());
+        for name in [
+            "Afterburn.ogg",
+            "Cobalt Pulse.ogg",
+            "Glass Harbor.ogg",
+            "Night Market.ogg",
+            "Rainy Cafe.ogg",
+            "Skyward Drift.ogg",
+            "Starlight Duel.ogg",
+        ] {
+            let song = decode(&songs[name]).unwrap();
+            assert!(song.samples.len() > song.rate as usize * 28);
+            assert!(song.samples.iter().any(|x| x.abs() > 0.1));
         }
-        fs::write(dir.join("test.wav"), wav).unwrap();
-        fs::write(dir.join("ignore.txt"), b"text").unwrap();
-        let songs = tracks(&root);
-        assert_eq!(songs.len(), 1);
-        let track = decode(&songs["test.wav"]).unwrap();
-        assert_eq!(track.rate, 8000);
-        assert_eq!(track.samples.len(), 64);
-        assert!(track.samples.iter().any(|x| x.abs() > 0.1));
-        fs::remove_dir_all(root).unwrap();
     }
 }
