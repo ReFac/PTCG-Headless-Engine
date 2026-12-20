@@ -285,6 +285,14 @@ impl Game<'_> {
         if active_turn {
             p.award_record(self.turn, selected.count_ones() as usize);
         }
+        if !p.known_prizes.is_empty() {
+            // The owner learns every taken card, including Lucky Prize.
+            for i in 0..p.prizes.len() {
+                if selected & (1 << i) != 0 {
+                    p.revise_prize(p.prizes[i], None);
+                }
+            }
+        }
         let revealed = std::mem::take(&mut p.face_up);
         let mut lucky = vec![];
         let mut i = 0;
