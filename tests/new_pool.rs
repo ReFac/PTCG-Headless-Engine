@@ -138,7 +138,7 @@ fn trainer_requirements(c: &Catalog, target: usize, required: &mut Vec<usize>) {
     }
     if matches!(
         card,
-        Mask | Tulip | NBoost | Reboot | Patch | Philippe | Haul | Tarragon
+        Mask | Tulip | NBoost | Reboot | Patch | Philippe | Haul | Tarragon | Cassiopeia
     ) {
         required.push(
             cards
@@ -176,6 +176,19 @@ fn support_action(
         .position(|a| hand_index(a).is_some_and(|h| obs.hand[h] == target));
     if focused.is_some() {
         return focused;
+    }
+    if card == Cassiopeia {
+        // Cassiopeia must be the last card in hand. Pay Ultra Ball with
+        // other cards and decline its optional search before drawing more.
+        return actions
+            .iter()
+            .position(|a| matches!(a, Action::StopSearch))
+            .or_else(|| {
+                actions.iter().position(|a| {
+                    matches!(a, Action::Ultra { discard, .. }
+                if discard.iter().all(|&i| obs.hand[i] != target))
+                })
+            });
     }
     if card == Anthea {
         // Draw and evolve naturally. Only one copy of each line can fit.
@@ -886,12 +899,13 @@ fn paired_stadium_matches() {
 #[test]
 #[ignore = "cross-play the synthetic card fixtures without conditioning the opening"]
 fn cross_play_new_cards() {
+    let trained: Policy = "trained".parse().unwrap();
     for region in ["zh-CN", "en"] {
         let (c, ids) = additions(region);
         let fixtures: Vec<_> = ids.iter().map(|&id| fixture(&c, id).0).collect();
         for (offset, policies) in [
-            (1, [Policy::Greedy, Policy::Random]),
-            (17, [Policy::Random, Policy::Greedy]),
+            (1, [trained, Policy::Random]),
+            (17, [Policy::Greedy, trained]),
         ] {
             for (i, deck) in fixtures.iter().enumerate() {
                 let j = (i + offset) % fixtures.len();
