@@ -16,7 +16,7 @@ use std::{
 };
 
 const LIMIT: u32 = 1024;
-const USAGE: &str = "trace record <en|zh-CN> <deck0.json> <deck1.json> <seed> <output.jsonl> [greedy|random] [greedy|random] [--env <environment.json>]\ntrace replay <output.jsonl>";
+const USAGE: &str = "trace record <en|zh-CN> <deck0.json> <deck1.json> <seed> <output.jsonl> [greedy|random|trained|zero] [greedy|random|trained|zero] [--env <environment.json>]\ntrace replay <output.jsonl>";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Serialize, Deserialize)]
@@ -51,6 +51,19 @@ fn digest(value: &impl Serialize) -> Result<String> {
             (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
         });
     Ok(format!("{hash:016x}"))
+}
+
+fn model_digest(policies: &[Policy; 2]) -> Result<Option<String>> {
+    let [a, b] = policies.each_ref().map(|policy| match policy {
+        Policy::Trained(weights) => digest(weights).map(Some),
+        Policy::Zero(weights) => digest(weights).map(Some),
+        Policy::Random | Policy::Greedy => Ok(None),
+    });
+    // Preserve the original digest for a single model or a mirror match.
+    Ok(match (a?, b?) {
+        (Some(a), Some(b)) if a != b => Some(digest(&[a, b])?),
+        (a, b) => a.or(b),
+    })
 }
 
 #[derive(Default)]
@@ -162,6 +175,7 @@ impl<'a> Session<'a> {
     fn header(&self) -> Result<Value> {
         Ok(json!({"kind":"header","version":1,"limit":LIMIT,
             "offline":self.inputs, "inputs_digest":digest(self.inputs)?,
+            "model_digest":model_digest(&self.inputs.policies)?,
             "catalog_digest":digest(&self.catalog.cards.as_ref())?,
             "initial_digest":digest(&self.game.observe())?}))
     }
@@ -587,6 +601,39 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("header: mismatch at record.catalog_digest"));
+    }
+
+    #[test]
+    fn trace_binds_both_weights_and_preserves_single_model_headers() {
+        let prior = cardlab::learned::PRIOR;
+        let weights = cardlab::zero::Weights::default();
+        let trained = Policy::Trained(prior);
+        let zero = Policy::Zero(weights);
+        let left = digest(&prior).unwrap();
+        let right = digest(&weights).unwrap();
+        assert_eq!(json!([trained, zero]), json!(["trained", "zero"]));
+        assert_eq!(model_digest(&[trained; 2]).unwrap(), Some(left.clone()));
+        assert_eq!(
+            model_digest(&[Policy::Greedy, zero]).unwrap(),
+            Some(right.clone())
+        );
+        assert_eq!(
+            model_digest(&[trained, zero]).unwrap(),
+            Some(digest(&[left, right]).unwrap())
+        );
+    }
+
+    #[test]
+    fn trained_replay_binds_the_default_weights() {
+        let mut rows = rows(["trained".parse::<Policy>().unwrap(), Policy::Greedy]);
+        assert!(rows[0]["model_digest"].is_string());
+        assert_eq!(verify(&rows).unwrap(), *rows.last().unwrap());
+        rows[0]["model_digest"] = json!("wrong");
+        let error = verify(&rows).unwrap_err().to_string();
+        assert!(
+            error.contains("header: mismatch at record.model_digest"),
+            "{error}"
+        );
     }
 
     #[test]
