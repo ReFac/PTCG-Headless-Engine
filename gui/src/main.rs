@@ -11,10 +11,12 @@ macro_rules! ui_format {
 mod archive;
 mod art_mod;
 mod audio;
+mod console;
 mod i18n;
 mod manager;
 mod music;
 mod preferences;
+mod splash;
 use audio::{Audio, Sound};
 use i18n::tr;
 use preferences::{Prefs, Section, Setting};
@@ -26,6 +28,7 @@ mod prints;
 mod sigils;
 mod style;
 mod table;
+mod weights;
 #[cfg(any(windows, test))]
 mod windows;
 
@@ -40,7 +43,7 @@ use gpui::{
 };
 use gpui_component::{
     Root, Theme, ThemeMode,
-    input::{Input, InputEvent, InputState},
+    input::{Input, InputEvent, InputState, TextareaState},
 };
 use std::{path::PathBuf, sync::OnceLock};
 use style::*;
@@ -107,6 +110,7 @@ fn save_intent(existing: Option<usize>, confirmed: Option<usize>) -> Result<Save
 #[derive(Clone, Debug)]
 enum Modal {
     Preferences,
+    ImportDeck,
     Gallery(usize),
     Opening,
     Toss {
@@ -162,10 +166,16 @@ enum Cmd {
     Choose(usize, usize),
     Blind(usize),
     Rematch,
-    SelectPolicy(usize, usize),
+    Weights(weights::Command),
     Seed,
     Start,
     Group(Option<Group>),
+    DeckGroup(Option<&'static str>),
+    PickerGroup(Option<&'static str>),
+    CreateGroup,
+    DeleteGroup(usize),
+    SetDeckGroup,
+    SetDeckGroupTo(Option<usize>),
     Type(Option<&'static str>),
     Element(Option<&'static str>),
     Browse(usize),
@@ -185,27 +195,82 @@ enum Cmd {
     Speed(usize),
     Jump(usize),
     Zone(table::Zone),
+    DismissOverlay,
+    ShowOverlay,
+    ConsoleToggle,
+    ConsoleRun,
+    ConsoleClear,
+    OpenImport,
+    ImportPaste,
+    ImportApply,
+    ToggleCheats,
+    CheatUndo,
+    CheatPeekHand,
+    CheatPeekPrizes,
+    CheatPeekTop,
+    CheatDraw,
+    CheatHeal,
+    CheatWin,
+}
+
+fn format_region(key: &str) -> &'static str {
+    if key == "en" { "en" } else { "zh-CN" }
+}
+fn format_label(key: &str) -> &'static str {
+    match key {
+        "zh-CN-20.0" => "CN 20.0",
+        "en" => "英文标准",
+        _ => "CN 19.0",
+    }
+}
+fn lib_format_key(lib: &Library) -> &'static str {
+    if lib.c.environment().preview == Some(cardlab::environment::Preview::Subway20) {
+        "zh-CN-20.0"
+    } else {
+        lib.region
+    }
 }
 
 fn catalog(region: &str) -> Result<&'static Catalog, String> {
-    // Game borrows its card database. Each region is loaded at most once.
+    // Game borrows its card database. Each format is loaded at most once.
+    static ZH20: OnceLock<Result<Catalog, String>> = OnceLock::new();
     static ZH: OnceLock<Result<Catalog, String>> = OnceLock::new();
     static EN: OnceLock<Result<Catalog, String>> = OnceLock::new();
-    (if region == "en" { &EN } else { &ZH })
-        .get_or_init(|| {
-            Catalog::standard(region, Default::default()).and_then(Catalog::with_printings)
-        })
-        .as_ref()
-        .map_err(Clone::clone)
+    match region {
+        "en" => EN
+            .get_or_init(|| {
+                Catalog::standard("en", Default::default()).and_then(Catalog::with_printings)
+            })
+            .as_ref()
+            .map_err(Clone::clone),
+        "zh-CN-20.0" => ZH20
+            .get_or_init(|| {
+                let path = cardlab::library::project_root().join("configs/subway-20.json");
+                let bytes = std::fs::read(&path)
+                    .map_err(|e| format!("无法读取 {} · {e}", path.display()))?;
+                let env = serde_json::from_slice(&bytes)
+                    .map_err(|e| format!("解析 20.0 配置失败 · {e}"))?;
+                Catalog::standard("zh-CN", env).and_then(Catalog::with_printings)
+            })
+            .as_ref()
+            .map_err(Clone::clone),
+        _ => ZH
+            .get_or_init(|| {
+                Catalog::standard("zh-CN", Default::default()).and_then(Catalog::with_printings)
+            })
+            .as_ref()
+            .map_err(Clone::clone),
+    }
 }
 
 type Library = decks::Library<'static>;
-fn open_library(root: &std::path::Path, region: &'static str) -> Result<Library, String> {
-    Library::desktop(root, region, catalog(region)?)
+fn open_library(root: &std::path::Path, format_key: &'static str) -> Result<Library, String> {
+    Library::desktop(root, format_region(format_key), catalog(format_key)?)
 }
 
 struct Desktop {
     root: PathBuf,
+    format_key: &'static str,
     lib: Library,
     art: ArtMods,
     back_side: usize,
@@ -222,6 +287,7 @@ struct Desktop {
     modal: Option<Modal>,
     mode: Mode,
     pair_address: Entity<InputState>,
+    pair_link: Entity<InputState>,
     pair_code: Entity<InputState>,
     lan: pair::Lobby,
     blind: [bool; 2],
@@ -229,10 +295,19 @@ struct Desktop {
     connection: Option<pair::Connection>,
     wide_mat: bool,
     motion_enabled: bool,
+    weights: weights::Manager,
     seed: Entity<InputState>,
     query: Entity<InputState>,
     filter: Entity<InputState>,
     picker_filter: Entity<InputState>,
+    custom_group: Entity<InputState>,
+    new_group: Entity<InputState>,
+    import_text: Entity<TextareaState>,
+    import_preview: Option<decks::ParsedDeck>,
+    console: console::Console,
+    splash: splash::Splash,
+    deck_group: Option<&'static str>,
+    picker_group: Option<&'static str>,
     name: Entity<InputState>,
     draft: Deck,
     draft_base: Option<usize>,
@@ -245,6 +320,9 @@ struct Desktop {
     page_no: usize,
     notice: Option<(bool, String)>,
     session: Option<Session>,
+    overlay_dismissed_frame: Option<usize>,
+    drag_toast: Option<(String, u64)>,
+    drag_toast_token: u64,
     spreads: [lobby::Spread; 2],
     arena: std::sync::Arc<gpui::RenderImage>,
     timer: u64,
@@ -279,6 +357,15 @@ impl Desktop {
         })
         .detach();
         let pair_code = cx.new(|cx| InputState::new(win, cx).placeholder(tr("输入 6 位 PIN")));
+        let pair_link = cx.new(|cx| {
+            InputState::new(win, cx).placeholder(tr("粘贴或输入 ptcg://join?... 直达链接"))
+        });
+        cx.subscribe_in(&pair_link, win, |app, _, e: &InputEvent, win, cx| {
+            if matches!(e, InputEvent::PressEnter { .. }) && app.modal.is_none() {
+                app.dispatch(Cmd::Pair(pair::Command::JoinLink), win, cx);
+            }
+        })
+        .detach();
         cx.subscribe_in(&pair_code, win, |app, _, e: &InputEvent, win, cx| {
             if matches!(e, InputEvent::PressEnter { .. }) && app.modal.is_none() {
                 app.dispatch(Cmd::Pair(pair::Command::Join), win, cx);
@@ -287,8 +374,17 @@ impl Desktop {
         .detach();
         let query =
             cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡名、编号、招式或效果")));
-        let filter = cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡组名称")));
-        let picker_filter = cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡组名称")));
+        let filter = cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡组或分组")));
+        let picker_filter = cx.new(|cx| InputState::new(win, cx).placeholder(tr("搜索卡组或分组")));
+        let custom_group =
+            cx.new(|cx| InputState::new(win, cx).placeholder(tr("输入自定义分组，如 比赛 / 测试")));
+        let new_group =
+            cx.new(|cx| InputState::new(win, cx).placeholder(tr("新分组名称")));
+        let import_text = cx.new(|cx| {
+            TextareaState::new(win, cx).placeholder(tr("粘贴 PTCGL / Limitless 卡表文本…"))
+        });
+        let console = console::Console::new(win, cx);
+        let splash = splash::Splash::new(prefs.motion && !cx.reduce_motion());
         let name = cx.new(|cx| InputState::new(win, cx).placeholder(tr("给卡组命名")));
         let seed = cx.new(|cx| InputState::new(win, cx).placeholder(tr("随机")));
         cx.subscribe(&query, |app, _, e: &InputEvent, cx| {
@@ -309,11 +405,13 @@ impl Desktop {
             art,
             back_side: 0,
             root,
+            format_key: lib_format_key(&lib),
             lib,
             page: Page::Setup,
             modal: None,
             mode: Mode::Human,
             pair_code,
+            pair_link,
             pair_address: cx.new(|cx| InputState::new(win, cx).placeholder(tr("房主 IP:端口"))),
             lan: Default::default(),
             blind: [false; 2],
@@ -330,10 +428,19 @@ impl Desktop {
             audio: Audio::open(&prefs),
             songs: Vec::new(),
             prefs,
+            weights: weights::Manager::default(),
             seed,
             query,
             filter,
             picker_filter,
+            custom_group,
+            new_group,
+            import_text,
+            import_preview: None,
+            console,
+            splash,
+            deck_group: None,
+            picker_group: None,
             name,
             draft: Deck::new(),
             draft_base: None,
@@ -346,6 +453,9 @@ impl Desktop {
             page_no: 0,
             notice: None,
             session: None,
+            overlay_dismissed_frame: None,
+            drag_toast: None,
+            drag_toast_token: 0,
             spreads: Default::default(),
             // Decode this large, bundled backdrop once so even the first frame is
             // complete on software renderers. Deck art remains independently cached.
@@ -391,11 +501,15 @@ impl Desktop {
         let source = match what {
             Switch::Region(lang) => {
                 self.lib = open_library(&self.root, lang)?;
+                self.format_key = lang;
+                self.deck_group = None;
+                self.picker_group = None;
                 self.lan = Default::default();
                 self.blind = [false; 2];
                 self.managers.set = None;
                 self.managers.cards_page = 0;
                 set_text(&self.pair_address, "", win, cx);
+                set_text(&self.pair_link, "", win, cx);
                 set_text(&self.pair_code, "", win, cx);
                 self.reload_art(win, cx);
                 self.spreads = Default::default();
@@ -405,6 +519,8 @@ impl Desktop {
                 self.page_no = 0;
                 set_text(&self.query, "", win, cx);
                 set_text(&self.filter, "", win, cx);
+                set_text(&self.custom_group, "", win, cx);
+                set_text(&self.new_group, "", win, cx);
                 None
             }
             Switch::Lineup(side) => {
@@ -432,6 +548,12 @@ impl Desktop {
             self.draft = self.lib.lineups[side].clone();
         }
         set_text(&self.name, self.draft_title.clone(), win, cx);
+        let group_text = source
+            .and_then(|i| self.lib.entries.get(i))
+            .filter(|e| e.custom && e.group != "未分组")
+            .map(|e| e.group.clone())
+            .unwrap_or_default();
+        set_text(&self.custom_group, group_text, win, cx);
         Ok(())
     }
     fn save(
@@ -486,7 +608,17 @@ impl Desktop {
             _ => self.audio.play(Sound::Tap),
         }
         if let Err(e) = self.execute(cmd, win, cx) {
+            self.log_console(console::LogKind::Err, e.clone());
             self.notice = Some((false, e))
+        } else if let Some((ok, msg)) = &self.notice {
+            self.log_console(
+                if *ok {
+                    console::LogKind::Ok
+                } else {
+                    console::LogKind::Err
+                },
+                msg.clone(),
+            );
         }
         self.persist_match();
         if self.modal.is_some()
@@ -552,7 +684,7 @@ impl Desktop {
             Cmd::ToggleSidebar => self.wide_mat = !self.wide_mat,
             Cmd::Page(page) => self.page = page,
             Cmd::Switch(s) => {
-                if matches!(s,Switch::Region(r) if r==self.lib.region) {
+                if matches!(s, Switch::Region(r) if r == self.format_key) {
                     return Ok(());
                 }
                 if self.dirty(cx) {
@@ -565,6 +697,7 @@ impl Desktop {
             Cmd::Pair(command) => self.pair_command(command, win, cx)?,
             Cmd::Pick(side) => {
                 set_text(&self.picker_filter, "", win, cx);
+                self.picker_group = None;
                 self.modal = Some(Modal::Pick(side))
             }
             Cmd::Blind(side) => {
@@ -578,13 +711,7 @@ impl Desktop {
             }
             Cmd::Preview(side) => self.modal = Some(Modal::Preview(side)),
             Cmd::Settings(side) => self.modal = Some(Modal::Settings(side)),
-            Cmd::SelectPolicy(side, index) => {
-                let key = POLICIES.get(index).ok_or("Invalid strategy")?.0;
-                let (pool, slot) = self.strategy_slot(side);
-                self.prefs.strategies[pool][slot] = key.to_owned();
-                self.prefs.save(&self.root)?;
-                self.modal = None;
-            }
+            Cmd::Weights(action) => self.manage_weights(action, win, cx)?,
             Cmd::Seed => set_text(&self.seed, rand::random::<u32>().to_string(), win, cx),
             Cmd::Grid(on) => self.grid = on,
             Cmd::Arrange(order) => self.arrangement = order,
@@ -593,6 +720,82 @@ impl Desktop {
                 self.element = None;
                 self.subtype = None;
                 self.page_no = 0
+            }
+            Cmd::DeckGroup(g) => self.deck_group = g,
+            Cmd::PickerGroup(g) => self.picker_group = g,
+            Cmd::CreateGroup => {
+                let raw = self.new_group.read(cx).value().to_string();
+                let saved = self.lib.create_group(&self.root, &raw)?;
+                set_text(&self.new_group, "", win, cx);
+                self.notice = Some((
+                    true,
+                    ui_format!("已新建分组「{saved}」", "Created group “{saved}”"),
+                ));
+            }
+            Cmd::DeleteGroup(idx) => {
+                let Some(group_name) = self.lib.custom_groups.get(idx).cloned() else {
+                    return Err("分组不存在".into());
+                };
+                let moved = self.lib.delete_group(&self.root, &group_name)?;
+                self.notice = Some((
+                    true,
+                    ui_format!(
+                        "已删除分组「{group_name}」（{moved} 套卡组移回未分组）",
+                        "Deleted group “{group_name}” ({moved} moved to ungrouped)"
+                    ),
+                ));
+            }
+            Cmd::SetDeckGroup => {
+                let Some(index) = self.draft_base else {
+                    return Err("请先选择或保存自定义卡组".into());
+                };
+                let name = self.lib.entries[index].name.clone();
+                let group = self.custom_group.read(cx).value().to_string();
+                let saved = self.lib.set_deck_group(&self.root, &name, &group)?;
+                set_text(
+                    &self.custom_group,
+                    if saved == "未分组" {
+                        String::new()
+                    } else {
+                        saved.clone()
+                    },
+                    win,
+                    cx,
+                );
+                self.notice = Some((
+                    true,
+                    ui_format!("已将「{name}」设为分组「{saved}」", "Moved “{name}” to group “{saved}”"),
+                ));
+            }
+            Cmd::SetDeckGroupTo(target) => {
+                let Some(index) = self.draft_base else {
+                    return Err("请先选择或保存自定义卡组".into());
+                };
+                let name = self.lib.entries[index].name.clone();
+                let group = match target {
+                    None => String::new(),
+                    Some(i) => self
+                        .lib
+                        .custom_groups
+                        .get(i)
+                        .cloned()
+                        .ok_or("分组不存在")?,
+                };
+                let saved = self.lib.set_deck_group(&self.root, &name, &group)?;
+                set_text(
+                    &self.custom_group,
+                    if saved == "未分组" {
+                        String::new()
+                    } else {
+                        saved.clone()
+                    },
+                    win,
+                    cx,
+                );
+                self.notice = Some((
+                    true,
+                    ui_format!("已将「{name}」设为分组「{saved}」", "Moved “{name}” to group “{saved}”"),
+                ));
             }
             Cmd::Type(s) => {
                 self.subtype = s;
@@ -655,11 +858,14 @@ impl Desktop {
                     Confirmation::Discard(s) => self.switch(s, win, cx)?,
                     Confirmation::Leave => {
                         if let Some(lib) = self.original_lib.take() {
+                            self.format_key = lib_format_key(&lib);
                             self.lib = lib;
                             self.reload_art(win, cx);
                         }
                         self.connection = None;
                         self.session = None;
+                        self.overlay_dismissed_frame = None;
+                        self.drag_toast = None;
                         self.page = Page::Setup;
                         self.stop_timer();
                         self.return_from_replay(win, cx);
@@ -667,14 +873,97 @@ impl Desktop {
                     Confirmation::Concede => self.forfeit()?,
                 }
             }
+            Cmd::DismissOverlay => {
+                if let Some(s) = &self.session {
+                    self.overlay_dismissed_frame = Some(s.cursor());
+                }
+                self.schedule(cx);
+            }
+            Cmd::ShowOverlay => {
+                self.overlay_dismissed_frame = None;
+                if self.choice_overlay_blocks_playback() {
+                    self.stop_timer();
+                }
+            }
+            Cmd::ConsoleToggle => {
+                self.console.toggle();
+                if self.console.open {
+                    self.splash.skip();
+                }
+            }
+            Cmd::ConsoleRun => self.run_console_input(win, cx),
+            Cmd::ConsoleClear => self.console.clear(),
+            Cmd::OpenImport => {
+                self.import_preview = None;
+                self.modal = Some(Modal::ImportDeck);
+                self.stop_timer();
+            }
+            Cmd::ImportPaste => {
+                let text = cx
+                    .read_from_clipboard()
+                    .and_then(|i| i.text())
+                    .ok_or("剪贴板中没有文本")?;
+                self.import_text
+                    .update(cx, |s, cx| s.set_value(text.clone(), win, cx));
+                let parsed = decks::parse_deck_text(self.lib.c, &self.lib.index, &text);
+                self.import_preview = Some(parsed);
+            }
+            Cmd::ImportApply => {
+                let raw = self.import_text.read(cx).value().to_string();
+                let parsed = decks::parse_deck_text(self.lib.c, &self.lib.index, &raw);
+                if parsed.total == 0 {
+                    self.import_preview = Some(parsed);
+                    return Err("未能从文本中识别出当前卡池中的任何卡牌".into());
+                }
+                self.page = Page::Editor;
+                self.draft_base = None;
+                self.draft = parsed.deck.clone();
+                if self.draft_title.is_empty() {
+                    self.draft_title = tr("导入卡组").into();
+                    set_text(&self.name, self.draft_title.clone(), win, cx);
+                }
+                let ok_msg = ui_format!(
+                    "已导入 {} / 60 张（未匹配 {} 行）",
+                    "Imported {} / 60 cards ({} unmatched)",
+                    parsed.total,
+                    parsed.missing.len()
+                );
+                let has_issues = !parsed.missing.is_empty() || !parsed.warnings.is_empty();
+                self.import_preview = Some(parsed);
+                if !has_issues {
+                    self.modal = None;
+                }
+                self.notice = Some((!has_issues, ok_msg));
+            }
+            Cmd::ToggleCheats => {
+                if self.is_multiplayer_locked() {
+                    return Err("多人联机或回放模式下已强制禁用作弊功能".into());
+                }
+                self.prefs.cheats = !self.prefs.cheats;
+                self.prefs.save(&self.root)?;
+            }
+            Cmd::CheatUndo
+            | Cmd::CheatPeekHand
+            | Cmd::CheatPeekPrizes
+            | Cmd::CheatPeekTop
+            | Cmd::CheatDraw
+            | Cmd::CheatHeal
+            | Cmd::CheatWin => self.cheat_action(cmd, cx)?,
             _ => self.match_command(cmd, cx)?,
         }
         Ok(())
+    }
+    fn render_console(&self, cx: &mut Cx) -> Option<gpui::Div> {
+        self.console_overlay(cx)
+    }
+    fn render_splash(&self, cx: &mut Cx) -> Option<gpui::Stateful<gpui::Div>> {
+        self.splash_overlay(cx)
     }
 }
 
 impl Render for Desktop {
     fn render(&mut self, win: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        self.tick_splash(win, cx);
         self.audio.release_failed_device();
         if self.prefs.stats {
             self.meter.sample();
@@ -684,7 +973,7 @@ impl Render for Desktop {
             if session.tick() {
                 self.frame_pacer.request(self.prefs.fps, win, cx);
             }
-            session.play_sounds(&self.audio, self.lib.c, self.prefs.dice);
+            session.play_sounds(&self.audio, self.lib.c, table::toss::uses_die(&session.frame().view));
             if self.modal.is_none() && !cx.has_active_drag() && session.take_result() {
                 let winner = session.frame().view["outcome"]["winner"].as_u64();
                 self.audio.play(
@@ -736,9 +1025,12 @@ impl Render for Desktop {
                 },
             )
             .child(page)
+            .when_some(self.choice_overlay(win, cx), |d, overlay| d.child(overlay))
             .when_some(self.modal.as_ref(), |d, m| {
                 d.child(self.overlay(m, win, cx))
             })
+            .when_some(self.render_console(cx), |d, c| d.child(c))
+            .when_some(self.render_splash(cx), |d, s| d.child(s))
     }
 }
 
@@ -769,13 +1061,28 @@ fn main() {
 
 fn run() {
     let root = cardlab::library::project_root();
-    let lib = open_library(&root, "zh-CN").unwrap_or_else(|e| {
+    let lib = open_library(&root, "zh-CN-20.0").unwrap_or_else(|e| {
         startup_error(&format!(
             "加载卡库失败。请检查项目目录 {} 中的 data 与 decks。\n{e}",
             root.display()
         ))
     });
-    gpui_platform::application().run(move |cx: &mut App| {
+    let pending_urls = std::sync::Arc::new(std::sync::Mutex::new(
+        std::env::args()
+            .skip(1)
+            .filter(|a| a.starts_with("ptcg://") || a.starts_with("PTCG://"))
+            .collect::<Vec<_>>(),
+    ));
+    let app = gpui_platform::application();
+    {
+        let pending = pending_urls.clone();
+        app.on_open_urls(move |urls| {
+            if let Ok(mut q) = pending.lock() {
+                q.extend(urls);
+            }
+        });
+    }
+    app.run(move |cx: &mut App| {
         gpui_component::init(cx);
         Theme::change(ThemeMode::Dark, None, cx);
         Theme::global_mut(cx).font_family = ui_font(cx).into();
@@ -810,8 +1117,83 @@ fn run() {
             move |win, cx| {
                 let view = cx.new(|cx| Desktop::new(root, lib, win, cx));
                 let desktop = view.downgrade();
+                let queued: Vec<String> = pending_urls
+                    .lock()
+                    .map(|mut q| q.drain(..).collect())
+                    .unwrap_or_default();
+                if let Some(first) = queued.into_iter().next() {
+                    view.update(cx, |app, cx| {
+                        if let Err(e) = app.open_invite_link(&first, win, cx) {
+                            app.notice = Some((false, e));
+                        }
+                    });
+                }
+                let poll_urls = pending_urls.clone();
+                let weak_for_urls = desktop.clone();
+                win.spawn(cx, async move |cx| {
+                    loop {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(250))
+                            .await;
+                        let urls: Vec<String> = poll_urls
+                            .lock()
+                            .map(|mut q| q.drain(..).collect())
+                            .unwrap_or_default();
+                        if urls.is_empty() {
+                            continue;
+                        }
+                        if let Some(view) = weak_for_urls.upgrade() {
+                            let _ = cx.update(|win, cx| {
+                                view.update(cx, |app, cx| {
+                                    for url in urls {
+                                        if let Err(e) = app.open_invite_link(&url, win, cx) {
+                                            app.notice = Some((false, e));
+                                        }
+                                    }
+                                    cx.notify();
+                                });
+                            });
+                        } else {
+                            break;
+                        }
+                    }
+                })
+                .detach();
                 cx.intercept_keystrokes(move |event, win, cx| {
-                    if event.keystroke.key != "escape" {
+                    let key = event.keystroke.key.as_str();
+                    if let Some(view) = desktop.upgrade() {
+                        if view.read(cx).splash.active() {
+                            view.update(cx, |app, cx| {
+                                app.splash.skip();
+                                cx.notify();
+                            });
+                            cx.stop_propagation();
+                            return;
+                        }
+                        if key == "`" || key == "f12" {
+                            view.update(cx, |app, cx| app.dispatch(Cmd::ConsoleToggle, win, cx));
+                            cx.stop_propagation();
+                            return;
+                        }
+                        if view.read(cx).console.open {
+                            if key == "up" {
+                                view.update(cx, |app, cx| app.history_step(true, win, cx));
+                                cx.stop_propagation();
+                                return;
+                            }
+                            if key == "down" {
+                                view.update(cx, |app, cx| app.history_step(false, win, cx));
+                                cx.stop_propagation();
+                                return;
+                            }
+                            if key == "escape" {
+                                view.update(cx, |app, cx| app.dispatch(Cmd::ConsoleToggle, win, cx));
+                                cx.stop_propagation();
+                                return;
+                            }
+                        }
+                    }
+                    if key != "escape" {
                         return;
                     }
                     // A cancelled drag must not also dismiss its underlying dialog.
