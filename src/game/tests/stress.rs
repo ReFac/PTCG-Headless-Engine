@@ -182,6 +182,7 @@ fn totals<const N: usize>(runs: Vec<[usize; N]>) -> [usize; N] {
 #[test]
 #[ignore = "local player view, all Fuzhou pairs and international diagnostic decks"]
 fn player_decision_round_robin() {
+    let trained: Policy = "trained".parse().unwrap();
     for region in ["zh-CN", "en"] {
         let c = Catalog::standard(region, Default::default()).unwrap();
         let decks = if region == "zh-CN" {
@@ -212,7 +213,7 @@ fn player_decision_round_robin() {
                 for r in 0..if region == "en" { 40 } else { 1 } {
                     let seed = 30614 + (i * 10000 + j * 100 + r) as u64;
                     let player = (i + j + r) % 2;
-                    let policy = [Greedy, Random][(i + j + r) % 2];
+                    let policy = [trained, Greedy, Random][(i + j + r) % 3];
                     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xda92efc6733e435b);
                     let mut g = deal(seed);
                     g.enable_player(player, None).unwrap();
@@ -254,10 +255,11 @@ fn player_decision_round_robin() {
 }
 
 #[test]
-#[ignore = "9,920 Fuzhou games with the greedy policy and per-step inventory audit"]
-fn greedy_fuzhou_timing_regression() {
+#[ignore = "9,920 Fuzhou games with the trained policy and per-step inventory audit"]
+fn trained_fuzhou_timing_regression() {
     let c = Catalog::standard("zh-CN", Default::default()).unwrap();
     let lists = entries(&c);
+    let trained: Policy = "trained".parse().unwrap();
     let runs = parallel_map(&lists, |a| {
         let [mut games, mut draws, mut actions, mut retained] = [0; 4];
         for b in &lists {
@@ -272,7 +274,7 @@ fn greedy_fuzhou_timing_regression() {
                 while g.outcome.is_none() {
                     assert!(g.controls().is_none());
                     let mut view = g.observe();
-                    let index = Greedy.choose(&c, &view, &mut rng);
+                    let index = trained.choose(&c, &view, &mut rng);
                     let turn = g.turn;
                     g.apply(view.actions.swap_remove(index));
                     check_cards(&g, [a, b], seed, None);
@@ -303,7 +305,7 @@ fn greedy_fuzhou_timing_regression() {
     let [games, draws, actions, retained] = totals(runs);
     assert_eq!(games, 9920);
     assert!(retained > 0);
-    eprintln!("greedy Fuzhou {games} games, {draws} draws, {actions} steps, {retained} games with a retained machine");
+    eprintln!("trained Fuzhou {games} games, {draws} draws, {actions} steps, {retained} games with a retained machine");
 }
 
 #[test]
