@@ -1,9 +1,9 @@
 [package]
 name = "ptcg-desktop"
-version = "0.1.5"
+version = "0.1.8"
 edition = "2024"
 publish = false
-description = "GPUI desktop client for PTCG Headless Engine"
+description = "Local GPUI desktop client for PTCG-headless"
 
 [dependencies]
 cardlab = { package = "ptcg-headless", path = ".." }
@@ -31,4 +31,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.resvg]
+opt-level = 3
+
+[profile.dev.package.ptcg-headless]
 opt-level = 3
