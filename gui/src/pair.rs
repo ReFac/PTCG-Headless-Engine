@@ -9,8 +9,11 @@ use std::time::Duration;
 pub(super) enum Command {
     Host(bool),
     Join,
+    JoinLink,
     Paste,
+    PasteLink,
     Copy,
+    CopyLink,
     Search,
     Next,
     Limit,
@@ -33,6 +36,7 @@ pub(super) struct Connection {
     _poll: Task<()>,
     code: Option<String>,
     copied: bool,
+    copied_link: bool,
     waiting: bool,
     pub(super) host: bool,
 }
@@ -53,12 +57,26 @@ impl Desktop {
         if self.page != Page::Setup || self.mode != Mode::Pair {
             return Ok(());
         }
-        if let Command::Copy = command {
+        if matches!(command, Command::Copy | Command::CopyLink) {
             if let Some(conn) = &mut self.connection
                 && let Some(code) = &conn.code
             {
-                cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
-                conn.copied = true;
+                match command {
+                    Command::Copy => {
+                        cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
+                        conn.copied = true;
+                    }
+                    Command::CopyLink => {
+                        let url = ptcg_pair::format_invite(
+                            conn.peer.address,
+                            code,
+                            self.lib.region,
+                        );
+                        cx.write_to_clipboard(ClipboardItem::new_string(url));
+                        conn.copied_link = true;
+                    }
+                    _ => {}
+                }
             }
             return Ok(());
         }
@@ -142,13 +160,33 @@ impl Desktop {
                 self.player(),
                 self.lan.limit,
             )?,
+            Command::JoinLink => {
+                let raw = self.pair_link.read(cx).value().trim().to_owned();
+                if raw.is_empty() {
+                    return Err("请粘贴或输入 ptcg://join?... 直达链接".into());
+                }
+                return self.open_invite_link(&raw, win, cx);
+            }
+            Command::PasteLink => {
+                let text = cx
+                    .read_from_clipboard()
+                    .and_then(|i| i.text())
+                    .ok_or("剪贴板中没有链接")?;
+                let trimmed = text.trim();
+                ptcg_pair::parse_invite(trimmed)?;
+                set_text(&self.pair_link, trimmed.to_owned(), win, cx);
+                return Ok(());
+            }
             Command::Join => {
+                let raw_addr = self.pair_address.read(cx).value().trim().to_owned();
+                if raw_addr.starts_with("ptcg://")
+                    || raw_addr.starts_with("PTCG://")
+                    || raw_addr.starts_with("P1-")
+                {
+                    return self.open_invite_link(&raw_addr, win, cx);
+                }
                 let code = self.pair_code.read(cx).value();
-                let addr = self
-                    .pair_address
-                    .read(cx)
-                    .value()
-                    .trim()
+                let addr = raw_addr
                     .parse()
                     .map_err(|_| tr("请搜索房间或输入房主地址"))?;
                 let peer = Peer::join_pin(addr, code.trim(), self.lib.region, deck, self.player())?;
@@ -160,11 +198,38 @@ impl Desktop {
                     .read_from_clipboard()
                     .and_then(|i| i.text())
                     .ok_or("剪贴板中没有配对码")?;
-                let code = text.trim();
-                if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err("剪贴板中的内容不像配对码，请重新复制".into());
+                let trimmed = text.trim();
+                if trimmed.starts_with("ptcg://")
+                    || trimmed.starts_with("PTCG://")
+                    || trimmed.starts_with("P1-")
+                {
+                    match ptcg_pair::parse_invite(trimmed)? {
+                        ptcg_pair::Invite::Pin { addr, pin, region } => {
+                            if let Some(r) = region
+                                && r != self.lib.region
+                            {
+                                self.switch(Switch::Region(r), win, cx)?;
+                            }
+                            set_text(&self.pair_address, addr.to_string(), win, cx);
+                            set_text(&self.pair_code, pin, win, cx);
+                            return Ok(());
+                        }
+                        ptcg_pair::Invite::Ticket { code, region } => {
+                            if let Some(r) = region
+                                && r != self.lib.region
+                            {
+                                self.switch(Switch::Region(r), win, cx)?;
+                            }
+                            set_text(&self.pair_address, code, win, cx);
+                            set_text(&self.pair_code, "", win, cx);
+                            return Ok(());
+                        }
+                    }
                 }
-                set_text(&self.pair_code, code.to_owned(), win, cx);
+                if trimmed.len() != 6 || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err("剪贴板中的内容不像配对码或 ptcg:// 链接，请重新复制".into());
+                }
+                set_text(&self.pair_code, trimmed.to_owned(), win, cx);
                 return Ok(());
             }
             _ => unreachable!(),
@@ -190,10 +255,78 @@ impl Desktop {
             tick: std::time::Instant::now(),
             code: None,
             copied: false,
+            copied_link: false,
             waiting: false,
             host: matches!(command, Command::Host(_)),
         });
         self.modal = Some(Modal::Pairing);
+        Ok(())
+    }
+
+    pub(super) fn open_invite_link(
+        &mut self,
+        raw: &str,
+        win: &mut Window,
+        cx: &mut Cx,
+    ) -> Result<(), String> {
+        if self.session.is_some() || self.connection.is_some() {
+            return Err("请先离开当前对局再打开联机链接".into());
+        }
+        let invite = ptcg_pair::parse_invite(raw)?;
+        self.splash.skip();
+        self.page = Page::Setup;
+        self.mode = Mode::Pair;
+        self.modal = None;
+        let region_opt = match &invite {
+            ptcg_pair::Invite::Pin { region, .. } | ptcg_pair::Invite::Ticket { region, .. } => {
+                *region
+            }
+        };
+        if let Some(r) = region_opt
+            && r != self.lib.region
+        {
+            self.switch(Switch::Region(r), win, cx)?;
+        }
+        let deck = self.deal(0)?;
+        let peer = match invite {
+            ptcg_pair::Invite::Pin { addr, pin, .. } => {
+                set_text(&self.pair_address, addr.to_string(), win, cx);
+                set_text(&self.pair_code, pin.clone(), win, cx);
+                Peer::join_pin(addr, &pin, self.lib.region, deck, self.player())?
+            }
+            ptcg_pair::Invite::Ticket { code, .. } => {
+                set_text(&self.pair_address, code.clone(), win, cx);
+                set_text(&self.pair_code, "", win, cx);
+                Peer::join_named(&code, self.lib.region, deck, self.player())?
+            }
+        };
+        let poll = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                if !this
+                    .update(cx, |app, cx| app.poll_pair(cx))
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+        });
+        self.connection = Some(Connection {
+            peer,
+            _poll: poll,
+            received: std::time::Instant::now(),
+            seconds: 0,
+            tick: std::time::Instant::now(),
+            code: None,
+            copied: false,
+            copied_link: false,
+            waiting: false,
+            host: false,
+        });
+        self.modal = Some(Modal::Pairing);
+        self.log_console(console::LogKind::Ok, format!("已通过直达链接开始连接：{raw}"));
         Ok(())
     }
 
@@ -262,11 +395,7 @@ impl Desktop {
     }
 
     pub(super) fn pair_lobby(&self, compact: bool, cx: &mut Cx) -> Div {
-        let region = if self.lib.region == "en" {
-            "英文标准"
-        } else {
-            "CN 标准"
-        };
+        let region = format_label(self.format_key);
         let lan = &self.lan;
         let timer = if lan.limit == 0 {
             tr("每步不限时").to_string()
@@ -328,6 +457,25 @@ impl Desktop {
                         .child(button(cx, "创建对局", Cmd::Start, Tone::Primary).flex_1()),
                 )
                 .child(label("计时开启后，每步超时判负。", 12., skin().muted))
+                .child(div().h(px(1.)).bg(rgb(skin().edge)))
+                .child(
+                    row()
+                        .gap_2()
+                        .child(bold("直达链接", 13., skin().teal))
+                        .child(label("支持 IPv4 / IPv6 · ptcg://", 11., skin().muted)),
+                )
+                .child(
+                    row()
+                        .gap_2()
+                        .child(field(&self.pair_link, cx))
+                        .child(button(cx, "粘贴", Cmd::Pair(Command::PasteLink), Tone::Dark))
+                        .child(button(
+                            cx,
+                            "直达加入",
+                            Cmd::Pair(Command::JoinLink),
+                            Tone::Primary,
+                        )),
+                )
                 .child(div().h(px(1.)).bg(rgb(skin().edge)))
                 .child(
                     row()
@@ -403,6 +551,16 @@ impl Desktop {
             )
             .child(label(self.deck_label(0), 14., skin().slate).truncate());
         if let Some(code) = &conn.code {
+            let addrs = conn.peer.advertised_addrs();
+            let mut addr_col = col().items_center().gap(px(2.));
+            for addr in &addrs {
+                let tag_text = if addr.is_ipv6() {
+                    format!("IPv6  {addr}")
+                } else {
+                    format!("IPv4  {addr}")
+                };
+                addr_col = addr_col.child(label(tag_text, 13., skin().ink));
+            }
             let display = col()
                 .w_full()
                 .rounded(px(9.))
@@ -411,24 +569,43 @@ impl Desktop {
                 .items_center()
                 .bg(rgb(skin().nav))
                 .child(bold(format!("PIN    {code}"), 30., skin().teal))
-                .child(label(conn.peer.address.to_string(), 15., skin().ink));
+                .child(addr_col);
             body = body
                 .child(display)
                 .child(
-                    button(
-                        cx,
-                        if conn.copied {
-                            "已复制配对码"
-                        } else {
-                            "复制配对码"
-                        },
-                        Cmd::Pair(Command::Copy),
-                        Tone::Primary,
-                    )
-                    .h(px(42.)),
+                    row()
+                        .gap_2()
+                        .child(
+                            button(
+                                cx,
+                                if conn.copied {
+                                    "已复制配对码"
+                                } else {
+                                    "复制配对码"
+                                },
+                                Cmd::Pair(Command::Copy),
+                                Tone::Dark,
+                            )
+                            .flex_1()
+                            .h(px(42.)),
+                        )
+                        .child(
+                            button(
+                                cx,
+                                if conn.copied_link {
+                                    "已复制链接"
+                                } else {
+                                    "复制直达链接"
+                                },
+                                Cmd::Pair(Command::CopyLink),
+                                Tone::Primary,
+                            )
+                            .flex_1()
+                            .h(px(42.)),
+                        ),
                 )
                 .child(label(
-                    "配对码在 10 分钟内有效。好友加入后将自动开始对局。",
+                    "配对码与 ptcg:// 链接在 10 分钟内有效，支持 IPv4 与 IPv6。",
                     13.,
                     skin().slate,
                 ));
