@@ -1,20 +1,7 @@
-# PTCG Headless Engine
+# PTCG-headless
 
-**English** · [简体中文](README.zh-CN.md)
+A headless Pokémon Trading Card Game engine for Linux, macOS and Windows x64, with English and Simplified Chinese card data.
 
-A Pokémon Trading Card Game (PTCG) battle engine written in Rust. **No GUI required.** Run offline matches from the terminal, compare decks across batches of games, or control each move from a script.
+适用于 Linux、macOS 和 Windows x64 的无头版宝可梦集换式卡牌游戏引擎，支持英文和简体中文卡牌数据。
 
-Supports Linux, [macOS](docs/macos.md) and [Windows x64](docs/windows.md).
-
-## Features
-
-- **Batch simulations** — Run games in parallel across CPU cores and get a JSON summary of wins, draws and turn counts.
-- **Cards and decks** — Validate your own decks against the bundled English and Simplified Chinese card pools or play with [tournament lists](docs/events/decks.md).
-- **Scripting** — Use the [JSONL API](docs/engine/api.md) to inspect the current game state, list legal actions and play one move at a time.
-- **Multiplayer and replays** — Connect [two players directly](docs/engine/pair.md), save match records and [replay each move](docs/engine/trace.md).
-
-Use the [optional desktop client](docs/engine/desktop.md) to build decks by dragging cards, play against the computer or watch a match.
-
-[Getting started](docs/getting-started.md) · [Card sets](data/sets/README.md) · [Rules](docs/engine/rules.md) · [All guides](docs/README.md)
-
-This is an unofficial project.
+[Quick start · 快速开始](docs/getting-started.md) · [Windows x64](docs/windows.md) · [macOS](docs/macos.md) · [Desktop · 桌面端](docs/engine/desktop.md) · [Multiplayer · 双人联机](docs/engine/pair.md) · [Card sets · 卡牌系列](data/sets/README.md) · [Project guide · 项目导航](docs/README.md)
