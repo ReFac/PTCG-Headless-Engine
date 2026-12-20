@@ -367,6 +367,7 @@ pub enum Command {
     BlindRoll(usize),
     PeekLoss(usize),
     StripTools(usize),
+    CoinPivot,
 }
 use Command::*;
 pub(in crate::game) fn first_turn(effect: Effect) -> bool {
