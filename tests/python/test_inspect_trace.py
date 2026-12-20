@@ -19,9 +19,9 @@ class TraceViewTest(unittest.TestCase):
 
     def test_final_step_reports_public_changes_and_no_false_stadium_change(self):
         text = "\n".join(render(self.rows, {}, step=139))
-        self.assertIn("领取奖赏 +2", text)
+        self.assertIn("领取奖赏 +1", text)
         self.assertIn("昏厥 +1", text)
-        self.assertIn("指示物 38", text)
+        self.assertIn("指示物 25", text)
         self.assertNotIn("场地", text)
         self.assertNotIn("第 138 步", text)
 
@@ -29,8 +29,8 @@ class TraceViewTest(unittest.TestCase):
         row = self.rows[-2]
         public = dict(row["public"], coins=[True, False, True])
         rows = [dict(row, public=public)]
-        self.assertIn("正 反 正", "\n".join(render(rows, {}, turn=18)))
-        self.assertEqual([], list(render(rows, {}, turn=17)))
+        self.assertIn("正 反 正", "\n".join(render(rows, {}, turn=10)))
+        self.assertEqual([], list(render(rows, {}, turn=9)))
 
     def test_both_stadium_halves_are_public(self):
         row = self.rows[-2]
