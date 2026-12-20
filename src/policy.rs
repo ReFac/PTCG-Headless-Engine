@@ -1,21 +1,23 @@
 //! Baselines receive exactly the same public information as remote agents.
+mod greedy;
 mod watchdog;
 pub use watchdog::Watchdog;
 
 use crate::{
-    cards::{Card, Catalog, Effect, Kind, Trainer},
-    game::{Action, Game, Observation, Outcome},
+    cards::{Card, Catalog},
+    game::{Game, Observation, Outcome},
 };
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use std::thread;
 
-#[derive(Copy, Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Copy, Clone, Debug)]
 pub enum Policy {
     Random,
     Greedy,
+    Trained(crate::learned::Weights),
+    Zero(crate::zero::Weights),
 }
 impl std::str::FromStr for Policy {
     type Err = String;
@@ -23,14 +25,43 @@ impl std::str::FromStr for Policy {
         match value {
             "random" => Ok(Self::Random),
             "greedy" => Ok(Self::Greedy),
-            _ => Err("expected greedy or random".into()),
+            "trained" => Ok(Self::Trained(crate::learned::Weights::load(
+                crate::library::project_root().join("models/battle.json"),
+            )?)),
+            "zero" => {
+                let path = std::env::var_os("PTCG_ZERO_MODEL")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| crate::library::project_root().join("models/zero.json"));
+                crate::zero::Weights::load(&path)
+                    .map(Self::Zero)
+                    .map_err(|error| format!("{}: {error}", path.display()))
+            }
+            _ => Err("expected greedy, random, trained or zero".into()),
         }
     }
 }
+impl Serialize for Policy {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(match self {
+            Self::Random => "random",
+            Self::Greedy => "greedy",
+            Self::Trained(_) => "trained",
+            Self::Zero(_) => "zero",
+        })
+    }
+}
+impl<'de> Deserialize<'de> for Policy {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d)?
+            .parse()
+            .map_err(serde::de::Error::custom)
+    }
+}
+
 // A repeatable transfer must make progress under a stateless policy.
-// Move Energy toward the Active Spot and damage toward the Bench.
-// Human players and external clients keep every legal direction.
-fn reverse_transfer(
+// Move Energy toward the Active and damage away from it. The simulator
+// and external learners keep every legal direction.
+pub(crate) fn reverse_transfer(
     power: Option<crate::mechanics::Power>,
     slot: usize,
     source: usize,
@@ -41,8 +72,8 @@ fn reverse_transfer(
     match power {
         Some(Power::Link(Link::SolarTransfer)) => source < target,
         Some(Power::Link(Link::BubbleGathering)) => target < slot,
-        // These powers encode the damaged source slot in index.
-        Some(Power::Link(Link::StrangeBehavior | Link::RocketBrain)) => target < index,
+        // Counter transfers encode the damaged Pokémon's slot in index.
+        Some(Power::Link(Link::RocketBrain | Link::StrangeBehavior)) => target < index,
         _ => false,
     }
 }
@@ -53,195 +84,11 @@ impl Policy {
 
     fn choose_cards(self, cards: &[Card], obs: &Observation<'_>, rng: &mut impl Rng) -> usize {
         match self {
-            Self::Random => return rng.gen_range(0..obs.actions.len()),
-            Self::Greedy => {}
+            Self::Zero(w) => w.choose(cards, obs, rng),
+            Self::Trained(w) => w.choose(cards, obs, rng),
+            Self::Random => rng.gen_range(0..obs.actions.len()),
+            Self::Greedy => greedy::choose(cards, obs, rng),
         }
-        let p = &obs.boards[obs.actor];
-        let q = &obs.boards[1 - obs.actor];
-        let score = |a: &Action| -> i32 {
-            use Action::*;
-            match *a {
-                Dismiss { slot } => {
-                    if slot == 0 && p.field.len() > 1 {
-                        1
-                    } else {
-                        -5
-                    }
-                }
-                Borrow { source, attack, .. } => {
-                    10 + i32::from(cards[source].stats().attacks[attack].damage)
-                }
-                Machine => 30,
-                // Repeating Academy without a follow-up draw simply redraws
-                // the same card and can lock both greedy policies indefinitely.
-                UseStadium
-                    if obs.stadium.is_some_and(|(_, id)| {
-                        matches!(
-                            cards[id].kind,
-                            Kind::Stadium(crate::mechanics::Stadium::Academy)
-                        )
-                    }) && !p
-                        .active_powers
-                        .iter()
-                        .flatten()
-                        .any(|power| matches!(power, crate::mechanics::Power::Restart)) =>
-                {
-                    -1
-                }
-                Stadium { .. } | PairStadium { .. } | UseStadium => 530,
-                Equip { slot, .. } => 500 - slot as i32,
-                Resolve { slot, .. } => 100 - slot as i32,
-                Skip => 0,
-                Power {
-                    slot,
-                    source,
-                    target,
-                    index,
-                    ..
-                } if reverse_transfer(
-                    cards[p.field[slot].top()].stats().power,
-                    slot,
-                    source,
-                    target,
-                    index,
-                ) =>
-                {
-                    -1000
-                }
-                Power { slot, count, .. } => match cards[p.field[slot].top()].stats().power {
-                    Some(
-                        crate::mechanics::Power::Bomb
-                        | crate::mechanics::Power::Magnet
-                        | crate::mechanics::Power::Blower
-                        | crate::mechanics::Power::Poison,
-                    ) => -1,
-                    Some(crate::mechanics::Power::Recycle)
-                        if p.field.len() == 1 || p.deck_count <= 3 =>
-                    {
-                        -1
-                    }
-                    Some(crate::mechanics::Power::Squawk) if obs.hand.len() >= 4 => -1,
-                    _ => 390 + count as i32,
-                },
-                Copy { attack, .. } => {
-                    10 + i32::from(cards[q.field[0].top()].stats().attacks[attack].damage)
-                }
-                First { go_first } => i32::from(!go_first),
-                Place { hand } => 500 + cards[obs.hand[hand]].stats().hp as i32,
-                Ready | StopSearch => 0,
-                Pick { card } => {
-                    match &cards[card].kind {
-                        Kind::Pokemon(s) => {
-                            i32::from(s.hp)
-                                + if s.evolves_from.as_ref().is_some_and(|n| {
-                                    p.field.iter().any(|u| &cards[u.top()].name == n)
-                                }) {
-                                    300
-                                } else {
-                                    0
-                                }
-                        }
-                        _ => 10,
-                    }
-                }
-                Ultra { discard, .. } => {
-                    if p.field.len() < 3 {
-                        220 - 50
-                            * discard
-                                .iter()
-                                .filter(|&&i| matches!(cards[obs.hand[i]].kind, Kind::Energy(_)))
-                                .count() as i32
-                    } else {
-                        -1
-                    }
-                }
-                Bonus { draw } => draw as i32,
-                Promote { slot } => {
-                    let unit = &p.field[slot];
-                    i32::from(obs.max_hp[obs.actor][slot].saturating_sub(unit.damage))
-                        + unit.energy.len() as i32 * 90
-                }
-                Evolve { slot, .. } => 800 - i32::try_from(slot).unwrap(),
-                Play { hand, target, .. } => {
-                    let Kind::Trainer(t) = cards[obs.hand[hand]].kind else {
-                        unreachable!()
-                    };
-                    match t {
-                        Trainer::Turo => -1,
-                        Trainer::Nurse | Trainer::Potion => 550 + i32::from(p.field[target].damage),
-                        Trainer::Switch if p.field[0].status.special.is_some() => 450,
-                        Trainer::Switch | Trainer::EnergySwitch => -1,
-                        Trainer::Research | Trainer::Carmine
-                            if obs.hand.len() > 4 || p.deck_count < 10 =>
-                        {
-                            -1
-                        }
-                        Trainer::Boss | Trainer::Catcher => {
-                            let hp = |i: usize| {
-                                let u = &q.field[i];
-                                obs.max_hp[1 - obs.actor][i].saturating_sub(u.damage)
-                            };
-                            if hp(target) < hp(0) {
-                                400 - i32::from(hp(target))
-                            } else {
-                                -1
-                            }
-                        }
-                        Trainer::Judge if obs.hand.len() >= 4 => -1,
-                        Trainer::Draw3 if p.deck_count < 5 => -1,
-                        Trainer::Hammer => 700,
-                        _ => 350,
-                    }
-                }
-                Attach { hand, slot } => {
-                    let unit = &p.field[slot];
-                    let after = [&unit.energy[..], &[obs.hand[hand]]].concat();
-                    let holder = crate::special::Holder::new(
-                        &cards[unit.top()],
-                        p.prize_count > q.prize_count,
-                    );
-                    let useful = unit.improves_cost(cards, &after, holder);
-                    300 + i32::from(useful) * 100 + i32::from(slot == 0) * 50
-                        - unit.energy.len() as i32
-                }
-                Attack { attack, .. } => {
-                    let m = &cards[p.field[0].top()].stats().attacks[attack];
-                    let bonus = match m.effect {
-                        Effect::Scale(..) => obs.attack_info[attack]
-                            .scaled_damage
-                            .unwrap_or(m.damage)
-                            .saturating_sub(m.damage),
-                        Effect::Chain(n) | Effect::Aim(n) => n,
-                        Effect::Arc(n) => n * u16::from(q.field.len() > 1),
-                        Effect::Volley(n) => n * q.field.len() as u16,
-                        Effect::Splash(n) => n * (q.field.len() - 1) as u16,
-                        Effect::Lunar
-                            if !p
-                                .field
-                                .iter()
-                                .skip(1)
-                                .any(|u| cards[u.top()].name == "Lunatone") =>
-                        {
-                            return -1
-                        }
-                        Effect::CoinBonus(x) => x / 2,
-                        Effect::FlipDamage(n, x) => n * x / 2,
-                        Effect::Counters(n) => n * (p.field[0].damage / 10),
-                        Effect::Inflict(..) => 20,
-                        _ => 0,
-                    };
-                    10 + i32::from(m.damage + bonus)
-                }
-                Retreat { .. } => -1,
-                End => 0,
-            }
-        };
-        obs.actions
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, a)| (score(a), rng.gen::<u32>()))
-            .unwrap()
-            .0
     }
 }
 fn workers() -> usize {
