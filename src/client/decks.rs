@@ -17,6 +17,7 @@ pub struct DeckEntry {
     pub name: String,
     pub deck: Deck,
     pub custom: bool,
+    pub group: String,
 }
 
 /// A selection belongs to a seat, not to the shared preset. Two players may
@@ -26,9 +27,19 @@ pub struct Library<'a> {
     pub c: &'a Catalog,
     pub index: CardIndex,
     pub entries: Vec<DeckEntry>,
+    pub custom_groups: Vec<String>,
     pub selected: [usize; 2],
     pub lineups: [Deck; 2],
 }
+
+pub const DEFAULT_GROUPS: &[&str] = &[
+    "新手预组",
+    "示例卡组",
+    "福州赛事",
+    "Las Vegas 赛事",
+    "未分组",
+    "自定义 · 未分组",
+];
 
 fn initial_pair(c: &Catalog, entries: &[DeckEntry]) -> Result<[usize; 2], String> {
     // Keep the two example indices stable for clients that select by number.
@@ -55,11 +66,31 @@ impl<'a> Library<'a> {
         let entries = load(root, region, c)?;
         let selected = initial_pair(c, &entries)?;
         let lineups = selected.map(|i| entries[i].deck.clone());
+        let mut custom_groups = load_custom_groups(root)
+            .remove(region)
+            .unwrap_or_default();
+        for e in &entries {
+            if e.custom
+                && e.group != "未分组"
+                && !DEFAULT_GROUPS.contains(&e.group.as_str())
+                && !custom_groups.contains(&e.group)
+            {
+                custom_groups.push(e.group.clone());
+            }
+        }
+        custom_groups.retain(|g| {
+            !g.trim().is_empty()
+                && !DEFAULT_GROUPS.contains(&g.as_str())
+                && !entries.iter().any(|e| !e.custom && e.group == *g)
+        });
+        custom_groups.sort();
+        custom_groups.dedup();
         Ok(Self {
             region,
             c,
             index: CardIndex::new(c),
             entries,
+            custom_groups,
             selected,
             lineups,
         })
@@ -79,17 +110,23 @@ impl<'a> Library<'a> {
         if starters.len() < 2 {
             return Err("Missing starter decks".into());
         }
+        let is_preview = c.environment().preview == Some(crate::environment::Preview::Subway20);
         for (i, s) in starters.into_iter().enumerate() {
-            let deck = c
-                .printed_deck(&s.deck)
-                .map_err(|e| format!("{} · {e}", s.name))?;
-            validate(c, &deck).map_err(|e| format!("{} · {e}", s.name))?;
+            let deck = match c.printed_deck(&s.deck).and_then(|d| {
+                validate(c, &d)?;
+                Ok(d)
+            }) {
+                Ok(d) => d,
+                Err(_) if is_preview => continue,
+                Err(e) => return Err(format!("{} · {e}", s.name)),
+            };
             let entry = DeckEntry {
                 name: s.name,
                 deck,
                 custom: false,
+                group: "新手预组".into(),
             };
-            if i < 2 {
+            if i < 2 && !is_preview {
                 lib.entries[i] = entry
             } else {
                 let end = lib
@@ -100,24 +137,55 @@ impl<'a> Library<'a> {
                 lib.entries.insert(end, entry);
             }
         }
+        if is_preview && lib.entries.len() >= 2 {
+            lib.selected = initial_pair(c, &lib.entries)?;
+        }
         lib.lineups = lib.selected.map(|i| lib.entries[i].deck.clone());
         Ok(lib)
     }
 
     /// Only named placements 01..32 of the selected regional tournament qualify.
+    /// In the 20.0 preview environment, the random pool is always the entire
+    /// 20.0 community deck pool (not just regional tournament placements).
     pub fn tournament_pool(&self) -> impl Iterator<Item = &DeckEntry> {
+        let is_preview =
+            self.c.environment().preview == Some(crate::environment::Preview::Subway20);
         let prefix = if self.region == "en" {
             "Las Vegas "
         } else {
             "福州 "
         };
+        let has_event = !is_preview
+            && self
+                .entries
+                .iter()
+                .filter(|e| {
+                    !e.custom
+                        && e.name
+                            .strip_prefix(prefix)
+                            .and_then(|v| v.split_once(" · "))
+                            .and_then(|(rank, _)| rank.parse::<usize>().ok())
+                            .is_some_and(|n| (1..=32).contains(&n))
+                })
+                .count()
+                >= 2;
         self.entries.iter().filter(move |e| {
-            !e.custom
-                && e.name
-                    .strip_prefix(prefix)
-                    .and_then(|v| v.split_once(" · "))
-                    .and_then(|(rank, _)| rank.parse::<usize>().ok())
-                    .is_some_and(|n| (1..=32).contains(&n))
+            if is_preview {
+                !e.custom
+                    && !matches!(
+                        e.group.as_str(),
+                        "新手预组" | "示例卡组" | "福州赛事" | "Las Vegas 赛事"
+                    )
+            } else if has_event {
+                !e.custom
+                    && e.name
+                        .strip_prefix(prefix)
+                        .and_then(|v| v.split_once(" · "))
+                        .and_then(|(rank, _)| rank.parse::<usize>().ok())
+                        .is_some_and(|n| (1..=32).contains(&n))
+            } else {
+                !e.custom && !matches!(e.group.as_str(), "新手预组" | "示例卡组")
+            }
         })
     }
 
@@ -137,12 +205,13 @@ impl<'a> Library<'a> {
         deck: &Deck,
         overwrite: bool,
     ) -> Result<usize, String> {
-        let entry = save(root, self.region, name, deck, self.c, overwrite)?;
+        let mut entry = save(root, self.region, name, deck, self.c, overwrite)?;
         if let Some(index) = self
             .entries
             .iter()
             .position(|e| e.custom && name_matches(&e.name, &entry.name))
         {
+            entry.group = self.entries[index].group.clone();
             for (lineup, selected) in self.lineups.iter_mut().zip(self.selected) {
                 if selected == index {
                     lineup.clone_from(&entry.deck);
@@ -154,6 +223,108 @@ impl<'a> Library<'a> {
             self.entries.push(entry);
             Ok(self.entries.len() - 1)
         }
+    }
+
+    pub fn is_default_group(&self, name: &str) -> bool {
+        DEFAULT_GROUPS.contains(&name) || self.entries.iter().any(|e| !e.custom && e.group == name)
+    }
+
+    pub fn create_group(&mut self, root: &Path, name: &str) -> Result<String, String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 24 || name.chars().any(char::is_control) {
+            return Err("请输入 1 到 24 个字符的有效分组名称".into());
+        }
+        if self.is_default_group(name) {
+            return Err("默认分组名称不可新建或覆盖".into());
+        }
+        if self.custom_groups.iter().any(|g| g == name) {
+            return Err(format!("分组「{name}」已存在"));
+        }
+        let mut all = load_custom_groups(root);
+        let list = all.entry(self.region.to_owned()).or_default();
+        if !list.iter().any(|g| g == name) {
+            list.push(name.to_owned());
+            list.sort();
+        }
+        save_custom_groups(root, &all)?;
+        self.custom_groups.push(name.to_owned());
+        self.custom_groups.sort();
+        self.custom_groups.dedup();
+        Ok(name.to_owned())
+    }
+
+    pub fn delete_group(&mut self, root: &Path, name: &str) -> Result<usize, String> {
+        let name = name.trim();
+        if self.is_default_group(name) {
+            return Err("默认分组不能删除或修改".into());
+        }
+        let Some(pos) = self.custom_groups.iter().position(|g| g == name) else {
+            return Err("分组不存在".into());
+        };
+        let mut all_names = load_custom_groups(root);
+        if let Some(list) = all_names.get_mut(self.region) {
+            list.retain(|g| g != name);
+        }
+        save_custom_groups(root, &all_names)?;
+
+        let mut all_decks = load_groups(root);
+        if let Some(map) = all_decks.get_mut(self.region) {
+            map.retain(|_, v| v != name);
+        }
+        save_groups(root, &all_decks)?;
+
+        self.custom_groups.remove(pos);
+        let mut moved = 0usize;
+        for entry in &mut self.entries {
+            if entry.custom && entry.group == name {
+                entry.group = "未分组".into();
+                moved += 1;
+            }
+        }
+        Ok(moved)
+    }
+
+    pub fn set_deck_group(&mut self, root: &Path, name: &str, group: &str) -> Result<String, String> {
+        let group = group.trim();
+        if group.chars().count() > 24 || group.chars().any(char::is_control) {
+            return Err("分组名称最多 24 个字符，且不能包含控制字符".into());
+        }
+        let label = if group.is_empty() {
+            "未分组".to_owned()
+        } else {
+            group.to_owned()
+        };
+        if label != "未分组" && self.is_default_group(&label) {
+            return Err("不能将自定义卡组移入默认分组".into());
+        }
+        let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.custom && name_matches(&e.name, name))
+        else {
+            return Err("仅自定义卡组可以设置分组".into());
+        };
+        let mut all = load_groups(root);
+        let region_map = all.entry(self.region.to_owned()).or_default();
+        if label == "未分组" {
+            region_map.remove(&entry.name);
+        } else {
+            region_map.insert(entry.name.clone(), label.clone());
+            let mut all_names = load_custom_groups(root);
+            let list = all_names.entry(self.region.to_owned()).or_default();
+            if !list.iter().any(|g| g == &label) {
+                list.push(label.clone());
+                list.sort();
+                save_custom_groups(root, &all_names)?;
+            }
+            if !self.custom_groups.iter().any(|g| g == &label) {
+                self.custom_groups.push(label.clone());
+                self.custom_groups.sort();
+            }
+        }
+        save_groups(root, &all)?;
+        entry.group = label.clone();
+        Ok(label)
     }
 }
 
@@ -297,6 +468,65 @@ fn custom_dir(root: &Path, region: &str, create: bool) -> Result<PathBuf, String
     Ok(dir)
 }
 
+fn groups_file(root: &Path) -> PathBuf {
+    crate::library::user_root(root)
+        .join("decks")
+        .join("custom")
+        .join("groups.json")
+}
+
+fn load_groups(root: &Path) -> BTreeMap<String, BTreeMap<String, String>> {
+    fs::read(groups_file(root))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn custom_groups_file(root: &Path) -> PathBuf {
+    crate::library::user_root(root)
+        .join("decks")
+        .join("custom")
+        .join("custom_groups.json")
+}
+
+fn load_custom_groups(root: &Path) -> BTreeMap<String, Vec<String>> {
+    fs::read(custom_groups_file(root))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_custom_groups(
+    root: &Path,
+    map: &BTreeMap<String, Vec<String>>,
+) -> Result<(), String> {
+    let path = custom_groups_file(root);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension(format!("{:016x}.tmp", rand::random::<u64>()));
+    let bytes = serde_json::to_vec_pretty(map).map_err(|e| e.to_string())?;
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+fn save_groups(root: &Path, map: &BTreeMap<String, BTreeMap<String, String>>) -> Result<(), String> {
+    let path = groups_file(root);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension(format!("{:016x}.tmp", rand::random::<u64>()));
+    let bytes = serde_json::to_vec_pretty(map).map_err(|e| e.to_string())?;
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
 fn read_deck(c: &Catalog, file: &Path) -> Result<Deck, String> {
     let bytes = fs::read(file).map_err(|e| e.to_string())?;
     let deck: Deck = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
@@ -307,27 +537,39 @@ fn read_deck(c: &Catalog, file: &Path) -> Result<Deck, String> {
 
 pub fn load(root: &Path, region: &str, c: &Catalog) -> Result<Vec<DeckEntry>, String> {
     let region = checked_region(c, region)?;
+    let is_preview = c.environment().preview == Some(crate::environment::Preview::Subway20);
     let folder = root.join("decks");
     let mut decks = Vec::new();
-    let mut builtin = |name: String, path: PathBuf| -> Result<(), String> {
-        let deck = read_deck(c, &path).map_err(|e| format!("无法加载 {name} · {e}"))?;
+    let mut builtin = |name: String, group: &str, path: PathBuf| -> Result<(), String> {
+        let deck = match read_deck(c, &path) {
+            Ok(d) => d,
+            Err(_) if is_preview => return Ok(()),
+            Err(e) => return Err(format!("无法加载 {name} · {e}")),
+        };
         decks.push(DeckEntry {
             name,
             deck,
             custom: false,
+            group: group.to_owned(),
         });
         Ok(())
     };
     for (key, title) in [("fire", "火系示例"), ("water", "水系示例")] {
         builtin(
             title.to_owned(),
+            "示例卡组",
             folder.join(format!("{region}-{key}.json")),
         )?;
     }
-    let (label, registrations, directory) = if region == "zh-CN" {
-        ("福州", "data/recent/decks.jsonl", "fuzhou")
+    let (label, registrations, directory, tourney_group) = if region == "zh-CN" {
+        ("福州", "data/recent/decks.jsonl", "fuzhou", "福州赛事")
     } else {
-        ("Las Vegas", "data/recent/en/decks.jsonl", "en-event")
+        (
+            "Las Vegas",
+            "data/recent/en/decks.jsonl",
+            "en-event",
+            "Las Vegas 赛事",
+        )
     };
     if root
         .join(registrations)
@@ -350,12 +592,48 @@ pub fn load(root: &Path, region: &str, c: &Catalog) -> Result<Vec<DeckEntry>, St
                 serde_json::from_str(line).map_err(|e| format!("赛事牌表格式错误 · {e}"))?;
             builtin(
                 format!("{label} {rank:02} · {archetype}"),
+                tourney_group,
                 folder.join(directory).join(format!("{rank:02}.json")),
             )?;
         }
     }
 
+    if is_preview {
+        let path = root.join("data/environments/zh-CN/20.0/subway.jsonl");
+        if path.is_file() {
+            #[derive(serde::Deserialize)]
+            struct SubwayRow {
+                archetype: String,
+                deck: Deck,
+            }
+            let text =
+                fs::read_to_string(&path).map_err(|e| format!("无法读取 20.0 套牌 · {e}"))?;
+            let mut counts: HashMap<String, usize> = HashMap::new();
+            for line in text.lines() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let row: SubwayRow =
+                    serde_json::from_str(line).map_err(|e| format!("20.0 套牌格式错误 · {e}"))?;
+                let deck = c
+                    .printed_deck(&row.deck)
+                    .map_err(|e| format!("20.0 套牌 {} · {e}", row.archetype))?;
+                validate(c, &deck).map_err(|e| format!("20.0 套牌 {} · {e}", row.archetype))?;
+                let idx = counts.entry(row.archetype.clone()).or_default();
+                *idx += 1;
+                decks.push(DeckEntry {
+                    name: format!("{} · {:02}", row.archetype, *idx),
+                    deck,
+                    custom: false,
+                    group: row.archetype,
+                });
+            }
+        }
+    }
+
     // One broken or outdated user file must not disable every other deck.
+    let saved_groups = load_groups(root);
+    let region_groups = saved_groups.get(region);
     let dir = custom_dir(root, region, false)?;
     if dir.is_dir() {
         let mut paths = fs::read_dir(dir)
@@ -375,6 +653,10 @@ pub fn load(root: &Path, region: &str, c: &Catalog) -> Result<Vec<DeckEntry>, St
                     name: name.to_owned(),
                     deck,
                     custom: true,
+                    group: region_groups
+                        .and_then(|m| m.get(name))
+                        .cloned()
+                        .unwrap_or_else(|| "未分组".into()),
                 }),
                 Err(e) => eprintln!("跳过自定义套牌 {} · {e}", file.display()),
             }
@@ -446,6 +728,7 @@ pub fn save(
         name: name.to_owned(),
         deck,
         custom: true,
+        group: "未分组".into(),
     })
 }
 
@@ -764,6 +1047,191 @@ impl CardIndex {
     pub fn id(&self, key: &str) -> Option<usize> {
         self.ids.get(key).copied()
     }
+    pub fn find_exact_name(&self, name: &str) -> Option<usize> {
+        let key = fold(name).replace(' ', "");
+        if key.is_empty() {
+            return None;
+        }
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.names.lines().any(|n| n == key))
+            .min_by_key(|(_, row)| row.rank)
+            .map(|(i, _)| i)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ParsedDeck {
+    pub deck: Deck,
+    pub total: usize,
+    pub missing: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+fn basic_energy_element(name: &str) -> Option<Element> {
+    let lower = fold(name);
+    let compact = lower
+        .replace("basic ", "")
+        .replace("基本", "")
+        .replace(" energy", "")
+        .replace("能量", "")
+        .replace('{', "")
+        .replace('}', "")
+        .trim()
+        .to_owned();
+    match compact.as_str() {
+        "grass" | "g" | "草" => Some(Element::Grass),
+        "fire" | "r" | "火" => Some(Element::Fire),
+        "water" | "w" | "水" => Some(Element::Water),
+        "lightning" | "l" | "electric" | "雷" => Some(Element::Lightning),
+        "psychic" | "p" | "超" => Some(Element::Psychic),
+        "fighting" | "f" | "斗" => Some(Element::Fighting),
+        "darkness" | "dark" | "d" | "恶" => Some(Element::Darkness),
+        "metal" | "steel" | "m" | "钢" => Some(Element::Metal),
+        _ => None,
+    }
+}
+
+fn is_deck_header(line: &str) -> bool {
+    let lower = fold(line);
+    let trimmed = lower.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
+        return true;
+    }
+    if let Some((label, rest)) = trimmed.split_once(':') {
+        let label = label.trim();
+        let rest = rest.trim();
+        if (rest.is_empty() || rest.chars().all(|c| c.is_ascii_digit()))
+            && matches!(
+                label,
+                "pokemon"
+                    | "trainer"
+                    | "trainers"
+                    | "energy"
+                    | "total cards"
+                    | "total"
+                    | "宝可梦"
+                    | "训练家"
+                    | "能量"
+                    | "总计"
+                    | "合计"
+            )
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Parse PTCGL / Limitless style deck list text (e.g. `4 Dreepy ASC 158`)
+/// against the currently loaded catalog. Unmatched lines are reported instead
+/// of silently dropped.
+pub fn parse_deck_text(c: &Catalog, idx: &CardIndex, text: &str) -> ParsedDeck {
+    let mut result = ParsedDeck::default();
+    let find_basic_energy = |el: Element| -> Option<usize> {
+        c.cards
+            .iter()
+            .position(|card| matches!(card.kind, Kind::Energy(e) if e == el))
+    };
+    for raw in text.lines() {
+        let line = raw
+            .trim()
+            .trim_start_matches(|ch: char| ch == '*' || ch == '-' || ch == '•')
+            .trim();
+        if is_deck_header(line) {
+            continue;
+        }
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.len() < 2 {
+            result.missing.push(line.to_owned());
+            continue;
+        }
+        let count_str = tokens[0].trim_end_matches('x').trim_end_matches('X');
+        let Ok(count) = count_str.parse::<usize>() else {
+            result.missing.push(line.to_owned());
+            continue;
+        };
+        if count == 0 || count > 60 {
+            result.missing.push(line.to_owned());
+            continue;
+        }
+        let rest = &tokens[1..];
+        let mut matched: Option<usize> = None;
+
+        // 1. Try trailing "<SET> <NUM>" exact printing IDs first.
+        if rest.len() >= 3 {
+            let set = rest[rest.len() - 2];
+            let num = rest[rest.len() - 1];
+            let num_stripped = num.trim_start_matches('0');
+            let num_stripped = if num_stripped.is_empty() { "0" } else { num_stripped };
+            let candidates = [
+                format!("{set}-{num}"),
+                format!("{set}-{num_stripped}"),
+                format!("{}-{num}", set.to_ascii_lowercase()),
+                format!("{}-{num_stripped}", set.to_ascii_lowercase()),
+                format!("{}-{num}", set.to_ascii_uppercase()),
+                format!("{}-{num_stripped}", set.to_ascii_uppercase()),
+                format!("{}-{:0>3}", set.to_ascii_uppercase(), num_stripped),
+            ];
+            for cand in &candidates {
+                if let Some(i) = idx.id(cand) {
+                    matched = Some(i);
+                    break;
+                }
+            }
+            if matched.is_none() {
+                let name = rest[..rest.len() - 2].join(" ");
+                matched = idx
+                    .find_exact_name(&name)
+                    .or_else(|| basic_energy_element(&name).and_then(find_basic_energy));
+            }
+        }
+
+        // 2. Try full rest as a card name or basic energy shorthand.
+        if matched.is_none() {
+            let full_name = rest.join(" ");
+            matched = idx
+                .find_exact_name(&full_name)
+                .or_else(|| basic_energy_element(&full_name).and_then(find_basic_energy));
+        }
+
+        // 3. Last resort: strip a trailing single token if it looks like a set-number (e.g. `SVE-5`).
+        if matched.is_none() && rest.len() >= 2 {
+            let last = rest[rest.len() - 1];
+            if last.contains('-') {
+                matched = idx.id(last).or_else(|| idx.id(&last.to_ascii_lowercase()));
+            }
+            if matched.is_none() {
+                let name = rest[..rest.len() - 1].join(" ");
+                matched = idx
+                    .find_exact_name(&name)
+                    .or_else(|| basic_energy_element(&name).and_then(find_basic_energy));
+            }
+        }
+
+        if let Some(i) = matched {
+            let mut added = 0usize;
+            for _ in 0..count {
+                match add(c, &mut result.deck, i) {
+                    Ok(()) => {
+                        added += 1;
+                        result.total += 1;
+                    }
+                    Err(e) => {
+                        result.warnings.push(format!("{line} · {e}"));
+                        break;
+                    }
+                }
+            }
+            if added == 0 && result.warnings.last().is_none_or(|w| !w.starts_with(line)) {
+                result.missing.push(line.to_owned());
+            }
+        } else {
+            result.missing.push(line.to_owned());
+        }
+    }
+    result
 }
 
 #[cfg(test)]
