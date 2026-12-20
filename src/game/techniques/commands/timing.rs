@@ -259,6 +259,11 @@ impl Game<'_> {
                 };
                 self.status_command(s, index, copy)
             }
+            CoinPivot => {
+                if self.heads(1) > 0 {
+                    self.technique(Pivot(false), 0, 0, false)
+                }
+            }
             CoinPull => {
                 if self.heads(1) > 0 && !self.stopped(b, 0) {
                     self.technique(Pull(0), 0, 0, false)
