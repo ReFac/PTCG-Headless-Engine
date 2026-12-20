@@ -251,11 +251,14 @@ impl Mixer {
             }
         }
     }
+    fn render(&mut self) -> Option<f32> {
+        (!self.voices.is_empty() || self.track.is_some()).then(|| self.next())
+    }
     fn next(&mut self) -> f32 {
         let mut mix = 0.;
         if let Some(track) = &self.track {
             let n = track.samples.len();
-            let i = self.position as usize;
+            let i = (self.position as usize) % n;
             let t = self.position.fract() as f32;
             mix +=
                 self.music_level * (track.samples[i] * (1. - t) + track.samples[(i + 1) % n] * t);
@@ -290,8 +293,7 @@ fn output<T: SizedSample + FromSample<f32>>(
                 }
                 for frame in data.chunks_mut(channels) {
                     frame.fill_with(|| T::from_sample(0.));
-                    if !mixer.voices.is_empty() {
-                        let sample = mixer.next();
+                    if let Some(sample) = mixer.render() {
                         for v in frame.iter_mut().take(2) {
                             *v = T::from_sample(sample);
                         }
@@ -419,5 +421,28 @@ mod tests {
         assert!((0..1024).any(|_| m.next() != 0.));
         m.command(Msg::Levels([0; 4]));
         assert!(m.voices.is_empty());
+    }
+
+    #[test]
+    fn background_music_keeps_playing_without_sfx_and_survives_sfx_stop() {
+        let mut m = Mixer::new(48000);
+        m.command(Msg::Levels([100, 100, 100, 100]));
+        m.command(Msg::MusicLevel(50));
+        m.command(Msg::Track(Some(music::Track {
+            rate: 48000,
+            samples: vec![0.2, 0.4, 0.6, 0.8],
+        })));
+        assert!(m.voices.is_empty());
+        let first: Vec<_> = (0..6).filter_map(|_| m.render()).collect();
+        assert_eq!(first.len(), 6);
+        assert!(first.iter().all(|&s| s > 0.));
+        let pos_before_sfx = m.position;
+        m.command(Msg::Play(Tap, 0));
+        let _ = m.render();
+        m.command(Msg::Stop);
+        assert!(m.voices.is_empty());
+        assert!(m.track.is_some());
+        assert!(m.position > pos_before_sfx);
+        assert!(m.render().is_some_and(|s| s > 0.));
     }
 }
