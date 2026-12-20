@@ -478,6 +478,10 @@ impl Desktop {
                         },
                     );
                 pair = pair.child(if seat == 0 && slot < n {
+                    let usable_prize = s.can_drag(Source::Prize(slot));
+                    let node = node.when(claiming && usable_prize, |d| {
+                        d.rounded(px(6.)).border_2().border_color(rgb(USABLE_COLOR))
+                    });
                     s.draggable(node, Source::Prize(slot), face_up, w, cx)
                 } else {
                     node
@@ -830,6 +834,23 @@ impl Desktop {
                     m.active,
                 ));
             slot = slot.child(if seat == 0 {
+                let usable = s.can_drag(Source::Unit(u.slot));
+                let card = card.when(s.human_turn(), |d| {
+                    d.rounded(px(9.))
+                        .border_2()
+                        .border_color(if usable {
+                            rgb(USABLE_COLOR)
+                        } else {
+                            rgba(0xf05c6ebb)
+                        })
+                        .when(usable, |glow| {
+                            glow.shadow(vec![
+                                BoxShadow::new(px(0.), px(0.), rgba(0x2ee89e88).into())
+                                    .blur_radius(px(12.))
+                                    .spread_radius(px(1.)),
+                            ])
+                        })
+                });
                 s.draggable(card, Source::Unit(u.slot), Some(u.id), m.active, cx)
             } else {
                 card
@@ -903,6 +924,8 @@ impl Desktop {
         } else {
             title
         };
+        let usable = u.seat == 0 && s.can_drag(Source::Unit(u.slot));
+        let mark_turn = u.seat == 0 && s.human_turn();
         let gear = hit(cx, u.attached())
             .flex()
             .items_center()
@@ -934,6 +957,21 @@ impl Desktop {
             .w(px(width))
             .h(px(width / CARD_RATIO))
             .flex_shrink_0()
+            .when(mark_turn, |d| {
+                d.border_2()
+                    .border_color(if usable {
+                        rgb(USABLE_COLOR)
+                    } else {
+                        rgba(0xf05c6ebb)
+                    })
+                    .when(usable, |glow| {
+                        glow.shadow(vec![
+                            BoxShadow::new(px(0.), px(0.), rgba(0x2ee89e77).into())
+                                .blur_radius(px(9.))
+                                .spread_radius(px(1.)),
+                        ])
+                    })
+            })
             .child(face.paper(false).px(px(2.)).child(title).child(gear))
     }
 
@@ -1114,9 +1152,19 @@ impl Desktop {
                 motion::Zone::StadiumPartner
             };
             let card = s.pose(zone, card, card_width);
+            let usable_stadium = s.can_drag(Source::Stadium);
             let card = hit(cx, Cmd::Detail(id))
                 .id(("venue", id))
                 .card_tip(id, cx)
+                .when(s.human_turn(), |d| {
+                    d.rounded(px(7.))
+                        .border_2()
+                        .border_color(if usable_stadium {
+                            rgb(USABLE_COLOR)
+                        } else {
+                            rgba(0xf05c6eaa)
+                        })
+                })
                 .hover(|d| d.opacity(0.85))
                 .child(card);
             strip = strip.child(s.draggable(card, Source::Stadium, Some(id), card_width, cx));
