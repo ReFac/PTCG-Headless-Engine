@@ -44,7 +44,7 @@ fn read_rows(path: &Path) -> Vec<Value> {
 }
 
 #[test]
-fn invalid_commands_never_enter_the_log_and_disconnects_prevent_export() {
+fn invalid_commands_never_enter_the_log_and_disconnects_do_not_teach() {
     let dir = Temp::new();
     let (mut duel, mut log) = fixture("zh-CN", &dir);
     let actor = duel.actor();
@@ -123,7 +123,7 @@ fn concession_is_an_outcome_not_a_policy_move_and_late_corruption_is_rejected() 
 }
 
 #[test]
-fn full_game_exports_both_seats_in_order() {
+fn full_game_uses_both_seats_and_produces_a_master_annotation() {
     let dir = Temp::new();
     let (mut duel, mut log) = fixture("zh-CN", &dir);
     while !duel.ended() {
@@ -137,21 +137,19 @@ fn full_game_exports_both_seats_in_order() {
             .unwrap_or(0);
         log.apply(&mut duel, seat, revision, Some(index)).unwrap();
     }
-    let out = dir.0.join("decisions.jsonl");
-    assert_eq!(export(log.path(), &out).unwrap(), duel.revision());
-    let rows = read_rows(&out);
-    assert_eq!(rows.len(), duel.revision());
-    for seat in [0, 1] {
-        assert!(rows.iter().any(|row| row["seat"] == seat));
-    }
-    for (i, row) in rows.iter().enumerate() {
-        assert_eq!(row["revision"], i);
-        assert_eq!(row["source"], "human:pair");
-        assert_eq!(row["region"], "zh-CN");
-        assert_eq!(row["terminal_reason"], "deck_out");
-    }
+    let out = dir.0.join("annotated.json");
+    assert_eq!(annotate(log.path(), &out).unwrap(), duel.revision());
+    let document = read_rows(&out).pop().unwrap();
+    assert_eq!(
+        document["actions"].as_array().unwrap().len(),
+        duel.revision()
+    );
+    assert_eq!(document["seats"], json!([true, true]));
+    assert_eq!(document["source"], "human:pair");
+    assert_eq!(document["region"], "zh-CN");
+    assert_eq!(duel.observation()["outcome"]["reason"], "deck_out");
     assert!(export(log.path(), &out).is_err());
-    assert_eq!(read_rows(&out), rows);
+    assert_eq!(read_rows(&out), [document]);
 }
 
 #[test]
