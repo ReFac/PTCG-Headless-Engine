@@ -574,15 +574,16 @@ impl Session {
                     let coins = list(&after["coins"]);
                     let mut icons = row().justify_center();
                     let mut labels = Vec::new();
-                    let die = app.prefs.dice;
+                    let die = toss::uses_die(after);
                     for (i, c) in coins.iter().take(6).enumerate() {
-                        icons = icons.child(toss::piece(
+                        icons = icons.child(toss::piece_styled(
                             c == true,
                             die,
                             self.cursor(),
                             i,
                             t / 0.68,
                             74.,
+                            if die { app.prefs.die_skin } else { app.prefs.coin_skin },
                         ));
                         labels.push(toss::short(c == true, die, self.cursor(), i));
                     }
