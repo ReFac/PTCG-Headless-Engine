@@ -900,8 +900,11 @@ impl Catalog {
     pub(crate) fn assemble(
         rows: Vec<Value>,
         env: crate::Environment,
-        library: Option<Box<crate::library::Library>>,
+        mut library: Option<Box<crate::library::Library>>,
     ) -> Result<Self, String> {
+        if library.is_none() && env.preview.is_some() {
+            return Err("preview requires the bilingual release catalog".into());
+        }
         if library.is_none() && env.as_of.is_some() {
             return Err("as_of requires the bilingual release catalog".into());
         }
@@ -924,7 +927,11 @@ impl Catalog {
                 source.insert(id, v);
                 continue;
             }
-            match compile(&v) {
+            // Only the built-in profile can provide a transferred rule. Its
+            // source was already compiled and revision-checked in its own catalog.
+            let imported = library.as_mut().and_then(|l| l.preview_rules.remove(&id));
+            let preview = imported.is_some();
+            match imported.or_else(|| compile(&v)) {
                 None => {
                     blocked.insert(
                         id.clone(),
@@ -935,7 +942,7 @@ impl Catalog {
                         },
                     );
                 }
-                Some(kind) if !crate::bindings::matches_revision(&v, &kind) => {
+                Some(kind) if !preview && !crate::bindings::matches_revision(&v, &kind) => {
                     blocked.insert(id.clone(), "revision_mismatch");
                 }
                 Some(kind) if !env.allows(&id, &kind, &v) => {
