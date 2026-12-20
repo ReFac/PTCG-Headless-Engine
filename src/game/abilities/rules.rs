@@ -203,6 +203,11 @@ impl Game<'_> {
         self.link(a, i) == Some(Unnerve)
             || (supporter
                 && (self.link(a, 0) == Some(WideWall)
+                    || (i > 0
+                        && self.link(a, 0) == Some(PrincessCurtain)
+                        && self.catalog.cards[self.seats[a].field[i].top()]
+                            .stats()
+                            .printed_basic)
                     || self.power(a, i) == Some(Power::SailFossil)))
     }
     pub(in crate::game) fn return_locked(&self, a: usize) -> bool {
