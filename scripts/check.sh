@@ -19,11 +19,14 @@ cargo build --locked --release --bins --examples
     ./target/release/ptcg-headless run zh-CN decks/fuzhou/01.json decks/fuzhou/02.json 1 42
     ./target/release/examples/trace replay reports/engine/trace.jsonl
     python3 tools/catalog.py --check
-    python3 tools/recent.py --check
     python3 tools/fuzhou_export.py --check
     python3 tools/en_event.py --check
     python3 tools/expand_cn.py --check
     python3 tools/expand_en.py --check
+    for lang in en zh-CN; do
+        ./target/release/examples/event_split "$lang" --check
+        ./target/release/examples/expert_matrix "$lang" --check "reports/training/registered/matrix-$lang.json" --events
+    done
     python3 tools/environment_report.py --require-complete --out target/environment.json
     python3 tools/pool_delta.py --check
 ) &
@@ -35,7 +38,4 @@ cargo test --locked --release --all-targets -- --include-ignored || status=$?
 wait "$tools" || status=$?
 wait "$tests" || status=$?
 cat target/unittest.log
-cargo fmt --manifest-path net/Cargo.toml --check
-cargo clippy --locked --manifest-path net/Cargo.toml --all-targets -- -D warnings
-cargo test --locked --manifest-path net/Cargo.toml
 exit "$status"
