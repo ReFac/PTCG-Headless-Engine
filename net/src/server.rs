@@ -25,6 +25,24 @@ pub struct Room {
     pub(super) host_heads: Option<bool>,
 }
 
+fn bind_listener(listen: SocketAddr) -> Result<TcpListener, String> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    if listen.is_ipv6() && listen.ip().is_unspecified() {
+        // Dual-stack IPv6 accepts both IPv4-mapped and native IPv6 clients.
+        if let Ok(sock) = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP)) {
+            let _ = sock.set_only_v6(false);
+            let _ = sock.set_reuse_address(true);
+            if sock.bind(&listen.into()).is_ok() && sock.listen(16).is_ok() {
+                return Ok(sock.into());
+            }
+        }
+        // Fallback to IPv4-only on kernels with IPv6 disabled.
+        let v4 = SocketAddr::from(([0, 0, 0, 0], listen.port()));
+        return TcpListener::bind(v4).map_err(|e| format!("无法开启联机端口：{e}"));
+    }
+    TcpListener::bind(listen).map_err(|e| format!("无法开启联机端口：{e}"))
+}
+
 impl Room {
     pub fn bind(
         region: &str,
@@ -33,7 +51,7 @@ impl Room {
         dir: &Path,
     ) -> Result<Self, String> {
         let region = region_name(region)?;
-        let listener = TcpListener::bind(listen).map_err(|e| format!("无法开启联机端口：{e}"))?;
+        let listener = bind_listener(listen)?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let bound = listener.local_addr().map_err(|e| e.to_string())?;
         let addr = advertise.unwrap_or_else(|| ticket::advertised(bound));
