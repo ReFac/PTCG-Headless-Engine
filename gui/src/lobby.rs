@@ -114,29 +114,7 @@ impl Desktop {
                     })
                 })
                 .child(spacer())
-                .child(label(
-                    if self.lib.region == "en" {
-                        "英文标准"
-                    } else {
-                        "CN 标准"
-                    },
-                    13.,
-                    skin().slate,
-                ))
-                .child(button(
-                    cx,
-                    if self.motion_enabled {
-                        "动效开"
-                    } else {
-                        "动效关"
-                    },
-                    Cmd::ToggleMotion,
-                    if self.motion_enabled {
-                        Tone::Selected
-                    } else {
-                        Tone::Dark
-                    },
-                ))
+                .child(label(format_label(self.format_key), 13., skin().slate))
                 .when(!self.mode.human(), |bar| {
                     bar.child(button(
                         cx,
@@ -190,11 +168,14 @@ impl Desktop {
                 .bg(rgb(skin().panel))
                 .p(px(3.))
                 .gap(px(2.));
-            for (lang, r) in [("CN", "zh-CN"), ("EN", "en")] {
-                let on = self.lib.region == r;
+            for (lang, target) in [
+                ("CN", if self.lib.region == "zh-CN" { self.format_key } else { "zh-CN-20.0" }),
+                ("EN", "en"),
+            ] {
+                let on = (lang == "CN" && self.lib.region == "zh-CN") || (lang == "EN" && self.lib.region == "en");
                 switch = switch.child(
-                    hit(cx, Cmd::Switch(Switch::Region(r)))
-                        .px(px(15.))
+                    hit(cx, Cmd::Switch(Switch::Region(target)))
+                        .px(px(14.))
                         .py(px(5.))
                         .rounded(px(6.))
                         .when(on, |d| d.bg(rgb(skin().raised)))
@@ -202,6 +183,26 @@ impl Desktop {
                         .child(bold(lang, 13., if on { WHITE } else { skin().muted })),
                 );
             }
+            let cn_versions = (self.lib.region == "zh-CN").then(|| {
+                let mut ver = row()
+                    .rounded(px(8.))
+                    .bg(rgb(skin().panel))
+                    .p(px(3.))
+                    .gap(px(2.));
+                for (lbl, key) in [("20.0", "zh-CN-20.0"), ("19.0", "zh-CN")] {
+                    let on = self.format_key == key;
+                    ver = ver.child(
+                        hit(cx, Cmd::Switch(Switch::Region(key)))
+                            .px(px(11.))
+                            .py(px(5.))
+                            .rounded(px(6.))
+                            .when(on, |d| d.bg(rgb(skin().mint)))
+                            .hover(|s| s.bg(rgb(skin().raised)))
+                            .child(bold(lbl, 12., if on { skin().teal } else { skin().muted })),
+                    );
+                }
+                ver
+            });
             bar = bar
                 .child(spacer())
                 .child(button(
@@ -213,9 +214,10 @@ impl Desktop {
                 .child(mods)
                 .child(icon(Icon::Globe, 17., skin().muted))
                 .when(!self.prefs.stats, |d| {
-                    d.child(label("标准环境", 13., skin().slate))
+                    d.child(label("环境", 13., skin().slate))
                 })
                 .child(switch)
+                .when_some(cn_versions, |d, ver| d.child(ver))
         }
         if self.prefs.stats {
             let rtt = self
@@ -372,7 +374,7 @@ impl Desktop {
                     .hover(|s| s.bg(rgb(skin().raised)))
                     .child(
                         bold(
-                            POLICIES[self.strategy_index(side)].1,
+                            self.current_strategy(side),
                             if narrow { 12. } else { 13. },
                             color,
                         )
@@ -763,35 +765,6 @@ impl Desktop {
                 }
                 .relative(),
             )
-    }
-    pub(super) fn strategy_slot(&self, side: usize) -> (usize, usize) {
-        (
-            usize::from(self.lib.region == "en"),
-            if self.mode == Mode::Watch {
-                side + 1
-            } else {
-                0
-            },
-        )
-    }
-
-    pub(super) fn strategy_index(&self, side: usize) -> usize {
-        let (pool, slot) = self.strategy_slot(side);
-        let selected = &self.prefs.strategies[pool][slot];
-        POLICIES
-            .iter()
-            .position(|(key, _)| *key == selected)
-            .unwrap_or(0)
-    }
-
-    pub(super) fn strategies(&self, side: usize, cx: &mut Cx) -> Div {
-        let mut body = col().px_5().pb_5().gap(px(6.));
-        let selected = self.strategy_index(side);
-        for (i, (_, title)) in POLICIES.iter().enumerate() {
-            body =
-                body.child(option(cx, title, Cmd::SelectPolicy(side, i), selected == i).h(px(43.)));
-        }
-        body
     }
 }
 
