@@ -1,5 +1,5 @@
 //! A single-step local controller. The player sees only their own table, while
-//! the bot inspector follows the acting policy without changing its inputs.
+//! the model inspector follows the acting policy without changing its inputs.
 pub mod routes;
 
 use super::{cues, Cue};
@@ -25,6 +25,8 @@ pub struct Battle<'a> {
     game: Game<'a>,
     catalog: &'a Catalog,
     policies: [Option<Policy>; 2],
+    masters: [Option<std::sync::Arc<crate::neural::Master>>; 2],
+    computers: [Option<super::computer::Search>; 2],
     rng: ChaCha8Rng,
     watchdog: Watchdog,
     log: Vec<String>,
@@ -32,7 +34,90 @@ pub struct Battle<'a> {
     seat_logs: Option<[Vec<String>; 2]>,
 }
 
+pub struct BattleSnapshot<'a> {
+    game: Game<'a>,
+    rng: ChaCha8Rng,
+    computers: [Option<super::computer::Search>; 2],
+    log: Vec<String>,
+    seat_logs: Option<[Vec<String>; 2]>,
+}
+
 impl<'a> Battle<'a> {
+    pub fn snapshot(&self) -> BattleSnapshot<'a> {
+        BattleSnapshot {
+            game: self.game.clone(),
+            rng: self.rng.clone(),
+            computers: self
+                .computers
+                .each_ref()
+                .map(|opt| opt.as_ref().map(super::computer::Search::snapshot)),
+            log: self.log.clone(),
+            seat_logs: self.seat_logs.clone(),
+        }
+    }
+
+    pub fn restore(&mut self, snap: BattleSnapshot<'a>) {
+        self.game = snap.game;
+        self.rng = snap.rng;
+        self.computers = snap.computers;
+        self.watchdog = Watchdog::new(self.catalog);
+        self.log = snap.log;
+        self.seat_logs = snap.seat_logs;
+    }
+
+    pub fn cheat_hand(&self, seat: usize) -> Option<&[usize]> {
+        self.game.debug_hand(seat)
+    }
+
+    pub fn cheat_prizes(&self, seat: usize) -> Option<&[usize]> {
+        self.game.debug_prizes(seat)
+    }
+
+    pub fn cheat_deck_top(&self, seat: usize, count: usize) -> Option<Vec<usize>> {
+        self.game.debug_deck_top(seat, count)
+    }
+
+    pub fn cheat_draw(&mut self, seat: usize, count: usize) -> Result<usize, String> {
+        let actual = self.game.debug_draw(seat, count)?;
+        self.log
+            .push(format!("第 {} 回合 · [调试] 0{} 摸 {actual} 张牌", self.game.turn(), seat + 1));
+        Ok(actual)
+    }
+
+    pub fn cheat_heal(&mut self, seat: usize) -> Result<usize, String> {
+        let healed = self.game.debug_heal_all(seat)?;
+        self.log.push(format!(
+            "第 {} 回合 · [调试] 0{} 全场满血 ({healed} 只)",
+            self.game.turn(),
+            seat + 1
+        ));
+        Ok(healed)
+    }
+
+    pub fn cheat_force_win(&mut self, winner: usize) -> Result<(), String> {
+        self.game.debug_force_win(winner)?;
+        self.log.push(format!(
+            "第 {} 回合 · [调试] 直接判定 0{} 获胜",
+            self.game.turn(),
+            winner + 1
+        ));
+        Ok(())
+    }
+
+    /// Attach an audited, region-bound search model without changing human seats.
+    pub fn with_search(
+        mut self,
+        seat: usize,
+        model: std::sync::Arc<crate::neural::Master>,
+    ) -> Result<Self, String> {
+        if self.policies.get(seat).is_none_or(Option::is_none) {
+            return Err("Expected a computer seat".into());
+        }
+        self.computers[seat] = None;
+        self.masters[seat] = Some(model);
+        Ok(self)
+    }
+
     pub fn new(
         catalog: &'a Catalog,
         decks: [&Deck; 2],
@@ -55,11 +140,43 @@ impl<'a> Battle<'a> {
             game,
             catalog,
             policies,
+            masters: [None, None],
+            computers: [None, None],
             rng: ChaCha8Rng::seed_from_u64(seed ^ salt),
             watchdog: Watchdog::new(catalog),
             log: vec![],
             seat_logs: None,
         })
+    }
+
+    pub fn with_computer(
+        mut self,
+        seat: usize,
+        model: std::sync::Arc<super::Computer>,
+    ) -> Result<Self, String> {
+        if self.policies.get(seat).is_none_or(Option::is_none)
+            || self.game.steps() != 0
+            || self.catalog.standard_region() != Some("zh-CN")
+        {
+            return Err("Expected a CN computer seat at setup".into());
+        }
+        self.masters[seat] = None;
+        let mut stream = self.rng.clone();
+        stream.set_stream(seat as u64 + 1);
+        self.computers[seat] = Some(super::computer::Search::new(
+            model,
+            rand::Rng::gen(&mut stream),
+        ));
+        Ok(self)
+    }
+
+    pub fn search_task(&self) -> Option<Box<dyn FnOnce() + Send + 'a>> {
+        if self.ended() {
+            return None;
+        }
+        self.computers[self.actor()]
+            .as_ref()
+            .map(|s| s.task(&self.game))
     }
 
     pub fn with_opening_call(mut self, heads: bool) -> Result<Self, String> {
@@ -172,10 +289,15 @@ impl<'a> Battle<'a> {
         let index = match (self.policies[seat], choice) {
             (None, Some(i)) => i,
             (Some(policy), None) => {
-                let Some(index) =
+                let choice = if let Some(search) = self.computers[seat].as_mut() {
+                    Some(search.choose(&self.game))
+                } else if let Some(master) = self.masters[seat].as_ref() {
+                    Some(self.game.search_choice(master, &before, &mut self.rng))
+                } else {
                     self.game
                         .bot_choice(&mut self.watchdog, policy, &before, &mut self.rng)
-                else {
+                };
+                let Some(index) = choice else {
                     let turn = before.turn;
                     cues::apply(&mut self.game, None, phase, out)?;
                     let stage = if turn == 0 {
@@ -200,7 +322,7 @@ impl<'a> Battle<'a> {
                 index
             }
             (None, None) => return Err("请选择一个合法动作".into()),
-            (Some(_), Some(_)) => return Err("不能替电脑对手执行动作".into()),
+            (Some(_), Some(_)) => return Err("不能替模型执行动作".into()),
         };
         let action = before.actions.get(index).ok_or("这个动作已不可用")?;
         let display = Display(self.catalog, &before);
@@ -373,7 +495,7 @@ impl Display<'_> {
         format!(" · 弃置 {}", cost.join("、"))
     }
 
-    // Log only public declarations during the opponent's decisions. A bot's
+    // Log only public declarations during the opponent's decisions. A model's
     // search and effect actions can contain private card indices, even on Skip.
     pub(super) fn opponent_action(&self, action: &Action) -> String {
         use Action::*;
@@ -963,7 +1085,7 @@ impl Display<'_> {
 mod tests {
     use super::*;
     use crate::client::fixtures::fixture;
-    use crate::{game::Reason, policy::play};
+    use crate::{game::Reason, learned::PRIOR, policy::play};
 
     #[test]
     fn skipped_bot_turn_is_visible_to_the_local_client() {
@@ -1081,9 +1203,10 @@ mod tests {
     }
 
     #[test]
-    fn player_never_receives_bot_choices_or_private_observations() {
+    fn player_never_receives_model_choices_or_private_observations() {
         let (catalog, decks) = fixture("zh-CN");
-        let mut game = Battle::new(catalog, decks, [None, Some(Policy::Greedy)], 42).unwrap();
+        let mut game =
+            Battle::new(catalog, decks, [None, Some(Policy::Trained(PRIOR))], 42).unwrap();
         let mut rng = ChaCha8Rng::seed_from_u64(123);
         let mut watched_setup = false;
         let mut watched_main = false;
