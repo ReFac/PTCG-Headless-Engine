@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "label": "Experimental scenario, custom synergies",
+  "label": "Experimental training scenario, custom synergies",
   "region": "zh-CN",
   "marks": ["G", "H", "I", "J"],
   "modifiers": [
